@@ -1470,8 +1470,9 @@ NB_MODULE(_ventpy_core, m) {
           nb::arg("atm") = AtmosphericParams{},
           "Calcula Q_polvo (caudal por dilucion de polvo respirable).\n"
           "Con target_concentration_mg_m3 = 0 usa el limite de la norma\n"
-          "(Chile: 2.4 mg/m3 x Fa sobre 1.000 msnm, segun atm). La silice\n"
-          "solo se remite a su limite propio, no se cuantifica aqui.");
+          "(Chile: 2.4 mg/m3 x Fa sobre 1.000 msnm, segun atm). Con silice\n"
+          "declarada, el objetivo baja a limite de silice / fraccion de silice\n"
+          "si es menor (Peru, Chile y Mexico); Colombia no fija ese limite.");
 
     m.def("calculate_thermal_flow",
           [](const ThermalParams& p, const AtmosphericParams& atm,
