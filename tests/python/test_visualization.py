@@ -452,3 +452,143 @@ def test_balance_porcentaje_y_validaciones(viz):
         viz.plot_balance_by_year([2027, 2028], [100, 200, 300], [1, 2, 3])
     with pytest.raises(ValueError):
         viz.plot_balance_by_year([2027], [0], [10])
+
+
+# --- Resistencia, red y perfil de presión ---------------------------------------
+
+
+def _ramal(i, desde, hasta, r=None, fan=0.0, airway=None):
+    b = ventpy.NetworkBranch()
+    b.branch_id, b.from_node, b.to_node, b.fan_pressure_pa = i, desde, hasta, fan
+    if airway is not None:
+        b.airway = airway
+    else:
+        b.r_manual = r
+    return b
+
+
+def _red_dos_mallas():
+    d = ventpy.NetworkDefinition()
+    d.branches = [_ramal("F", "S", "A", 0.05, 500.0), _ramal("P1", "A", "B", 0.2),
+                  _ramal("P2", "A", "B", 0.8), _ramal("R", "B", "S", 0.1)]
+    return ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams())
+
+
+def _galeria():
+    p = ventpy.AirwayParams()
+    p.airway_id, p.length_m, p.perimeter_m, p.area_m2 = "GAL", 100.0, 15.0, 14.0
+    p.lining, p.atkinson_k = ventpy.AirwayLining.Manual, 0.012
+    return p
+
+
+def _red_galeria_chile():
+    atm = ventpy.AtmosphericParams()
+    r_gal = ventpy.AtkinsonCalculator.calculate_resistance(_galeria(), atm).r_total
+    d = ventpy.NetworkDefinition()
+    d.branches = [_ramal("FAN", "S", "A", 0.001, (r_gal + 0.001) * (2800.0 / 60.0) ** 2),
+                  _ramal("GAL", "A", "S", airway=_galeria())]
+    sp = ventpy.SolverParams()
+    sp.tolerance_m3min, sp.max_iterations = 0.006, 1000
+    return ventpy.NetworkSolver.solve(d, atm, sp, ventpy.RegulatoryConfig.chile())
+
+
+def test_curvas_sistema_formula(viz):
+    fig, ax = viz.plot_system_curves({"Galería": 0.02}, q_max_m3min=1200.0)
+    linea = _linea(ax, "Galería (R = 0.02)")
+    assert linea.get_ydata()[-1] == pytest.approx(0.02 * 20 ** 2)
+    with pytest.raises(ValueError):
+        viz.plot_system_curves({"Mala": 0.0}, q_max_m3min=1200.0)
+    with pytest.raises(ValueError):
+        viz.plot_system_curves({"Galería": 0.02}, q_max_m3min=0.0)
+
+
+def test_perdidas_pareto_ordenado(viz):
+    r = _red_dos_mallas()
+    fig, ax = viz.plot_pressure_losses(r)
+    alturas = [b.get_height() for b in ax.containers[0]]
+    assert alturas == sorted(alturas, reverse=True)
+    assert sorted(alturas) == sorted(abs(b.pressure_drop_pa) for b in r.branches)
+    acumulado = _linea(fig.axes[1], "% acumulado").get_ydata()
+    assert acumulado[-1] == pytest.approx(100.0, abs=1e-9)
+
+
+def test_perdidas_friccion_y_choque(viz):
+    p = _galeria()
+    salida = ventpy.AirwaySingularity()
+    salida.type = ventpy.SingularityType.Exit
+    p.singularities = [salida]
+    r = ventpy.AtkinsonCalculator.calculate(p, ventpy.AtmosphericParams(), 3000.0)
+    fig, ax = viz.plot_pressure_losses([r])
+    friccion, choque = ax.containers[0].patches[0], ax.containers[1].patches[0]
+    assert friccion.get_height() + choque.get_height() == pytest.approx(r.pressure_drop_pa)
+    assert choque.get_height() > 0
+
+
+def test_red_ramal_con_aviso_en_rojo(viz):
+    from matplotlib.colors import to_rgba
+    r = _red_galeria_chile()
+    fig, ax = viz.plot_network(r)
+    rojo = to_rgba(viz.DEFAULT_STYLE.status_colors["deficit"])
+    gal = next(p for p in ax.patches if p.get_gid() == "GAL")
+    fan = next(p for p in ax.patches if p.get_gid() == "FAN")
+    assert gal.get_linestyle() == "--" and fan.get_linestyle() == "-"
+    assert gal.get_edgecolor() != rojo          # conserva el color de su velocidad
+    etiqueta = next(t for t in ax.texts if t.get_text() == "GAL")
+    assert to_rgba(etiqueta.get_color()) == rojo
+    with pytest.raises(ValueError):
+        viz.plot_network(r, color_by="xx")
+    with pytest.raises(ValueError, match="'A'"):
+        viz.plot_network(r, coordinates={"S": (0.0, 0.0)})
+
+
+def test_red_sin_area_va_en_gris_y_no_convergida(viz):
+    from matplotlib.colors import to_rgba
+    d = ventpy.NetworkDefinition()
+    d.branches = [_ramal("F", "S", "A", 0.05, 500.0), _ramal("P1", "A", "B", 0.2),
+                  _ramal("P2", "A", "B", 0.8), _ramal("R", "B", "S", 0.1)]
+    sp = ventpy.SolverParams()
+    sp.max_iterations = 1
+    r = ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams(), sp)
+    fig, ax = viz.plot_network(r)
+    assert "no convergió" in ax.get_title()
+    p1 = next(p for p in ax.patches if p.get_gid() == "P1")
+    assert p1.get_edgecolor() == to_rgba("#9E9E9E")
+
+
+def test_perfil_serie_suma_caidas(viz):
+    r = _red_dos_mallas()
+    fig, ax = viz.plot_pressure_profile(r, ["S", "A", "B", "S"])
+    por_id = {b.branch_id: b for b in r.branches}
+    y = ax.get_lines()[0].get_ydata()
+    assert y[0] == 0.0
+    assert y[1] == pytest.approx(por_id["F"].fan_pressure_pa - por_id["F"].pressure_drop_pa)
+    assert y[-1] == pytest.approx(por_id["F"].fan_pressure_pa - sum(
+        por_id[k].pressure_drop_pa for k in ("F", "P1", "R")))
+    with pytest.raises(ValueError, match="'A'.*'Z'"):
+        viz.plot_pressure_profile(r, ["S", "A", "Z"])
+    with pytest.raises(ValueError):
+        viz.plot_pressure_profile(r, ["S"])
+
+
+def test_red_capas_siguen_el_flujo_y_la_salida_va_a_la_derecha(viz):
+    r = _red_dos_mallas()
+    fig, ax = viz.plot_network(r)
+    nodos = {t.get_text(): t.get_position() for t in ax.texts if t.get_text() in "SAB"}
+    # S entra por la izquierda; el retorno a S se dibuja en una copia a la derecha
+    copias = [t.get_position() for t in ax.texts if t.get_text() == "S"]
+    assert len(copias) == 2
+    xs = sorted(p[0] for p in copias)
+    assert xs[0] < nodos["A"][0] < nodos["B"][0] < xs[1]
+
+
+def test_red_ramal_casi_sin_flujo_no_alinea_los_nodos(viz):
+    d = ventpy.NetworkDefinition()
+    d.branches = [_ramal("F", "S", "N2", 0.05, 600.0), _ramal("GA", "N2", "N3", 0.2),
+                  _ramal("GB", "N2", "N4", 0.2), _ramal("TA", "N3", "N5", 0.1),
+                  _ramal("TB", "N4", "N5", 0.1), _ramal("CR", "N3", "N4", 5.0),
+                  _ramal("R", "N5", "S", 0.05)]
+    r = ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams())
+    fig, ax = viz.plot_network(r)
+    pos = {t.get_text(): t.get_position() for t in ax.texts if t.get_text().startswith("N")}
+    assert pos["N3"][0] == pos["N4"][0]          # en paralelo: misma columna
+    assert pos["N3"][1] != pos["N4"][1]

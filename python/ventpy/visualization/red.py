@@ -1,0 +1,340 @@
+"""Gráficos de resistencia y red: curvas del sistema, pérdidas, esquema de red y perfil de presión."""
+
+from __future__ import annotations
+
+from collections import deque
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .._ventpy_core import FanCalculator
+from ._base import (
+    DEFAULT_STYLE,
+    VentPyStyle,
+    _axes,
+    _check_matplotlib,
+    _check_numpy,
+    _cite,
+    _no_data,
+    _style_axes,
+    np,
+    plt,
+)
+
+_GRIS = '#9E9E9E'
+
+
+def plot_system_curves(
+    resistances: Dict[str, float],
+    q_max_m3min: float,
+    fan_curve: Optional[Any] = None,
+    air_density_kg_m3: Optional[float] = None,
+    num_points: int = 100,
+    title: str = "Curvas del sistema",
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (10, 6),
+    ax: Optional[Any] = None,
+) -> Tuple[Any, Any]:
+    """Curvas P = R·(Q/60)² de varias resistencias (Ns²/m⁸), con la curva de un ventilador opcional."""
+    _check_matplotlib()
+    _check_numpy()
+    if q_max_m3min <= 0:
+        raise ValueError("q_max_m3min debe ser positivo")
+    malas = [k for k, r in resistances.items() if r <= 0]
+    if malas:
+        raise ValueError(f"resistencias no positivas: {malas}")
+    fig, ax = _axes(ax, figsize, style)
+    qs = np.linspace(0, q_max_m3min, num_points)
+    for etiqueta, r in resistances.items():
+        ax.plot(qs, r * (qs / 60) ** 2, linewidth=2, label=f"{etiqueta} (R = {r:g})")
+    if fan_curve is not None:
+        rho = air_density_kg_m3 or fan_curve.rated_density_kg_m3
+        cat = [p.q_m3min for p in fan_curve.points]
+        qf = np.linspace(min(cat), max(cat), num_points)
+        ax.plot(qf, [FanCalculator.pressure_at(fan_curve, float(q), rho) for q in qf],
+                color=style.colors['total'], linewidth=2.5,
+                label=f"Ventilador {fan_curve.fan_id} ({rho:.3f} kg/m³)")
+    _style_axes(ax, style, title, 'Caudal [m³/min]', 'Presión [Pa]')
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0)
+    ax.legend(fontsize=style.legend_fontsize)
+    return fig, ax
+
+
+def plot_pressure_losses(
+    results: Any,
+    top: Optional[int] = None,
+    title: str = "Caída de presión por ramal",
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (10, 6),
+    ax: Optional[Any] = None,
+) -> Tuple[Any, Any]:
+    """Dónde se va la presión.
+
+    Con un ``NetworkSolveResult``: Pareto de |ΔP| por ramal y % acumulado. Con una secuencia
+    de ``AirwayResistanceResult``: barras apiladas de fricción y choque por labor (ΔP repartida
+    según r_friction / r_total y r_shock / r_total).
+    """
+    _check_matplotlib()
+    fig, ax = _axes(ax, figsize, style)
+    if hasattr(results, 'branches'):
+        filas = sorted(((abs(b.pressure_drop_pa), b.branch_id) for b in results.branches),
+                       reverse=True)[:top]
+        if not filas:
+            _no_data(ax)
+            return fig, ax
+        xs = list(range(len(filas)))
+        ax.bar(xs, [f[0] for f in filas], color=style.colors['personnel'],
+               edgecolor=style.bar_edgecolor, label='Caída de presión')
+        ax.set_xticks(xs)
+        ax.set_xticklabels([f[1] for f in filas], rotation=30, ha='right')
+        total = sum(abs(b.pressure_drop_pa) for b in results.branches)
+        acumulado = np.cumsum([f[0] for f in filas]) / total * 100
+        ax2 = ax.twinx()
+        ax2.plot(xs, acumulado, 'o-', color=style.colors['dust'], label='% acumulado')
+        ax2.set_ylim(0, 105)
+        ax2.set_ylabel('% acumulado', fontsize=style.label_fontsize)
+        _cite(fig, results.biblio_ref, style)
+    else:
+        rs = list(results)
+        if not rs:
+            _no_data(ax)
+            return fig, ax
+        xs = list(range(len(rs)))
+        friccion = [r.pressure_drop_pa * r.r_friction / r.r_total for r in rs]
+        choque = [r.pressure_drop_pa * r.r_shock / r.r_total for r in rs]
+        ax.bar(xs, friccion, color=style.colors['personnel'], edgecolor=style.bar_edgecolor,
+               label='Fricción')
+        ax.bar(xs, choque, bottom=friccion, color=style.colors['blasting'],
+               edgecolor=style.bar_edgecolor, label='Choque')
+        ax.set_xticks(xs)
+        ax.set_xticklabels([r.airway_id for r in rs], rotation=30, ha='right')
+        ax.legend(fontsize=style.legend_fontsize)
+    _style_axes(ax, style, title, '', 'Caída de presión [Pa]')
+    return fig, ax
+
+
+_SALIDA = "\0salida"   # copia del nodo raíz donde llega el aire de retorno
+
+
+def _sentido(b) -> Tuple[str, str]:
+    """(origen, destino) en el sentido real del flujo."""
+    return (b.from_node, b.to_node) if b.q_m3min >= 0 else (b.to_node, b.from_node)
+
+
+def _ubicar(result, root: str) -> Tuple[Dict[str, Tuple[float, float]], str]:
+    """Columnas por el camino más largo desde la raíz siguiendo el flujo.
+
+    El aire que vuelve a la raíz llega a una copia suya a la derecha. Dentro de cada
+    columna, los nodos se ordenan por la altura media de sus predecesores.
+    Devuelve las posiciones y la raíz usada.
+    """
+    flechas = [_sentido(b) for b in result.branches]
+    nodos = list(dict.fromkeys(n for f in flechas for n in f))
+    if root not in nodos:
+        root = result.branches[0].from_node
+    # Un cruce casi sin flujo no debe encadenar columnas (su sentido es casi azar)
+    q_max = max(abs(b.q_m3min) for b in result.branches) or 1.0
+    internas = [_sentido(b) for b in result.branches
+                if _sentido(b)[1] != root and abs(b.q_m3min) >= 0.01 * q_max]
+    capa = {root: 0}
+    for _ in range(len(nodos)):   # camino más largo; con ciclos queda acotado
+        for a, z in internas:
+            if a in capa and capa[a] + 1 > capa.get(z, -1) and capa[a] + 1 < len(nodos):
+                capa[z] = capa[a] + 1
+    extra = max(capa.values()) + 1
+    for n in nodos:
+        capa.setdefault(n, extra)   # sin camino desde la raíz siguiendo el flujo
+    if any(z == root for _, z in flechas):
+        capa[_SALIDA] = max(capa.values()) + 1
+    predecesores: Dict[str, List[str]] = {}
+    for a, z in flechas:
+        predecesores.setdefault(_SALIDA if z == root else z, []).append(a)
+    pos: Dict[str, Tuple[float, float]] = {}
+    for c in sorted(set(capa.values())):
+        columna = [n for n in capa if capa[n] == c]
+        def altura(n):
+            ys = [pos[p][1] for p in predecesores.get(n, []) if p in pos]
+            return sum(ys) / len(ys) if ys else 0.0
+        columna.sort(key=altura)
+        for i, n in enumerate(columna):
+            pos[n] = (float(c), i - (len(columna) - 1) / 2)
+    return pos, root
+
+
+def _tapa_un_nodo(pos, a: str, z: str, holgura: float = 0.2) -> bool:
+    """¿El tramo recto a→z pasa encima de otro nodo?"""
+    (x1, y1), (x2, y2) = pos[a], pos[z]
+    largo2 = (x2 - x1) ** 2 + (y2 - y1) ** 2
+    if largo2 == 0:
+        return False
+    for n, (x, y) in pos.items():
+        if n in (a, z):
+            continue
+        t = ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / largo2
+        if 0 < t < 1:
+            px, py = x1 + t * (x2 - x1), y1 + t * (y2 - y1)
+            if (x - px) ** 2 + (y - py) ** 2 < holgura ** 2:
+                return True
+    return False
+
+
+_COLOR_BY = {
+    'velocity': ('Velocidad [m/min]', lambda b: b.velocity_mps * 60 if b.velocity_mps > 0 else None),
+    'q': ('Caudal [m³/min]', lambda b: abs(b.q_m3min)),
+    'pressure': ('Caída de presión [Pa]', lambda b: abs(b.pressure_drop_pa)),
+}
+
+
+def plot_network(
+    result: Any,
+    coordinates: Optional[Dict[str, Tuple[float, float]]] = None,
+    color_by: str = "velocity",
+    root: str = "superficie",
+    title: str = "Red de ventilación",
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (12, 8),
+    ax: Optional[Any] = None,
+) -> Tuple[Any, Any]:
+    """Esquema de la red resuelta.
+
+    El ancho de cada ramal sigue su caudal y la flecha va en el sentido del flujo. El color
+    sigue ``color_by`` (``velocity``, ``q`` o ``pressure``); un ramal sin área (velocidad
+    desconocida) va en gris. Un ramal con avisos va punteado y con su nombre en rojo.
+    Sin ``coordinates``, los nodos van en columnas siguiendo el flujo desde ``root`` y el
+    aire que vuelve a ``root`` llega a una copia suya a la derecha.
+    """
+    _check_matplotlib()
+    if color_by not in _COLOR_BY:
+        raise ValueError(f"color_by debe ser uno de {sorted(_COLOR_BY)}")
+    from matplotlib import colormaps
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import Normalize
+    from matplotlib.patches import FancyArrowPatch
+
+    ramales = list(result.branches)
+    fig, ax = _axes(ax, figsize, style)
+    if not ramales:
+        _no_data(ax)
+        return fig, ax
+    nodos = {n for b in ramales for n in (b.from_node, b.to_node)}
+    raiz = None
+    if coordinates is not None:
+        faltan = sorted(n for n in nodos if n not in coordinates)
+        if faltan:
+            raise ValueError("faltan coordenadas de los nodos " +
+                             ", ".join(f"'{n}'" for n in faltan))
+        pos = {n: tuple(coordinates[n]) for n in nodos}
+    else:
+        pos, raiz = _ubicar(result, root)
+
+    def extremos(b):
+        a, z = _sentido(b)
+        return a, (_SALIDA if z == raiz and _SALIDA in pos else z)
+
+    etiqueta, valor = _COLOR_BY[color_by]
+    valores = {b.branch_id: valor(b) for b in ramales}
+    conocidos = [v for v in valores.values() if v is not None]
+    norma = Normalize(min(conocidos), max(conocidos)) if conocidos else Normalize(0, 1)
+    if conocidos and norma.vmin == norma.vmax:
+        norma = Normalize(norma.vmin - 1, norma.vmax + 1)
+    mapa = colormaps['viridis']
+    q_max = max(abs(b.q_m3min) for b in ramales) or 1.0
+
+    # Ramales paralelos entre el mismo par de puntos dibujados: cada uno con su curvatura
+    grupos: Dict[frozenset, List[Any]] = {}
+    for b in ramales:
+        grupos.setdefault(frozenset(extremos(b)), []).append(b)
+
+    for grupo in grupos.values():
+        canonico = extremos(grupo[0])
+        for k, b in enumerate(grupo):
+            rad = (k - (len(grupo) - 1) / 2) * 0.35
+            a, z = extremos(b)
+            if (a, z) != canonico:
+                rad = -rad   # misma curvatura vista desde el par canónico
+            if rad == 0 and _tapa_un_nodo(pos, a, z):
+                rad = 0.3
+            v = valores[b.branch_id]
+            color = _GRIS if v is None else mapa(norma(v))
+            con_aviso = len(b.warnings) > 0
+            flecha = FancyArrowPatch(pos[a], pos[z], connectionstyle=f"arc3,rad={rad}",
+                                     arrowstyle='-|>', mutation_scale=18, shrinkA=14,
+                                     shrinkB=14, linewidth=1 + 6 * abs(b.q_m3min) / q_max,
+                                     color=color, linestyle='--' if con_aviso else '-',
+                                     zorder=2)
+            flecha.set_gid(b.branch_id)
+            ax.add_patch(flecha)
+            (x1, y1), (x2, y2) = pos[a], pos[z]
+            rojo = style.status_colors['deficit']
+            largo = max(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5, 1e-9)
+            # Recto: la etiqueta va a un costado para no tapar la flecha
+            lado = 0.0 if rad else 0.18 / largo
+            ax.text((x1 + x2) / 2 + (0.5 * rad - lado) * (y2 - y1),
+                    (y1 + y2) / 2 - (0.5 * rad - lado) * (x2 - x1),
+                    b.branch_id, fontsize=8, ha='center', va='center', zorder=4,
+                    color=rojo if con_aviso else style.text_color,
+                    fontweight='bold' if con_aviso else 'normal',
+                    bbox=dict(boxstyle='round,pad=0.15', facecolor='white', alpha=0.85,
+                              edgecolor=rojo if con_aviso else 'none'))
+
+    xs = [p[0] for p in pos.values()]
+    ys = [p[1] for p in pos.values()]
+    ax.scatter(xs, ys, s=320, color='white', edgecolors=style.text_color, zorder=3)
+    for n, (x, y) in pos.items():
+        ax.text(x, y, raiz if n == _SALIDA else n, ha='center', va='center', fontsize=8,
+                fontweight='bold', zorder=5)
+    margen_x = max(0.5, 0.1 * (max(xs) - min(xs)))
+    margen_y = max(0.6, 0.15 * (max(ys) - min(ys)))
+    ax.set_xlim(min(xs) - margen_x, max(xs) + margen_x)
+    ax.set_ylim(min(ys) - margen_y, max(ys) + margen_y)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    if conocidos:
+        fig.colorbar(ScalarMappable(norm=norma, cmap=mapa), ax=ax, label=etiqueta)
+    if not result.converged:
+        title += " — la red no convergió"
+    ax.set_title(title, fontsize=style.title_fontsize, fontweight='bold')
+    _cite(fig, result.biblio_ref, style)
+    return fig, ax
+
+
+def plot_pressure_profile(
+    result: Any,
+    path: Sequence[str],
+    title: str = "Perfil de presión",
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (10, 6),
+    ax: Optional[Any] = None,
+) -> Tuple[Any, Any]:
+    """Presión acumulada a lo largo de un recorrido de nodos (0 en el primero).
+
+    Cada tramo resta su caída en el sentido del recorrido y suma la presión de su ventilador.
+    Entre dos nodos con varios ramales se toma el de mayor caudal.
+    """
+    _check_matplotlib()
+    if len(path) < 2:
+        raise ValueError("el recorrido necesita al menos dos nodos")
+    acumulado = [0.0]
+    for a, z in zip(path[:-1], path[1:]):
+        candidatos = [b for b in result.branches if {b.from_node, b.to_node} == {a, z}]
+        if not candidatos:
+            raise ValueError(f"no hay ramal entre '{a}' y '{z}'")
+        b = max(candidatos, key=lambda c: abs(c.q_m3min))
+        signo = 1.0 if (b.from_node, b.to_node) == (a, z) else -1.0
+        acumulado.append(acumulado[-1] + signo * (b.fan_pressure_pa - b.pressure_drop_pa))
+    fig, ax = _axes(ax, figsize, style)
+    xs = list(range(len(path)))
+    ax.plot(xs, acumulado, 'o-', color=style.colors['total'], linewidth=2)
+    ax.axhline(0, color=style.text_color, linewidth=0.8, linestyle=':')
+    ax.set_xticks(xs)
+    ax.set_xticklabels(list(path))
+    _style_axes(ax, style, title, 'Nodo del recorrido', 'Presión relativa [Pa]')
+    _cite(fig, result.biblio_ref, style)
+    return fig, ax
+
+
+__all__ = [
+    'plot_system_curves',
+    'plot_pressure_losses',
+    'plot_network',
+    'plot_pressure_profile',
+]
