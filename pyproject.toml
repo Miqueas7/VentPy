@@ -41,7 +41,7 @@ Issues = "https://github.com/Miqueas7/VentPy/issues"
 ventpy = "ventpy.cli:main"
 
 [project.optional-dependencies]
-test = ["pytest>=7.0", "hypothesis>=6.0"]
+test = ["pytest>=7.0", "hypothesis>=6.0", "matplotlib>=3.7", "numpy>=1.24"]
 viz = ["matplotlib>=3.7", "numpy>=1.24"]
 
 [tool.scikit-build]

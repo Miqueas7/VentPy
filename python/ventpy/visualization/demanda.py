@@ -21,79 +21,19 @@ from __future__ import annotations
 
 import io
 import warnings
-from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-# Optional imports with graceful fallback
-try:
-    import matplotlib.pyplot as plt
-    import matplotlib.patches as mpatches
-    from matplotlib.figure import Figure
-    from matplotlib.axes import Axes
-    HAS_MATPLOTLIB = True
-except ImportError:
-    HAS_MATPLOTLIB = False
-    plt = None
-    Figure = None
-    Axes = None
-
-try:
-    import numpy as np
-    HAS_NUMPY = True
-except ImportError:
-    HAS_NUMPY = False
-    np = None
-
-
-# =============================================================================
-# Color Schemes and Styling
-# =============================================================================
-
-@dataclass
-class VentPyStyle:
-    """Style configuration for VentPy charts."""
-    
-    # Primary colors for flow components
-    colors: Dict[str, str] = field(default_factory=lambda: {
-        'personnel': '#2E86AB',      # Blue
-        'diesel': '#A23B72',         # Magenta
-        'blasting': '#F18F01',       # Orange
-        'dust': '#C73E1D',           # Red
-        'thermal': '#3B1F2B',        # Dark
-        'leakage': '#95A3A4',        # Gray
-        'total': '#1B4332',          # Dark Green
-        'governing': '#2D6A4F',      # Green
-    })
-    
-    # Color palette for altitude zones
-    altitude_colors: List[str] = field(default_factory=lambda: [
-        '#4CAF50',  # 0-2000m (green - comfortable)
-        '#FFC107',  # 2000-3000m (yellow - moderate)
-        '#FF9800',  # 3000-4000m (orange - elevated)
-        '#F44336',  # 4000-4500m (red - high)
-        '#9C27B0',  # >4500m (purple - extreme)
-    ])
-    
-    # Figure styling
-    figure_facecolor: str = '#FAFAFA'
-    axes_facecolor: str = '#FFFFFF'
-    grid_color: str = '#E0E0E0'
-    text_color: str = '#212121'
-    
-    # Font sizes
-    title_fontsize: int = 14
-    label_fontsize: int = 11
-    tick_fontsize: int = 10
-    legend_fontsize: int = 10
-    
-    # Bar chart
-    bar_width: float = 0.6
-    bar_edgecolor: str = '#333333'
-    bar_linewidth: float = 1.0
-
-
-# Default style
-DEFAULT_STYLE = VentPyStyle()
+from ._base import (
+    DEFAULT_STYLE,
+    HAS_MATPLOTLIB,
+    HAS_NUMPY,
+    VentPyStyle,
+    _check_matplotlib,
+    _check_numpy,
+    mpatches,
+    np,
+    plt,
+)
 
 
 # =============================================================================
@@ -764,62 +704,19 @@ def quick_dashboard(result, **kwargs) -> Tuple[Any, List[Any]]:
 
 
 # =============================================================================
-# Utility Functions
-# =============================================================================
-
-def _check_matplotlib():
-    """Check if matplotlib is available."""
-    if not HAS_MATPLOTLIB:
-        raise ImportError(
-            "matplotlib is required for visualization. "
-            "Install it with: pip install matplotlib"
-        )
-
-
-def _check_numpy():
-    """Check if numpy is available."""
-    if not HAS_NUMPY:
-        raise ImportError(
-            "numpy is required for this function. "
-            "Install it with: pip install numpy"
-        )
-
-
-def show():
-    """Display all current figures (wrapper for plt.show())."""
-    _check_matplotlib()
-    plt.show()
-
-
-def savefig(filepath: str, **kwargs):
-    """Save current figure to file (wrapper for plt.savefig())."""
-    _check_matplotlib()
-    plt.savefig(filepath, **kwargs)
-
-
-# =============================================================================
 # Module Exports
 # =============================================================================
 
 __all__ = [
-    # Style
-    'VentPyStyle',
-    'DEFAULT_STYLE',
-    # Main plotting functions
     'plot_flow_comparison',
     'plot_flow_breakdown',
     'plot_altitude_corrections',
     'create_dashboard',
-    # Report generation
     'generate_html_report',
     'save_report',
-    # Quick functions
     'quick_bar',
     'quick_pie',
     'quick_dashboard',
-    # Utilities
-    'show',
-    'savefig',
     'extract_flow_data',
     'get_flow_labels',
 ]
