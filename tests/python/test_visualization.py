@@ -189,3 +189,118 @@ def test_cita_no_tapa_el_eje_ni_al_cambiar_el_ancho(viz, tmp_path):
     _sin_superposicion(fig, cita)
     viz.savefig(str(tmp_path / "d.png"), fig=fig, width_cm=16, dpi=80)
     _sin_superposicion(fig, cita)
+
+
+# --- Criterios por separado y gases --------------------------------------------
+
+
+def _voladura():
+    bp = ventpy.BlastingParams()
+    bp.explosive_kg = 100.0
+    bp.dilution_time_min = 30.0
+    return bp
+
+
+def test_voladura_restaura_params_y_coincide(viz):
+    cfg = ventpy.RegulatoryConfig.peru()
+    bp = _voladura()
+    bp.dilution_time_min = 45.0
+    fig, ax = viz.plot_blasting_flow_vs_time(bp, cfg)
+    assert bp.dilution_time_min == 45.0
+    linea = _linea(ax, "Q voladura")
+    x = list(linea.get_xdata())
+    bp2 = _voladura()
+    assert linea.get_ydata()[x.index(30.0)] == ventpy.calculate_blasting_flow(bp2, cfg).q_blasting
+    assert max(x) == 2 * cfg.max_dilution_time
+
+
+def test_voladura_omite_punto_invalido(viz):
+    bp = _voladura()
+    with pytest.warns(UserWarning):
+        fig, ax = viz.plot_blasting_flow_vs_time(bp, ventpy.RegulatoryConfig.peru(),
+                                                 times_min=[0.0, 30.0])
+    assert list(_linea(ax, "Q voladura").get_xdata()) == [30.0]
+    assert bp.dilution_time_min == 30.0
+
+
+def _polvo():
+    dp = ventpy.DustParams()
+    dp.dust_generation_rate_mg_s = 50.0
+    dp.silica_content_percent = 5.0
+    return dp
+
+
+def test_polvo_silice_por_norma(viz):
+    dp = _polvo()
+    fig, (ax_ef, ax_si) = viz.plot_dust_flow(dp, ventpy.RegulatoryConfig.peru())
+    assert dp.silica_content_percent == 5.0 and dp.suppression_efficiency == 0.7
+    assert len(ax_si.get_lines()) == 4
+    peru = _linea(ax_si, "Perú")
+    x = list(peru.get_xdata())
+    ref = _polvo()
+    ref.silica_content_percent = 8.0
+    assert peru.get_ydata()[x.index(8.0)] == ventpy.calculate_dust_flow(
+        ref, ventpy.RegulatoryConfig.peru()).q_dust
+
+
+def _termico():
+    tp = ventpy.ThermalParams()
+    tp.virgin_rock_temp_c = 35.0
+    tp.depth_below_surface_m = 800.0
+    tp.heat_from_equipment_kw = 200.0
+    return tp
+
+
+def test_termico_x_es_temperatura_de_ingreso(viz):
+    cfg = ventpy.RegulatoryConfig.peru()
+    tp, atm = _termico(), ventpy.AtmosphericParams()
+    atm.altitude_masl = 3000.0
+    fig, ax = viz.plot_thermal_flow_vs_temperature(tp, atm, cfg, temps_c=[14.0, 16.0, 18.0])
+    assert atm.dry_bulb_temp_c == 20.0
+    linea = ax.get_lines()[0]
+    esperado = []
+    for t in (14.0, 16.0, 18.0):
+        a = ventpy.AtmosphericParams()
+        a.altitude_masl, a.dry_bulb_temp_c = 3000.0, t
+        esperado.append(ventpy.calculate_thermal_flow(_termico(), a, cfg))
+    assert list(linea.get_xdata()) == [r.inlet_temp_c for r in esperado]
+    assert list(linea.get_ydata()) == [r.q_thermal for r in esperado]
+
+
+def test_fugas_restaura_y_ventilador_mayor_que_frente(viz):
+    vi = _entrada_base()
+    vi.leakage_factor = 0.15
+    fig, ax = viz.plot_leakage(vi, ventpy.RegulatoryConfig.peru())
+    assert vi.leakage_factor == 0.15
+    ventilador = _linea(ax, "Q en el ventilador").get_ydata()
+    frente = _linea(ax, "Q requerido").get_ydata()
+    assert all(a >= b for a, b in zip(ventilador, frente))
+    assert ventilador[0] == pytest.approx(frente[0])   # sin fugas coinciden
+
+
+def test_gases_alturas_y_unidades(viz):
+    fig, axes = viz.plot_gas_limits()
+    unidades = {g.unit for g in ventpy.gas_limits(RegulatoryStandard.DS024_Peru)}
+    assert len(axes) == len(unidades)
+    co_peru = ventpy.lmp_for(RegulatoryStandard.DS024_Peru, ventpy.GasType.CO).twa_8h
+    alturas = [c.patches[0].get_height() for c in axes[0].containers
+               if c.get_label() == "Perú:CO"]
+    assert alturas == [co_peru]
+    with pytest.raises(ValueError):
+        viz.plot_gas_limits(limit="xx")
+
+
+def test_termico_no_alcanzable_no_se_dibuja_como_cero(viz):
+    cfg = ventpy.RegulatoryConfig.peru()
+    atm = ventpy.AtmosphericParams()
+    atm.altitude_masl = 3000.0
+    fig, ax = viz.plot_thermal_flow_vs_temperature(_termico(), atm, cfg)
+    assert 0.0 not in list(ax.get_lines()[0].get_ydata())
+    assert any(p.get_label() == "No alcanzable por ventilación" for p in ax.patches)
+
+
+def test_cita_sin_notas_entre_corchetes(viz):
+    fig, ax = viz.plot_blasting_flow_vs_time(_voladura(), ventpy.RegulatoryConfig.peru())
+    texto = fig._ventpy_cita[0]
+    assert "DS 024-2016-EM, Art. 240" in texto
+    assert "[" not in texto

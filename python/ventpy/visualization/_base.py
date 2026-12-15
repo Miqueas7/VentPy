@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import textwrap
 import warnings
 from dataclasses import dataclass, field
@@ -163,7 +164,12 @@ def _style_axes(ax, style: VentPyStyle, title: str, xlabel: str, ylabel: str) ->
 
 
 def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
-    """Cita normativa o bibliográfica al pie de la figura, sin tapar los ejes."""
+    """Cita normativa o bibliográfica al pie, sin tapar los ejes.
+
+    Quita las notas entre corchetes de la librería ([Gobernante: …], [ADVERTENCIA: …]):
+    son diagnóstico del cálculo, no parte de la cita.
+    """
+    text = re.sub(r"\s*\[[^\]]*\]", "", text or "").strip()
     if not text:
         return
     t = fig.text(0.01, 0.01, text, ha='left', va='bottom', fontsize=8,
