@@ -304,3 +304,81 @@ def test_cita_sin_notas_entre_corchetes(viz):
     texto = fig._ventpy_cita[0]
     assert "DS 024-2016-EM, Art. 240" in texto
     assert "[" not in texto
+
+
+# --- Ventilador y ducto ---------------------------------------------------------
+
+
+def _curva_pico():
+    c = ventpy.FanCurve()
+    c.fan_id = "PICO"
+    pts = []
+    for q, p in [(600.0, 1500.0), (1200.0, 2000.0), (1800.0, 1900.0),
+                 (2400.0, 1200.0), (3000.0, 400.0)]:
+        fp = ventpy.FanCurvePoint()
+        fp.q_m3min, fp.pressure_pa = q, p
+        pts.append(fp)
+    c.points = pts
+    return c
+
+
+def _atm(altitud):
+    a = ventpy.AtmosphericParams()
+    a.altitude_masl = altitud
+    return a
+
+
+def test_ventilador_punto_y_curva_de_sitio(viz):
+    curva = _curva_pico()
+    r = ventpy.FanCalculator.operating_point(curva, 0.5, _atm(4000.0))
+    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5)
+    punto = _linea(ax, "Punto de operación")
+    assert (punto.get_xdata()[0], punto.get_ydata()[0]) == (r.q_m3min, r.pressure_pa)
+    sitio = _linea(ax, f"Curva a {r.air_density_kg_m3:.3f} kg/m³")
+    x = list(sitio.get_xdata())
+    assert sitio.get_ydata()[x.index(1800.0)] == pytest.approx(
+        ventpy.FanCalculator.pressure_at(curva, 1800.0, r.air_density_kg_m3))
+    sistema = _linea(ax, "Sistema (R = 0.5)")
+    xs, ys = sistema.get_xdata(), sistema.get_ydata()
+    assert ys[-1] == pytest.approx(0.5 * (xs[-1] / 60) ** 2)
+
+
+def test_ventilador_altitud_baja_la_presion(viz):
+    fig, ax = viz.plot_fan_altitude(_curva_pico(), altitudes_masl=(0, 4000))
+    baja, alta = _linea(ax, "0 msnm").get_ydata(), _linea(ax, "4000 msnm").get_ydata()
+    assert all(a < b for a, b in zip(alta, baja))
+
+
+def _ducto():
+    p = ventpy.DuctSizingParams()
+    p.q_m3min = 1200.0
+    p.length_m = 400.0
+    p.duct_lining = ventpy.AirwayLining.DuctFlexibleSpiral
+    p.max_velocity_mps = 25.0
+    e = ventpy.EconomicParams()
+    e.energy_cost_per_kwh = 0.12
+    e.duct_cost_per_m_per_m_diam = 40.0
+    e.operating_hours = 4000.0
+    e.fan_efficiency = 0.65
+    return p, e
+
+
+def test_ducto_marca_elegido_y_rechazados(viz):
+    p, e = _ducto()
+    r = ventpy.DuctSizingCalculator.calculate_full(p, ventpy.AtmosphericParams(), e)
+    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r)
+    energia = ax_cost.containers[0]
+    assert len(energia.patches) == len(r.options)
+    for barra, op in zip(energia.patches, r.options):
+        assert barra.get_height() == pytest.approx(op.energy_cost)
+        assert bool(barra.get_hatch()) == bool(op.rejection_reason)
+    assert any(f"{r.selected_diameter_m:.2f} m" in t.get_text() for t in ax_cost.texts)
+
+
+def test_ducto_tecnico_sin_costos(viz):
+    p, _ = _ducto()
+    r = ventpy.DuctSizingCalculator.calculate(p, ventpy.AtmosphericParams())
+    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r)
+    assert "Selección técnica: sin costos" in [t.get_text() for t in ax_cost.texts]
+    velocidad = ax_hyd.get_lines()[0]
+    assert list(velocidad.get_ydata()) == [op.velocity_mps for op in r.options]
