@@ -382,3 +382,73 @@ def test_ducto_tecnico_sin_costos(viz):
     assert "Selección técnica: sin costos" in [t.get_text() for t in ax_cost.texts]
     velocidad = ax_hyd.get_lines()[0]
     assert list(velocidad.get_ydata()) == [op.velocity_mps for op in r.options]
+
+
+# --- Cobertura y balance por año ------------------------------------------------
+
+
+def _zona(nombre, q=None, velocidades=()):
+    vi = ventpy.VentilationInput()
+    vi.zone_type = ventpy.ZoneType.DevelopmentFace
+    vi.num_workers = 10
+    vi.altitude_masl = 4200.0
+    medida = ventpy.ZoneMeasurement()
+    if q is not None:
+        medida.q_measured_m3min = q
+    else:
+        estaciones = []
+        for i, vel in enumerate(velocidades):
+            st = ventpy.AirflowStation()
+            st.station_id, st.area_m2, st.velocity_mps = f"E{i + 1}", 12.0, vel / 60
+            estaciones.append(st)
+        medida.stations = estaciones
+    z = ventpy.ZoneSurvey()
+    z.zone_name, z.input, z.measurement = nombre, vi, medida
+    return z
+
+
+def test_cobertura_colores_por_estado(viz):
+    from matplotlib.colors import to_rgba
+    r = ventpy.CoverageCalculator.analyze_survey(
+        [_zona("Rampa 4200", 350.0), _zona("Frente N-02", 210.0)], ventpy.RegulatoryConfig.peru())
+    fig, ax = viz.plot_coverage(r)
+    requerido, medido = ax.containers[0], ax.containers[1]
+    assert [b.get_height() for b in requerido] == [z.q_required_m3min for z in r.zones]
+    assert [b.get_height() for b in medido] == [z.q_measured_m3min for z in r.zones]
+    frente = medido.patches[1]
+    assert not r.zones[1].compliant
+    assert frente.get_facecolor() == to_rgba(viz.DEFAULT_STYLE.status_colors["deficit"])
+    z0 = r.zones[0]
+    assert z0.compliant and not z0.near_deficit_warning and not z0.overventilated
+    assert medido.patches[0].get_facecolor() == to_rgba(viz.DEFAULT_STYLE.status_colors["ok"])
+
+
+def test_estaciones_franja_de_la_norma(viz):
+    chile = ventpy.RegulatoryConfig.chile()
+    r = ventpy.CoverageCalculator.analyze_survey(
+        [_zona("Tajo", velocidades=[25.0, 10.0, 200.0])], chile)
+    fig, ax = viz.plot_station_velocities(r, chile)
+    franja = next(p for p in ax.patches if p.get_label().startswith("Rango"))
+    y0, y1 = franja.get_y(), franja.get_y() + franja.get_height()
+    assert (y0, y1) == ventpy.CoverageCalculator.velocity_limits(ventpy.CoverageParams(), chile)
+    puntos = ax.collections[0]
+    assert list(puntos.get_offsets()[:, 1]) == [25.0, 10.0, 200.0]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["Tajo/E1", "Tajo/E2", "Tajo/E3"]
+
+
+def test_estaciones_mexico_sin_maximo(viz):
+    mexico = ventpy.RegulatoryConfig.mexico()
+    r = ventpy.CoverageCalculator.analyze_survey([_zona("Tajo", velocidades=[25.0])], mexico)
+    fig, ax = viz.plot_station_velocities(r, mexico)
+    assert all(abs(p.get_height()) < 1e6 for p in ax.patches)
+
+
+def test_balance_porcentaje_y_validaciones(viz):
+    fig, (ax_q, ax_pct) = viz.plot_balance_by_year(
+        [2027, 2028, 2029], [100, 200, 300], [101, 190, 330], target_range=(100, 105))
+    cobertura = _linea(ax_pct, "Cobertura")
+    assert list(cobertura.get_ydata()) == pytest.approx([101.0, 95.0, 110.0])
+    with pytest.raises(ValueError):
+        viz.plot_balance_by_year([2027, 2028], [100, 200, 300], [1, 2, 3])
+    with pytest.raises(ValueError):
+        viz.plot_balance_by_year([2027], [0], [10])
