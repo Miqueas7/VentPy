@@ -145,7 +145,8 @@ def _axes(ax, figsize, style: VentPyStyle):
     """Devuelve (fig, ax): usa el ax recibido o crea una figura nueva con el estilo."""
     if ax is not None:
         return ax.figure, ax
-    fig, ax = plt.subplots(figsize=figsize, facecolor=style.figure_facecolor)
+    fig, ax = plt.subplots(figsize=figsize, facecolor=style.figure_facecolor,
+                           layout='constrained')
     ax.set_facecolor(style.axes_facecolor)
     return fig, ax
 
@@ -162,12 +163,30 @@ def _style_axes(ax, style: VentPyStyle, title: str, xlabel: str, ylabel: str) ->
 
 
 def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
-    """Cita normativa o bibliográfica al pie de la figura."""
+    """Cita normativa o bibliográfica al pie de la figura, sin tapar los ejes."""
     if not text:
         return
-    fig.text(0.01, 0.005, textwrap.fill(text, 140), ha='left', va='bottom',
-             fontsize=8, color=style.text_color, alpha=0.8)
-    fig.subplots_adjust(bottom=max(fig.subplotpars.bottom, 0.16))
+    t = fig.text(0.01, 0.01, text, ha='left', va='bottom', fontsize=8,
+                 color=style.text_color, alpha=0.8)
+    fig._ventpy_cita = (text, t)
+    _fit_cite(fig)
+
+
+def _fit_cite(fig) -> None:
+    """Reparte la cita en líneas según el ancho actual y le reserva espacio abajo."""
+    cita = getattr(fig, '_ventpy_cita', None)
+    if cita is None:
+        return
+    text, t = cita
+    w, h = fig.get_size_inches()
+    t.set_text(textwrap.fill(text, max(40, int(w * 72 / (0.56 * 8)))))
+    lineas = t.get_text().count("\n") + 1
+    frac = min(0.45, (lineas * 8 * 1.3 + 8) / (h * 72))
+    engine = fig.get_layout_engine()
+    if engine is not None and hasattr(engine, 'set') and 'rect' in engine.get():
+        engine.set(rect=(0, frac, 1, 1 - frac))
+    else:
+        fig.subplots_adjust(bottom=max(fig.subplotpars.bottom, frac + 0.08))
 
 
 def _no_data(ax, message: str = "Sin datos") -> None:
@@ -198,6 +217,7 @@ def savefig(filepath: str, fig=None, width_cm: Optional[float] = None, dpi: int 
         w, h = fig.get_size_inches()
         ancho = width_cm / 2.54
         fig.set_size_inches(ancho, ancho * h / w)
+        _fit_cite(fig)
     kwargs.setdefault('bbox_inches', 'tight')
     fig.savefig(filepath, dpi=dpi, **kwargs)
 

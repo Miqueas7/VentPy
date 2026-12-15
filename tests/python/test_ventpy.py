@@ -557,7 +557,7 @@ class TestVisualization:
 
         labels = viz.get_flow_labels()
         assert 'Personal' in labels['personnel']
-        assert 'Diesel' in labels['diesel']
+        assert 'Diésel' in labels['diesel']
         assert 'Voladura' in labels['blasting']
 
     def test_style_class(self):
@@ -641,4 +641,4 @@ class TestVisualization:
         assert '<!DOCTYPE html>' in html
         assert 'VentPy' in html
         assert '45.0' in html or '45' in html  # Personnel flow
-        assert 'DS 024' in html
+        assert 'Normativa' not in html  # un dict no trae norma: no se inventa una
