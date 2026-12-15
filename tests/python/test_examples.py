@@ -11,6 +11,7 @@ INTENCIONAL por el CLI (resultado calculado correctamente pero "no
 confiable": ver examples/03-cobertura-levantamiento/README.md) — se asserta
 como 2, no como 0.
 """
+import importlib.util
 import json
 import subprocess
 import sys
@@ -28,6 +29,8 @@ _ALL_EXAMPLES = [
     "03-cobertura-levantamiento",
     "04-red-ventilador",
     "05-ducto-seleccion",
+    pytest.param("06-graficos", marks=pytest.mark.skipif(
+        importlib.util.find_spec("matplotlib") is None, reason="matplotlib no instalado")),
 ]
 
 

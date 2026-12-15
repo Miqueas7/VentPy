@@ -30,7 +30,7 @@ VentPy ayuda a ingenieros de minas a estimar la demanda de ventilación en opera
 - Balance de red de ventilación por el método de Hardy Cross, con detección automática de mallas
 - Curva de ventilador, punto de operación y margen de stall, independiente o acoplado a una red
 - Límites máximos permisibles (LMP) de gases regulados, por norma
-- Una interfaz de línea de comandos `ventpy` y ayudas opcionales de visualización y reportes HTML
+- Una interfaz de línea de comandos `ventpy` y un módulo opcional de gráficos (uno por cálculo, listo para informes en Word) con reportes HTML
 
 ## Soporte multi-norma
 
@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (313 pruebas en C++ y 220 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (313 pruebas en C++ y 256 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.3.0 cambia el caudal de voladura.** Hasta la 0.2.1, declarar `gas_volume_per_kg` hacía que la voladura se calculara como volumen de gases entre tiempo de dilución, sin llevarlo a un límite de exposición: el resultado era del orden de 1 m³/min. Desde la 0.3.0 la voladura se calcula siempre por dilución de CO y NOx, y `gas_volume_per_kg` solo fija el volumen de gases que se reporta. Si calculaste una demanda con voladura y ese parámetro, recalcúlala: el caudal de voladura sube varios órdenes de magnitud y puede pasar a gobernar. Con el preajuste peruano ese modelo es criterio de ingeniería para el frente; el total de mina (`ZoneType.GeneralMine`) sigue el Anexo 38 del DS 024-2016-EM: con equipos diésel la voladura no se suma y, sin ellos, rige el mayor entre el total y `Q_Ex = A × V × N`. Detalle en el [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -177,27 +177,31 @@ Utilidades:
 
 ## Visualización
 
-VentPy incluye un módulo de visualización en Python para comunicación técnica y reporte rápido: `plot_flow_comparison`, `plot_flow_breakdown`, `create_dashboard`, `generate_html_report`.
+`ventpy.visualization` dibuja un gráfico por cada cálculo, listo para un informe en Word o para una clase. Cada valor dibujado sale de una función de VentPy, y la cita normativa o bibliográfica al pie de cada gráfico sale del propio resultado, así que sigue la norma configurada.
+
+| | |
+|---|---|
+| ![Red de ventilación](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/18_red.png) | ![Punto de operación del ventilador](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/15_ventilador.png) |
+| ![Cobertura por zona](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/12_cobertura.png) | ![Caudal por persona según la altitud](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/04_personal_altitud.png) |
+
+| Familia | Funciones |
+|---|---|
+| Demanda | `plot_flow_comparison`, `plot_flow_breakdown`, `plot_altitude_corrections`, `plot_personnel_flow_vs_altitude`, `plot_diesel_flow`, `plot_demand_sensitivity` (tornado), `create_dashboard`, `generate_html_report` |
+| Criterios | `plot_blasting_flow_vs_time`, `plot_dust_flow`, `plot_thermal_flow_vs_temperature`, `plot_leakage`, `plot_gas_limits` |
+| Cobertura | `plot_coverage`, `plot_station_velocities`, `plot_balance_by_year` |
+| Ventilador y ducto | `plot_fan_operating_point`, `plot_fan_altitude`, `plot_duct_options` |
+| Red | `plot_system_curves`, `plot_pressure_losses`, `plot_network`, `plot_pressure_profile` |
 
 ```python
+import ventpy
 from ventpy import visualization as viz
 
-html = viz.generate_html_report(
-    {
-        "q_personnel_m3min": 45.0,
-        "q_diesel_m3min": 267.0,
-        "q_blasting_m3min": 50.0,
-        "q_dust_m3min": 0.0,
-        "q_thermal_m3min": 0.0,
-        "q_leakage_m3min": 50.0,
-        "q_governing_m3min": 267.0,
-        "q_total_m3min": 317.0,
-    },
-    include_charts=False,
-)
+resultado = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(entrada)
+fig, ax = viz.plot_flow_comparison(resultado)
+viz.savefig("demanda.png", fig=fig, width_cm=16)   # 16 cm de ancho a 300 dpi: una página A4 en Word
 ```
 
-El renderizado de gráficos requiere `matplotlib`, incluido en el extra `viz` (`pip install ventpy[viz]`).
+[`examples/06-graficos`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-graficos) arma los 21 gráficos con los casos de los ejemplos 1 a 5. El renderizado requiere `matplotlib`, incluido en el extra `viz` (`pip install ventpy[viz]`).
 
 ## Contribuir
 
@@ -208,7 +212,7 @@ Ver [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 Si VentPy te sirve en tu trabajo, cítalo así (los metadatos están en [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (versión 0.3.1) [Software]. https://doi.org/10.5281/zenodo.25163537
+> (versión 0.4.0) [Software]. https://doi.org/10.5281/zenodo.25163537
 
 Cada resultado indica además su criterio y la norma que cita; cita también esa norma original.
 

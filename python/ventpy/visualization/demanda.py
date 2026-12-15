@@ -129,7 +129,7 @@ def get_flow_labels() -> Dict[str, str]:
 def plot_flow_comparison(
     result,
     title: str = "Comparación de caudales de ventilación",
-    unit: str = "m3/min",
+    unit: str = "m³/min",
     show_total: bool = True,
     show_leakage: bool = True,
     style: VentPyStyle = DEFAULT_STYLE,

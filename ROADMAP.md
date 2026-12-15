@@ -82,11 +82,12 @@ solo se nombra, sin lógica detrás.
 
 ## 3. Buenas primeras tareas (no normativas)
 
-- ✅ **Ejemplos resueltos**: cinco casos en [`examples/`](examples/), cada uno verifica sus
+- ✅ **Ejemplos resueltos**: seis casos en [`examples/`](examples/), cada uno verifica sus
   propios números. Falta todavía un caso con datos de campo. `buena primera tarea`
 - ✅ **Interfaz de línea de comandos**: `ventpy demanda`, `ventpy lmp`, `ventpy cobertura` y más.
 - ⬜ **Traducir el README** al portugués (ya está en español e inglés). `buena primera tarea`
-- ⬜ **Gráficos**: mejorar `visualization` con un diagrama de red de ventilación.
+- ✅ **Gráficos** (0.4.0): un gráfico por cálculo, esquema de la red incluido; ver
+  [`examples/06-graficos`](examples/06-graficos/).
 - ⬜ **Reportar un número que no calce** con tu experiencia de campo (¡con el valor esperado!).
   `buena primera tarea`
 

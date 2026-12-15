@@ -4,6 +4,47 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [0.4.0] — 2026-12-15
+
+### Un gráfico por cada cálculo
+
+`ventpy.visualization` pasa de cuatro gráficos de demanda a uno por cada
+cálculo de la librería, pensados para pegar en un informe de Word y para
+clases. Cada valor dibujado sale de una función de VentPy: ningún gráfico
+recalcula física ni normativa. La cita al pie de cada figura sale del propio
+resultado, así que sigue la norma configurada.
+
+| Familia | Gráficos nuevos |
+|---|---|
+| Demanda | `plot_personnel_flow_vs_altitude` (escalones de las cuatro normas), `plot_diesel_flow` (caudal según la potencia), `plot_demand_sensitivity` (tornado sobre el caudal total) |
+| Criterios | `plot_blasting_flow_vs_time`, `plot_dust_flow` (supresión y sílice por norma), `plot_thermal_flow_vs_temperature` (con la zona no alcanzable por ventilación marcada), `plot_leakage`, `plot_gas_limits` |
+| Cobertura | `plot_coverage` (color según cumple, cerca del déficit, déficit o sobreventilada), `plot_station_velocities` (franja de la norma), `plot_balance_by_year` |
+| Ventilador y ducto | `plot_fan_operating_point` (curva a la densidad del sitio, sistema y zona de inestabilidad), `plot_fan_altitude`, `plot_duct_options` |
+| Red | `plot_system_curves`, `plot_pressure_losses` (Pareto por ramal o fricción y choque por labor), `plot_network` (esquema con ancho según el caudal y color según velocidad, caudal o presión), `plot_pressure_profile` |
+
+- `savefig` acepta `fig`, `width_cm` y `dpi` (300 por defecto): con
+  `width_cm=16` la figura sale al ancho útil de una página A4.
+- Nuevo ejemplo [`examples/06-graficos`](examples/06-graficos/) con los 21
+  gráficos armados sobre los casos de los ejemplos 1 a 5.
+- `visualization` pasa de un archivo a un paquete. Las importaciones de antes
+  siguen funcionando.
+
+### Correcciones en los gráficos que ya existían
+
+- El caudal por consumo de madera (`Q_Ma`) y por temperatura (`Q_Te`) del
+  Anexo 38 no aparecían en las barras ni en la torta. Ahora aparecen cuando son
+  mayores que cero.
+- `plot_altitude_corrections` usaba una atmósfera propia, tomaba la densidad
+  igual a la presión y una pérdida diésel inventada. Ahora cada curva sale de
+  `calculate_pressure_kpa`, `calculate_density_ratio`,
+  `calculate_volume_correction_factor`, `calculate_diesel_derate_factor` (con
+  turbo y sin turbo) y `calculate_o2_partial_pressure_kpa`.
+- `create_dashboard` y `generate_html_report` escribían siempre «DS 024-2016-EM
+  (Peru)». Ahora nombran la norma del resultado, y con un dict no nombran
+  ninguna.
+- Los textos de las figuras van con tildes («Comparación», «Diésel»,
+  «Térmico»).
+
 ## [0.3.1] — 2026-12-15
 
 ### Los avisos de velocidad de ramal siguen la norma configurada

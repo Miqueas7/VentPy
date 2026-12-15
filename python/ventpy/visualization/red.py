@@ -265,15 +265,16 @@ def plot_network(
             ax.add_patch(flecha)
             (x1, y1), (x2, y2) = pos[a], pos[z]
             rojo = style.status_colors['deficit']
-            largo = max(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5, 1e-9)
-            # Recto: la etiqueta va a un costado para no tapar la flecha
-            lado = 0.0 if rad else 0.18 / largo
-            ax.text((x1 + x2) / 2 + (0.5 * rad - lado) * (y2 - y1),
-                    (y1 + y2) / 2 - (0.5 * rad - lado) * (x2 - x1),
-                    b.branch_id, fontsize=8, ha='center', va='center', zorder=4,
-                    color=rojo if con_aviso else style.text_color,
-                    fontweight='bold' if con_aviso else 'normal',
-                    bbox=dict(boxstyle='round,pad=0.15', facecolor='white', alpha=0.85,
+            # Recto: la etiqueta va 9 pt a un costado (en puntos: no depende de la escala)
+            horizontal = abs(x2 - x1) >= abs(y2 - y1)
+            desvio = (0, 0) if rad else ((0, 9) if horizontal else (9, 0))
+            ax.annotate(b.branch_id, xy=((x1 + x2) / 2 + 0.5 * rad * (y2 - y1),
+                                         (y1 + y2) / 2 - 0.5 * rad * (x2 - x1)),
+                        xytext=desvio, textcoords='offset points',
+                        fontsize=8, ha='center', va='center', zorder=4,
+                        color=rojo if con_aviso else style.text_color,
+                        fontweight='bold' if con_aviso else 'normal',
+                        bbox=dict(boxstyle='round,pad=0.15', facecolor='white', alpha=0.85,
                               edgecolor=rojo if con_aviso else 'none'))
 
     xs = [p[0] for p in pos.values()]
