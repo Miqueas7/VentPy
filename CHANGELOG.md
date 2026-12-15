@@ -4,6 +4,31 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [0.3.1] — 2026-12-15
+
+### Los avisos de velocidad de ramal siguen la norma configurada
+
+`AtkinsonCalculator.calculate`, `NetworkSolver.solve` y
+`FanCalculator.operating_point_in_network` avisaban siempre con los 20 y
+250 m/min del DS 024-2016-EM, Art. 248, aunque el cálculo fuera para otra
+norma. Ahora aceptan un `config` (Perú por defecto) y avisan con sus límites y
+su cita, los mismos que ya usaba `CoverageCalculator`:
+
+| Norma | Rango por ramal [m/min] | Cita |
+|---|---|---|
+| Perú | 20 a 250 | DS 024-2016-EM, Art. 248 |
+| Chile | 15 a 150 | DS 132, Art. 138 inc. 3 |
+| Colombia | 15 a 360 | Decreto 1886 de 2015, Art. 56 par. 1; la mínima de 15 es criterio de ingeniería, porque el decreto solo fija mínimas en minas de carbón |
+| México | 15,24, sin máxima | NOM-023-STPS-2012, numeral 8.4.4 b) |
+
+**A quién afecta:** a quien resolvía redes o ramales con el preajuste de
+Chile, Colombia o México. Con Chile aparecen avisos nuevos entre 150 y
+250 m/min y desaparecen los de 15 a 20 m/min. Sin `config` el resultado es
+idéntico al de la 0.3.0, aviso incluido.
+
+- La CLI acepta `--norma` en `ventpy red` y en `ventpy ventilador` (modo red).
+- Ruedas para Python 3.14 y 3.15. La compilación pasa a cibuildwheel 4.4.
+
 ## [0.3.0] — 2026-11-15
 
 ### El caudal de voladura cambia

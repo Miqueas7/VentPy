@@ -171,7 +171,7 @@ def __getattr__(name):
     raise AttributeError(f"module 'ventpy' has no attribute '{name}'")
 
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     # Version
