@@ -13,6 +13,7 @@ authors:
     given-names: "Miqueas"
     email: "miqueasq@gmail.com"
     orcid: "https://orcid.org/0009-0001-8503-3498"
+    affiliation: "Shift Gamma"
 version: "0.3.1"
 license: MIT
 repository-code: "https://github.com/Miqueas7/VentPy"
