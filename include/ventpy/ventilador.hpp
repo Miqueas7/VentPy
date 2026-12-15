@@ -126,7 +126,8 @@ public:
         const NetworkDefinition& network, const std::string& fan_branch_id,
         const FanCurve& curve, const AtmosphericParams& atm,
         const SolverParams& solver_params = {},
-        const FanOperatingParams& params = {}
+        const FanOperatingParams& params = {},
+        const RegulatoryConfig& config = RegulatoryConfig::peru()
     ) {
         validate_curve(curve);
         validate_params(params);
@@ -167,7 +168,7 @@ public:
             r.iterations = it;
             net.branches[fan_idx].fan_pressure_pa = p_fan;
             p_used = p_fan;                      // la presión que este solve consume
-            last_net = NetworkSolver::solve(net, atm, solver_params);
+            last_net = NetworkSolver::solve(net, atm, solver_params, config);
             if (!last_net.converged) break;   // red no balanceó: abortar auditable
             q_raw = std::abs(last_net.branches[fan_idx].q_m3min);
             const double q_clamped = std::clamp(q_raw, q_lo, q_hi);

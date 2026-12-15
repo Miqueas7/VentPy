@@ -71,7 +71,7 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (310 C++ tests and 218 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (313 C++ tests and 220 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
 > **Blasting airflow changed in 0.3.0.** Until 0.2.1, setting `gas_volume_per_kg` made blasting airflow equal to gas volume divided by dilution time, never diluted to an exposure limit: the result was in the order of 1 m³/min. From 0.3.0 blasting is always computed by CO and NOx dilution, and `gas_volume_per_kg` only sets the reported gas volume. If you computed a demand with blasting and that parameter, recompute it: blasting airflow rises by several orders of magnitude and may become the governing factor. Under the Peruvian preset that model is an engineering criterion for the face; the mine total (`ZoneType.GeneralMine`) follows Annex 38 of DS 024-2016-EM instead: blasting is left out when diesel equipment is present, and otherwise the larger of the total and `Q_Ex = A × V × N` governs. Details in [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -89,7 +89,7 @@ VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, net
 pip install ventpy
 ```
 
-Prebuilt wheels are published for Python 3.9 to 3.13 on Linux, macOS and Windows, so no compiler or CMake is required.
+Prebuilt wheels are published for Python 3.9 to 3.15 on Linux, macOS and Windows, so no compiler or CMake is required.
 
 For chart rendering and HTML report generation, install the visualization extra:
 
@@ -134,8 +134,8 @@ Installing VentPy also installs the `ventpy` command, a thin presentation layer 
 - `ventpy demanda <file.json> [--norma peru|chile|colombia|mexico] [--json]` — total ventilation demand for a zone/face
 - `ventpy lmp [--norma peru|chile|colombia|mexico] [--gas GAS] [--json]` — permissible exposure limits (LMP) for regulated gases
 - `ventpy cobertura <file.json> [--norma peru|chile|colombia|mexico] [--json]` — coverage/deficit analysis of a zone survey
-- `ventpy red <file.json> [--json]` — ventilation network balance (Hardy Cross)
-- `ventpy ventilador <file.json> [--json]` — fan operating point (standalone or coupled to a network)
+- `ventpy red <file.json> [--norma peru|chile|colombia|mexico] [--json]` — ventilation network balance (Hardy Cross)
+- `ventpy ventilador <file.json> [--norma peru|chile|colombia|mexico] [--json]` — fan operating point (standalone or coupled to a network)
 
 Exit codes are meaningful: `0` success, `1` invalid input, `2` a calculated-but-unreliable result (a network that did not converge, a zone in deficit, a fan operating point outside its catalog curve). See each subcommand's help (`ventpy <subcommand> -h`).
 
@@ -208,7 +208,7 @@ See [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 If VentPy helps your work, please cite it (the metadata is in [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (version 0.3.0) [Computer software]. https://doi.org/10.5281/zenodo.25163537
+> (version 0.3.1) [Computer software]. https://doi.org/10.5281/zenodo.25163537
 
 Each result also carries its governing criterion and regulatory citation; cite that original regulation as well.
 

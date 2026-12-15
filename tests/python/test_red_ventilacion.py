@@ -130,6 +130,17 @@ class TestAtkinsonRamal:
         assert len(r.warnings) > 0
         assert any("248" in w for w in r.warnings)
 
+    def test_velocidad_sigue_la_norma_configurada(self):
+        # 200 m/min en 14 m2: cumple el DS 024 (20-250) y excede el DS 132 (15-150)
+        atm = ventpy.AtmosphericParams()
+        q = 200.0 * 14.0
+        peru = ventpy.AtkinsonCalculator.calculate(galeria_base(), atm, q)
+        chile = ventpy.AtkinsonCalculator.calculate(
+            galeria_base(), atm, q, ventpy.RegulatoryConfig.chile())
+        assert list(peru.warnings) == []
+        assert len(chile.warnings) == 1
+        assert "DS 132, Art. 138" in chile.warnings[0]
+
     def test_validaciones_lanzan(self):
         atm = ventpy.AtmosphericParams()
         p = galeria_base()

@@ -1321,9 +1321,11 @@ NB_MODULE(_ventpy_core, m) {
              "Calcula R_friccion + R_choque de un ramal (sin caudal).")
         .def_static("calculate", &AtkinsonCalculator::calculate,
              nb::arg("params"), nb::arg("atm"), nb::arg("q_m3min"),
+             nb::arg("config") = RegulatoryConfig::peru(),
              "Calcula R, deltaP (Pa y mmH2O) y velocidad de un ramal para un\n"
-             "caudal dado. Advierte fuera de [20, 250] m/min\n"
-             "(DS 024-2016-EM, Art. 248).");
+             "caudal dado. Advierte si la velocidad sale del rango de la\n"
+             "norma de config (Peru por defecto: 20 a 250 m/min,\n"
+             "DS 024-2016-EM, Art. 248).");
 
     // ========================================================================
     // DuctSizingCalculator: dimensionamiento tecnico/economico de ducto
@@ -1354,7 +1356,9 @@ NB_MODULE(_ventpy_core, m) {
         .def_static("solve", &NetworkSolver::solve,
              nb::arg("network"), nb::arg("atm"),
              nb::arg("params") = SolverParams{},
-             "Resuelve la red por Hardy Cross.\n"
+             nb::arg("config") = RegulatoryConfig::peru(),
+             "Resuelve la red por Hardy Cross. Las advertencias de velocidad\n"
+             "por ramal siguen la norma de config (Peru por defecto).\n"
              "Lanza ValueError si la red esta vacia, no es conexa, no tiene\n"
              "mallas (arbol sin circulacion) o hay datos fuera de dominio.");
 
@@ -1379,6 +1383,7 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("network"), nb::arg("fan_branch_id"), nb::arg("curve"),
              nb::arg("atm"), nb::arg("solver_params") = SolverParams{},
              nb::arg("params") = FanOperatingParams{},
+             nb::arg("config") = RegulatoryConfig::peru(),
              "Punto de operacion del ventilador DENTRO de una red: punto fijo\n"
              "con sub-relajacion sobre NetworkSolver::solve. El\n"
              "fan_pressure_pa declarado en el ramal se ignora (lo gobierna\n"

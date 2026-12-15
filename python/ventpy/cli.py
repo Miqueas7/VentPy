@@ -683,7 +683,8 @@ def cmd_red(args):
         data = json.load(f)
 
     network, atm, solver_params = _build_red_request(data)
-    result = ventpy.NetworkSolver.solve(network, atm, solver_params)
+    result = ventpy.NetworkSolver.solve(
+        network, atm, solver_params, _norma(args.norma))
 
     _emit(_red_report(result), args.json, text_printer=_print_red_table)
     return _flags_exit({"converged": result.converged})
@@ -741,7 +742,7 @@ def cmd_ventilador(args):
         network, atm, solver_params = _build_red_request(data["network"])
         result = ventpy.FanCalculator.operating_point_in_network(
             network, data["fan_branch_id"], curve, atm, solver_params,
-            params)
+            params, _norma(args.norma))
     else:
         raise ValueError(
             f"modo desconocido '{mode}' (validas: simple, red)")
@@ -815,6 +816,9 @@ def build_parser():
         epilog=_EXIT_CODES_EPILOG)
     red.add_argument("archivo", help="JSON con la red (branches/solver/atmospheric)")
     red.add_argument(
+        "--norma", choices=sorted(_NORMAS), default="peru",
+        help="Norma de los limites de velocidad por ramal (default: peru)")
+    red.add_argument(
         "--json", action="store_true", help="Salida en formato JSON")
     red.set_defaults(func=cmd_red)
 
@@ -824,6 +828,9 @@ def build_parser():
         epilog=_EXIT_CODES_EPILOG)
     ventilador.add_argument(
         "archivo", help="JSON con la curva y el modo (simple/red)")
+    ventilador.add_argument(
+        "--norma", choices=sorted(_NORMAS), default="peru",
+        help="Norma de los limites de velocidad en modo red (default: peru)")
     ventilador.add_argument(
         "--json", action="store_true", help="Salida en formato JSON")
     ventilador.set_defaults(func=cmd_ventilador)

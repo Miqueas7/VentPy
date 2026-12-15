@@ -259,3 +259,34 @@ TEST(RedIntegracion, VelocidadFueraDeRangoAdvierteArt248) {
             arriba = true;
     EXPECT_TRUE(arriba);
 }
+
+TEST(RedIntegracion, VelocidadPorRamalSigueLaNormaConfigurada) {
+    // Galería de 14 m² con caudal que da entre 150 y 250 m/min: cumple el
+    // DS 024 (Art. 248) y excede los 150 del DS 132 (Art. 138 inc. 3).
+    AirwayParams gal;
+    gal.airway_id = "GAL"; gal.length_m = 100.0; gal.perimeter_m = 15.0;
+    gal.area_m2 = 14.0; gal.lining = AirwayLining::Manual; gal.atkinson_k = 0.012;
+
+    NetworkDefinition d;
+    const double r_fan = 0.001;
+    NetworkBranch b1 = mk("FAN","S","A",r_fan, 0.0);
+    NetworkBranch b2; b2.branch_id = "GAL"; b2.from_node = "A"; b2.to_node = "S";
+    b2.airway = gal;
+    d.branches = { b1, b2 };
+    AtmosphericParams atm;
+    SolverParams sp; sp.tolerance_m3min = 0.006; sp.max_iterations = 1000;
+
+    // Presión que mueve 200 m/min × 14 m² = 2800 m³/min por el circuito en serie
+    const double r_gal = AtkinsonCalculator::calculate_resistance(gal, atm).r_total;
+    d.branches[0].fan_pressure_pa = (r_gal + r_fan) * (2800.0 / 60.0) * (2800.0 / 60.0);
+
+    auto peru  = NetworkSolver::solve(d, atm, sp);
+    auto chile = NetworkSolver::solve(d, atm, sp, RegulatoryConfig::chile());
+    ASSERT_TRUE(peru.converged);
+    ASSERT_TRUE(chile.converged);
+    EXPECT_NEAR(chile.branches[1].velocity_mps * 60.0, 200.0, 0.5);
+    EXPECT_TRUE(peru.branches[1].warnings.empty());
+    ASSERT_EQ(chile.branches[1].warnings.size(), 1u);
+    EXPECT_NE(chile.branches[1].warnings[0].find("DS 132, Art. 138"), std::string::npos);
+    EXPECT_EQ(chile.branches[1].warnings[0].find("248"), std::string::npos);
+}

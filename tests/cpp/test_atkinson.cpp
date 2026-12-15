@@ -195,6 +195,49 @@ TEST(AtkinsonRamal, VelocidadBajaAdvierteArt248) {
     EXPECT_TRUE(cita);
 }
 
+namespace {
+// Avisos de velocidad de la galería base (A = 14 m²) a v [m/min] con la norma dada.
+std::vector<std::string> avisos_a(double v_mpm, const RegulatoryConfig& config) {
+    AtmosphericParams atm;
+    return AtkinsonCalculator::calculate(galeria_base(), atm, v_mpm * 14.0, config)
+        .warnings;
+}
+bool alguno_contiene(const std::vector<std::string>& avisos, const std::string& txt) {
+    for (const auto& w : avisos)
+        if (w.find(txt) != std::string::npos) return true;
+    return false;
+}
+}  // namespace
+
+TEST(AtkinsonRamal, AvisoPeruanoSinCambiosPorDefecto) {
+    AtmosphericParams atm;
+    auto r = AtkinsonCalculator::calculate(galeria_base(), atm, 150.0);
+    ASSERT_EQ(r.warnings.size(), 1u);
+    EXPECT_EQ(r.warnings[0],
+              "Velocidad 10.7143 m/min fuera del rango [20, 250] "
+              "(DS 024-2016-EM, Art. 248)");
+}
+
+TEST(AtkinsonRamal, VelocidadSigueLaNormaConfigurada) {
+    // Chile 15-150 m/min (DS 132, Art. 138 inc. 3)
+    EXPECT_TRUE(avisos_a(17.0, RegulatoryConfig::peru()).size() == 1);
+    EXPECT_TRUE(avisos_a(17.0, RegulatoryConfig::chile()).empty());
+    EXPECT_TRUE(avisos_a(200.0, RegulatoryConfig::peru()).empty());
+    EXPECT_TRUE(alguno_contiene(avisos_a(200.0, RegulatoryConfig::chile()),
+                                "[15, 150] (DS 132, Art. 138"));
+    // México: mínima 15.24 con diésel, sin máxima (NOM-023-STPS-2012, 8.4.4 b)
+    EXPECT_TRUE(avisos_a(400.0, RegulatoryConfig::mexico()).empty());
+    EXPECT_TRUE(alguno_contiene(avisos_a(15.0, RegulatoryConfig::mexico()),
+                                "[15.24, sin maximo] (NOM-023-STPS-2012"));
+    // Colombia: máxima 360 (Decreto 1886, Art. 56 par. 1); sin mínima
+    // normativa fuera del carbón, rige 15 m/min de ingeniería
+    EXPECT_TRUE(avisos_a(300.0, RegulatoryConfig::colombia()).empty());
+    EXPECT_TRUE(alguno_contiene(avisos_a(400.0, RegulatoryConfig::colombia()),
+                                "[15, 360] (Decreto 1886"));
+    EXPECT_TRUE(alguno_contiene(avisos_a(12.0, RegulatoryConfig::colombia()),
+                                "criterio de ingenieria"));
+}
+
 TEST(AtkinsonRamal, LiningDeTablaUsaKDeTablaYCita) {
     auto p = galeria_base();
     p.lining = AirwayLining::UnlinedTypical;   // k = 0.012 de Tabla 5.1

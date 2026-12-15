@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -720,6 +721,43 @@ enum class RegulatoryTopic {
             return diesel ? std::optional<double>{15.24} : std::nullopt;
     }
     return std::nullopt;
+}
+
+/**
+ * @brief Aviso de velocidad de un ramal frente a la norma de `config`, o
+ *        vacío si la velocidad está dentro del rango.
+ *
+ * Un ramal no declara qué se hace en la labor: se cuenta con que puede operar
+ * maquinaria diésel y sin agentes de voladura, igual que la cobertura. Donde
+ * la norma no fija mínima rige 15 m/min (criterio de ingeniería,
+ * `constants::MIN_VELOCITY_DEVELOPMENT_MPS`); donde no fija máxima no hay
+ * tope.
+ *
+ * @return Texto «fuera del rango [mín, máx] (cita)», para anteponerle el
+ *         ramal y la velocidad.
+ */
+[[nodiscard]] inline std::optional<std::string> airway_velocity_out_of_range(
+    double v_mpm,
+    const RegulatoryConfig& config
+) {
+    const double v_min = min_air_velocity_mpm(config.standard(), true)
+        .value_or(constants::MIN_VELOCITY_DEVELOPMENT_MPS * 60.0);
+    const auto v_max = max_air_velocity_mpm(config.standard());
+    if (v_mpm >= v_min && (!v_max || v_mpm <= *v_max)) return std::nullopt;
+
+    std::ostringstream oss;
+    oss << "fuera del rango [" << v_min << ", ";
+    if (v_max) {
+        oss << *v_max;
+    } else {
+        oss << "sin maximo";
+    }
+    oss << "] (" << regulation_reference(RegulatoryTopic::AirVelocityLimits, config);
+    if (!min_air_velocity_mpm(config.standard(), true) && v_mpm < v_min) {
+        oss << "; minimo de 15 m/min por criterio de ingenieria";
+    }
+    oss << ")";
+    return oss.str();
 }
 
 /**

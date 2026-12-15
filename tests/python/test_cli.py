@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+import ventpy
 from ventpy import cli
 
 
@@ -327,6 +328,36 @@ _RED_A_SIN_FAN_BRANCHES = [
 
 
 class TestCmdRed:
+    def test_red_norma_fija_los_limites_de_velocidad(self, tmp_path, capsys):
+        # Galeria de 14 m2 a ~200 m/min: cumple el DS 024 y excede el DS 132
+        galeria = {"airway_id": "GAL", "length_m": 100.0, "perimeter_m": 15.0,
+                   "area_m2": 14.0, "lining": "Manual", "atkinson_k": 0.012}
+        airway = ventpy.AirwayParams()
+        for k, v in galeria.items():
+            setattr(airway, k, ventpy.AirwayLining.Manual if k == "lining" else v)
+        r_gal = ventpy.AtkinsonCalculator.calculate_resistance(
+            airway, ventpy.AtmosphericParams()).r_total
+        payload = {
+            "branches": [
+                {"branch_id": "F", "from_node": "S", "to_node": "A",
+                 "r_manual": 0.001,
+                 "fan_pressure_pa": (r_gal + 0.001) * (2800.0 / 60.0) ** 2},
+                {"branch_id": "GAL", "from_node": "A", "to_node": "S",
+                 "airway": galeria},
+            ],
+            "solver": {"tolerance_m3min": 0.006, "max_iterations": 1000},
+        }
+        archivo = _write_json(tmp_path, "red.json", payload)
+
+        assert cli.main(["red", archivo, "--json"]) == 0
+        peru = json.loads(capsys.readouterr().out)
+        assert cli.main(["red", archivo, "--json", "--norma", "chile"]) == 0
+        chile = json.loads(capsys.readouterr().out)
+
+        assert peru["warnings"] == []
+        assert len(chile["warnings"]) == 1
+        assert "DS 132, Art. 138" in chile["warnings"][0]
+
     def test_red_dos_mallas(self, tmp_path, capsys):
         # Espejo de TestNetworkSolver.test_red_paralela_converge_a_la_solucion_analitica
         # (tests/python/test_red_ventilacion.py): red A, Q de F ~ 2744.974.

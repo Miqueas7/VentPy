@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "ventpy/atmosphere.hpp"
+#include "ventpy/normativa.hpp"
 #include "ventpy/types.hpp"
 #include "ventpy/validation.hpp"
 
@@ -196,7 +197,8 @@ public:
     }
 
     [[nodiscard]] static AirwayResistanceResult calculate(
-        const AirwayParams& p, const AtmosphericParams& atm, double q_m3min
+        const AirwayParams& p, const AtmosphericParams& atm, double q_m3min,
+        const RegulatoryConfig& config = RegulatoryConfig::peru()
     ) {
         validation::require_non_negative(q_m3min,
             "q_m3min [m3/min] - Caudal del ramal");
@@ -207,14 +209,13 @@ public:
         r.pressure_drop_pa = r.r_total * q_m3s * q_m3s;
         r.pressure_drop_mmh2o = r.pressure_drop_pa / 9.80665;
 
-        // DS 024-2016-EM, Art. 248 (misma cita usada en cobertura.hpp):
-        // velocidad en labores 20-250 m/min.
         const double v_mpm = r.velocity_mps * 60.0;
-        if (q_m3min > 0.0 && (v_mpm < 20.0 || v_mpm > 250.0)) {
-            std::ostringstream oss;
-            oss << "Velocidad " << v_mpm << " m/min fuera del rango [20, 250] "
-                << "(DS 024-2016-EM, Art. 248)";
-            r.warnings.push_back(oss.str());
+        if (q_m3min > 0.0) {
+            if (const auto fuera = airway_velocity_out_of_range(v_mpm, config)) {
+                std::ostringstream oss;
+                oss << "Velocidad " << v_mpm << " m/min " << *fuera;
+                r.warnings.push_back(oss.str());
+            }
         }
         return r;
     }

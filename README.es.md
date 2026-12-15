@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (310 pruebas en C++ y 218 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (313 pruebas en C++ y 220 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.3.0 cambia el caudal de voladura.** Hasta la 0.2.1, declarar `gas_volume_per_kg` hacía que la voladura se calculara como volumen de gases entre tiempo de dilución, sin llevarlo a un límite de exposición: el resultado era del orden de 1 m³/min. Desde la 0.3.0 la voladura se calcula siempre por dilución de CO y NOx, y `gas_volume_per_kg` solo fija el volumen de gases que se reporta. Si calculaste una demanda con voladura y ese parámetro, recalcúlala: el caudal de voladura sube varios órdenes de magnitud y puede pasar a gobernar. Con el preajuste peruano ese modelo es criterio de ingeniería para el frente; el total de mina (`ZoneType.GeneralMine`) sigue el Anexo 38 del DS 024-2016-EM: con equipos diésel la voladura no se suma y, sin ellos, rige el mayor entre el total y `Q_Ex = A × V × N`. Detalle en el [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -89,7 +89,7 @@ VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, po
 pip install ventpy
 ```
 
-Hay ruedas precompiladas para Python 3.9 a 3.13 en Linux, macOS y Windows, así que no se necesita compilador ni CMake.
+Hay ruedas precompiladas para Python 3.9 a 3.15 en Linux, macOS y Windows, así que no se necesita compilador ni CMake.
 
 Para renderizado de gráficos y generación de reportes HTML, instala el extra de visualización:
 
@@ -134,8 +134,8 @@ Instalar VentPy también instala el comando `ventpy`, una capa de presentación 
 - `ventpy demanda <archivo.json> [--norma peru|chile|colombia|mexico] [--json]` — demanda total de ventilación de una zona/frente
 - `ventpy lmp [--norma peru|chile|colombia|mexico] [--gas GAS] [--json]` — límites máximos permisibles (LMP) de gases regulados
 - `ventpy cobertura <archivo.json> [--norma peru|chile|colombia|mexico] [--json]` — análisis de déficit/cobertura de un levantamiento de zonas
-- `ventpy red <archivo.json> [--json]` — balance de una red de ventilación (Hardy Cross)
-- `ventpy ventilador <archivo.json> [--json]` — punto de operación de un ventilador (independiente o acoplado a una red)
+- `ventpy red <archivo.json> [--norma peru|chile|colombia|mexico] [--json]` — balance de una red de ventilación (Hardy Cross)
+- `ventpy ventilador <archivo.json> [--norma peru|chile|colombia|mexico] [--json]` — punto de operación de un ventilador (independiente o acoplado a una red)
 
 Los códigos de salida son significativos: `0` éxito, `1` entrada inválida, `2` un resultado calculado pero no confiable (una red que no convergió, una zona en déficit, un punto de operación de ventilador fuera de su curva de catálogo). Ver la ayuda de cada subcomando (`ventpy <subcomando> -h`).
 
@@ -208,7 +208,7 @@ Ver [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 Si VentPy te sirve en tu trabajo, cítalo así (los metadatos están en [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (versión 0.3.0) [Software]. https://doi.org/10.5281/zenodo.25163537
+> (versión 0.3.1) [Software]. https://doi.org/10.5281/zenodo.25163537
 
 Cada resultado indica además su criterio y la norma que cita; cita también esa norma original.
 

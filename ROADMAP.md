@@ -77,7 +77,6 @@ solo se nombra, sin lógica detrás.
 | Colombia, México, Chile | Carga térmica por temperatura efectiva (Colombia, Arts. 217 y 218) o índice TGBH (México, NOM-015-STPS-2001; Chile, DS 594 Arts. 96 a 98) |
 | Chile, Colombia, México | Corrección de límites por jornada: Chile Fj (DS 594, Arts. 62 y 64), Colombia Brief y Scala (Art. 39 par. 2), México (NOM-010, 10.4.1). Chile: Fa del Art. 63 sobre los demás límites en mg/m³ y excursiones del Art. 60 |
 | Perú, DS 024 | Piso térmico sobre 29 °C: el Art. 252 lit. d fija 30 m/min «de 24 °C hasta 29 °C como máximo» y no dice qué pasa encima; hoy el piso deja de exigirse sobre 29 °C |
-| Todas | Advertencias de velocidad de `red.hpp` y `atkinson.hpp`: hoy citan siempre los 20 y 250 m/min del DS 024, Art. 248, también con otra norma; deberían seguir a la norma configurada |
 
 ---
 
