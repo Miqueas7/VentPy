@@ -592,3 +592,55 @@ def test_red_ramal_casi_sin_flujo_no_alinea_los_nodos(viz):
     pos = {t.get_text(): t.get_position() for t in ax.texts if t.get_text().startswith("N")}
     assert pos["N3"][0] == pos["N4"][0]          # en paralelo: misma columna
     assert pos["N3"][1] != pos["N4"][1]
+
+
+# --- Revisión final -------------------------------------------------------------
+
+
+def test_ventilador_fuera_de_la_curva_no_revienta(viz):
+    curva = _curva_pico()
+    r = ventpy.FanCalculator.operating_point(curva, 50.0, _atm(4000.0))
+    assert r.q_m3min == 0 and not r.in_curve_range
+    fig, ax = viz.plot_fan_operating_point(curva, r)
+    assert "fuera de la curva" in ax.get_title()
+    assert not any(l.get_label().startswith("Sistema") for l in ax.get_lines())
+
+
+def test_ducto_sin_opcion_viable_avisa(viz):
+    p, _ = _ducto()
+    p.max_velocity_mps = 0.5
+    r = ventpy.DuctSizingCalculator.calculate(p, ventpy.AtmosphericParams())
+    assert not r.feasible
+    with pytest.warns(UserWarning, match="Sin opción viable"):
+        fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r)
+    textos = [t.get_text() for t in ax_cost.texts]
+    assert "Sin opción viable" in textos
+    assert "Selección técnica: sin costos" not in textos
+
+
+def test_dos_graficos_en_una_figura_juntan_sus_citas(viz):
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 5))
+    viz.plot_personnel_flow_vs_altitude(standards=(RegulatoryStandard.DS024_Peru,), ax=a1)
+    viz.plot_diesel_flow(num_points=5, standards=(RegulatoryStandard.NOM023_Mexico,), ax=a2)
+    assert len(fig.texts) == 1
+    texto = fig.texts[0].get_text().replace("\n", " ")
+    assert "DS 024" in texto and "NOM-023" in texto
+    _sin_superposicion(fig, fig.texts[0])
+
+
+def test_polvo_omite_eficiencia_invalida(viz):
+    dp = _polvo()
+    with pytest.warns(UserWarning, match="omitido"):
+        fig, (ax_ef, ax_si) = viz.plot_dust_flow(dp, ventpy.RegulatoryConfig.peru(),
+                                                 efficiencies=[0.0, 0.5, 1.0])
+    assert list(ax_ef.get_lines()[0].get_xdata()) == [0.0, 50.0]
+    assert dp.suppression_efficiency == 0.7
+
+
+def test_html_incluye_madera_y_temperatura(viz):
+    vi = _entrada_base()
+    vi.timber_consumption_pct = 30.0
+    vi.production_t_per_shift = 100.0
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
+    assert r.q_timber_m3min > 0
+    assert "Madera (Q_Ma)" in viz.generate_html_report(r)

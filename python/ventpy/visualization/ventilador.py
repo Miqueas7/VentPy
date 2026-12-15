@@ -12,6 +12,7 @@ from ._base import (
     _check_matplotlib,
     _check_numpy,
     _cite,
+    _no_data,
     _style_axes,
     np,
     plt,
@@ -51,11 +52,13 @@ def plot_fan_operating_point(
             label=f"Catálogo ({curve.rated_density_kg_m3:.3f} kg/m³)")
     ax.plot(qs, _curva(curve, result.air_density_kg_m3, qs), color=style.colors['total'],
             linewidth=2.5, label=f"Curva a {result.air_density_kg_m3:.3f} kg/m³")
-    r = r_system_ns2m8 if r_system_ns2m8 is not None else (
-        result.pressure_pa / (result.q_m3min / 60) ** 2)
-    q_sis = np.linspace(0, max(qs), num_points)
-    ax.plot(q_sis, r * (q_sis / 60) ** 2, color=style.colors['blasting'], linewidth=2,
-            label=f"Sistema (R = {r:.4g})")
+    r = r_system_ns2m8
+    if r is None and result.q_m3min > 0:
+        r = result.pressure_pa / (result.q_m3min / 60) ** 2
+    if r is not None:  # sin punto válido ni R dada no hay curva del sistema que dibujar
+        q_sis = np.linspace(0, max(qs), num_points)
+        ax.plot(q_sis, r * (q_sis / 60) ** 2, color=style.colors['blasting'], linewidth=2,
+                label=f"Sistema (R = {r:.4g})")
     ax.axvspan(0, result.q_peak_m3min, color=style.status_colors['deficit'], alpha=0.08,
                label='Zona de inestabilidad (stall)')
     ax.plot([result.q_m3min], [result.pressure_pa], 'o', markersize=10,
@@ -122,7 +125,10 @@ def plot_duct_options(
     elegido = next((i for i, op in enumerate(ops)
                     if abs(op.diameter_m - result.selected_diameter_m) < 1e-9), None)
 
-    if any(op.total_cost > 0 for op in ops):
+    if not result.feasible:
+        _no_data(ax_cost, "Sin opción viable")
+        ax_cost.set_yticks([])
+    elif any(op.total_cost > 0 for op in ops):
         # Agrupadas, no apiladas: en escala log una barra apilada esconde el capital
         energia = ax_cost.bar([x - 0.2 for x in xs], [op.energy_cost for op in ops], width=0.4,
                               color=style.colors['diesel'], edgecolor=style.bar_edgecolor,

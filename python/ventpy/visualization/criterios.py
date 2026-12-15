@@ -110,13 +110,19 @@ def plot_dust_flow(
                                        facecolor=style.figure_facecolor)
     fig.suptitle(title, fontsize=style.title_fontsize, fontweight='bold')
 
-    ys = []
+    xs_ef, ys = [], []
     with _restaurar(params, 'water_suppression'), _restaurar(params, 'suppression_efficiency'):
         for ef in efficiencies:
             params.water_suppression = ef > 0
             params.suppression_efficiency = ef
-            ys.append(calculate_dust_flow(params, config).q_dust)
-    ax_ef.plot([100 * e for e in efficiencies], ys, color=style.colors['dust'], linewidth=2,
+            try:
+                ys.append(calculate_dust_flow(params, config).q_dust)
+            except ValueError as e:
+                warnings.warn(f"suppression_efficiency = {ef} omitido: {e}", UserWarning,
+                              stacklevel=2)
+                continue
+            xs_ef.append(ef)
+    ax_ef.plot([100 * e for e in xs_ef], ys, color=style.colors['dust'], linewidth=2,
                marker='o', label=standard_label(config.standard))
     _style_axes(ax_ef, style, 'Según la supresión', 'Eficiencia de supresión [%]',
                 'Caudal [m³/min]')

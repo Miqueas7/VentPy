@@ -32,8 +32,8 @@ resultado, así que sigue la norma configurada.
 ### Correcciones en los gráficos que ya existían
 
 - El caudal por consumo de madera (`Q_Ma`) y por temperatura (`Q_Te`) del
-  Anexo 38 no aparecían en las barras ni en la torta. Ahora aparecen cuando son
-  mayores que cero.
+  Anexo 38 no aparecían en las barras, la torta ni la tabla del reporte HTML.
+  Ahora aparecen cuando son mayores que cero.
 - `plot_altitude_corrections` usaba una atmósfera propia, tomaba la densidad
   igual a la presión y una pérdida diésel inventada. Ahora cada curva sale de
   `calculate_pressure_kpa`, `calculate_density_ratio`,

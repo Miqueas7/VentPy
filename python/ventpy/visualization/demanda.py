@@ -605,7 +605,7 @@ def generate_html_report(
     ])
     
     governing = data['governing'] if data['governing'] > 0 else 1.0
-    for key in ['personnel', 'diesel', 'blasting', 'dust', 'thermal']:
+    for key in ['personnel', 'diesel', 'blasting', 'dust', 'thermal', 'timber', 'temperature']:
         val = data.get(key, 0.0)
         if val > 0:
             pct = (val / governing) * 100

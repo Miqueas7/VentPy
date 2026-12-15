@@ -172,8 +172,16 @@ def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
     text = re.sub(r"\s*\[[^\]]*\]", "", text or "").strip()
     if not text:
         return
-    t = fig.text(0.01, 0.01, text, ha='left', va='bottom', fontsize=8,
-                 color=style.text_color, alpha=0.8)
+    previa = getattr(fig, '_ventpy_cita', None)
+    if previa is not None:  # varios gráficos en una figura: una sola cita, sin repetidos
+        anterior, t = previa
+        if text not in anterior.split(" · "):
+            text = f"{anterior} · {text}"
+        else:
+            text = anterior
+    else:
+        t = fig.text(0.01, 0.01, text, ha='left', va='bottom', fontsize=8,
+                     color=style.text_color, alpha=0.8)
     fig._ventpy_cita = (text, t)
     _fit_cite(fig)
 
