@@ -6,6 +6,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/ventpy)](https://pypi.org/project/ventpy/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Miqueas7/VentPy/blob/master/LICENSE)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Miqueas7/VentPy/tests.yml?branch=master&label=tests)](https://github.com/Miqueas7/VentPy/actions/workflows/tests.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25163537.svg)](https://doi.org/10.5281/zenodo.25163537)
 
 > **Documentación:** **https://miqueas.dev/ventpy** — bilingüe, con casos resueltos, las tablas normativas generadas desde la propia librería y la matriz de trazabilidad que cruza cada artículo con su código y su prueba.
 >
@@ -201,6 +202,15 @@ El renderizado de gráficos requiere `matplotlib`, incluido en el extra `viz` (`
 ## Contribuir
 
 Ver [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUTING.md). La contribución más buscada es agregar la norma de otro país, siguiendo el patrón del preajuste chileno (`RegulatoryConfig::chile()`): ubicar los valores en el reglamento, citar cada artículo, agregar un preajuste y agregar un test con un caso conocido. Ver [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md) para el historial completo de versiones.
+
+## Cómo citar
+
+Si VentPy te sirve en tu trabajo, cítalo así (los metadatos están en [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
+
+> Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
+> (versión 0.3.0) [Software]. https://doi.org/10.5281/zenodo.25163537
+
+Cada resultado indica además su criterio y la norma que cita; cita también esa norma original.
 
 ## Descargo de ingeniería
 

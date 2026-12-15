@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use VentPy in your work, please cite it as below."
+type: software
+title: "VentPy: underground mine ventilation demand, coverage and network calculations"
+doi: 10.5281/zenodo.25163537
+abstract: >-
+  Open-source underground mine ventilation library: airflow demand for personnel, diesel fleets, blasting, dust and
+  thermal load, atmospheric corrections, duct and network design and fan selection, under the Peruvian, Chilean,
+  Colombian and Mexican regulatory frameworks. C++20 core with a Python API. Every result carries its governing
+  criterion and its regulatory citation.
+authors:
+  - family-names: "Quintanilla Ventura"
+    given-names: "Miqueas"
+    email: "miqueasq@gmail.com"
+    orcid: "https://orcid.org/0009-0001-8503-3498"
+version: "0.3.0"
+license: MIT
+repository-code: "https://github.com/Miqueas7/VentPy"
+url: "https://miqueas.dev/ventpy"
+keywords:
+  - mining
+  - mine ventilation
+  - underground mining
+  - airflow demand
+  - ventilation network
+  - fan selection
+  - diesel equipment

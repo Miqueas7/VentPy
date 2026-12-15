@@ -6,6 +6,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/ventpy)](https://pypi.org/project/ventpy/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Miqueas7/VentPy/blob/master/LICENSE)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Miqueas7/VentPy/tests.yml?branch=master&label=tests)](https://github.com/Miqueas7/VentPy/actions/workflows/tests.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25163537.svg)](https://doi.org/10.5281/zenodo.25163537)
 
 > **Documentation:** **https://miqueas.dev/ventpy** — bilingual, with worked examples, the regulatory tables generated from the library itself, and the article-to-code-to-test traceability matrix.
 >
@@ -201,6 +202,15 @@ Chart rendering requires `matplotlib`, included in the `viz` extra (`pip install
 ## Contributing
 
 See [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUTING.md). The most-requested contribution is adding another country's regulatory standard, following the Chilean preset pattern (`RegulatoryConfig::chile()`): locate the values in the regulation, cite each article, add a preset, and add a test with a known case. See [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md) for the full version history.
+
+## How to cite
+
+If VentPy helps your work, please cite it (the metadata is in [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
+
+> Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
+> (version 0.3.0) [Computer software]. https://doi.org/10.5281/zenodo.25163537
+
+Each result also carries its governing criterion and regulatory citation; cite that original regulation as well.
 
 ## Engineering Disclaimer
 
