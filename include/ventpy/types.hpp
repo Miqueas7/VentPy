@@ -720,7 +720,7 @@ struct BranchFlowResult {
     double pressure_drop_pa = 0.0;  ///< R·Q·|Q| (con signo, crudo)
     double fan_pressure_pa = 0.0;
     double velocity_mps = 0.0;      ///< solo si airway con área
-    std::vector<std::string> warnings;  ///< Art. 248 si área conocida
+    std::vector<std::string> warnings;  ///< velocidad fuera del rango de la norma, si el área es conocida
 };
 
 struct NetworkSolveResult {
