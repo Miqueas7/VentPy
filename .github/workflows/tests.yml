@@ -11,10 +11,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Suite C++ en las tres plataformas y en ambas configuraciones. Debug y
-  # Release se ejecutan por separado porque la optimizacion puede alterar el
-  # comportamiento en coma flotante, y varias pruebas verifican fronteras
-  # normativas exactas.
+  # Suite C++ en las tres plataformas. Debug y Release se ejecutan por separado
+  # porque la optimizacion puede alterar el comportamiento en coma flotante, y
+  # varias pruebas verifican fronteras normativas exactas. En macOS solo
+  # Release (lo que se publica): GitHub tiene pocas maquinas macOS y cancela
+  # trabajos; Debug ya se prueba en Linux y Windows.
   cpp:
     name: C++ ${{ matrix.os }} / ${{ matrix.build_type }}
     runs-on: ${{ matrix.os }}
@@ -23,6 +24,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         build_type: [Debug, Release]
+        exclude:
+          - os: macos-latest
+            build_type: Debug
     steps:
       - uses: actions/checkout@v4
       - name: Configurar
