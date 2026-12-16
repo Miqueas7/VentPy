@@ -196,6 +196,10 @@ Utilities:
 import ventpy
 from ventpy import visualization as viz
 
+inp = ventpy.VentilationInput()
+inp.zone_type = ventpy.ZoneType.DevelopmentFace
+inp.num_workers = 15
+inp.altitude_masl = 4200.0
 result = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
 fig, ax = viz.plot_flow_comparison(result)
 viz.savefig("demand.png", fig=fig, width_cm=16)   # 16 cm wide, 300 dpi: an A4 page in Word

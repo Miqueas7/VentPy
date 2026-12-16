@@ -644,3 +644,111 @@ def test_html_incluye_madera_y_temperatura(viz):
     r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
     assert r.q_timber_m3min > 0
     assert "Madera (Q_Ma)" in viz.generate_html_report(r)
+
+
+# --- Antes de la 0.4.0: textos, ancho exacto, barridos vacíos y lo que faltaba ---
+
+
+def test_textos_del_reporte_y_dashboard_con_tildes(viz):
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
+        _entrada_base())
+    html = viz.generate_html_report(r)
+    for bien in ("<h1>Reporte de ventilación</h1>", "Resultados principales", "<h2>Gráficos</h2>",
+                 "m³/min"):
+        assert bien in html
+    for mal in ("Graficos", "grafico", "m3/min", "High-performance"):
+        assert mal not in html
+    fig, axes = viz.create_dashboard(r)
+    assert axes[1].get_title() == "Métricas clave"
+    assert not any("m3/min" in t.get_text() for t in axes[1].texts)
+
+
+def test_savefig_width_cm_exacto_con_bbox_por_defecto(viz, tmp_path):
+    fig, ax = viz.plot_diesel_flow(num_points=5)
+    ruta = tmp_path / "d.png"
+    viz.savefig(str(ruta), fig=fig, width_cm=16, dpi=100)
+    # 16 cm a 100 dpi son 629,9 px y matplotlib trunca; con bbox 'tight' salían 641
+    assert abs(mpimg.imread(str(ruta)).shape[1] - 16 / 2.54 * 100) <= 1
+
+
+def test_savefig_width_cm_no_corta_etiquetas_de_figuras_sin_layout(viz, tmp_path):
+    vi = _entrada_base()
+    f = ventpy.DieselFleet()
+    f.add_equipment("Scoop", 300.0, 1.0, 1.0)
+    vi.diesel_fleet = f
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
+    fig, ax = viz.plot_flow_comparison(r)
+    viz.savefig(str(tmp_path / "c.png"), fig=fig, width_cm=16, dpi=100)
+    render = fig.canvas.get_renderer()
+    lienzo = fig.bbox
+    for t in ax.get_xticklabels():
+        caja = t.get_window_extent(render)
+        assert caja.x0 >= lienzo.x0 - 1 and caja.x1 <= lienzo.x1 + 1, t.get_text()
+
+
+@pytest.mark.filterwarnings("ignore:.*omitido:UserWarning")
+def test_barridos_sin_puntos_validos_dicen_sin_datos(viz):
+    cfg = ventpy.RegulatoryConfig.peru()
+    bp = _voladura()
+    bp.explosive_kg = 0.0
+    with pytest.warns(UserWarning, match="Sin datos"):
+        fig, ax = viz.plot_blasting_flow_vs_time(bp, cfg, times_min=[10.0, 20.0])
+    assert "Sin datos" in [t.get_text() for t in ax.texts]
+    with pytest.warns(UserWarning, match="Sin datos"):
+        fig, ax = viz.plot_leakage(_entrada_base(), cfg, leakage_factors=[-0.5, 5.0])
+    assert "Sin datos" in [t.get_text() for t in ax.texts]
+    tp = _termico()
+    tp.depth_below_surface_m = -1.0
+    with pytest.warns(UserWarning, match="Sin datos"):
+        fig, ax = viz.plot_thermal_flow_vs_temperature(tp, ventpy.AtmosphericParams(), cfg,
+                                                       temps_c=[15.0, 20.0])
+    assert "Sin datos" in [t.get_text() for t in ax.texts]
+
+
+def test_balance_vacio_da_error_claro(viz):
+    with pytest.raises(ValueError, match="al menos un año"):
+        viz.plot_balance_by_year([], [], [])
+
+
+def test_termico_un_solo_punto_no_alcanzable_se_ve(viz):
+    atm = ventpy.AtmosphericParams()
+    atm.altitude_masl = 3000.0
+    fig, ax = viz.plot_thermal_flow_vs_temperature(_termico(), atm, ventpy.RegulatoryConfig.peru(),
+                                                   temps_c=[18.0, 19.0, 20.0])
+    franja = next(p for p in ax.patches if p.get_label() == "No alcanzable por ventilación")
+    fig.canvas.draw()
+    assert franja.get_window_extent().width > 1
+
+
+def test_diesel_a_la_altitud_usa_el_factor_corregido_del_governor(viz):
+    peru = RegulatoryStandard.DS024_Peru
+    fig, ax = viz.plot_diesel_flow(num_points=3, standards=(peru,), altitude_masl=4500.0)
+    vi = ventpy.VentilationInput()
+    vi.zone_type, vi.num_workers, vi.altitude_masl = ventpy.ZoneType.GeneralMine, 1, 4500.0
+    f = ventpy.DieselFleet()
+    f.add_equipment("EQ", 100.0, 1.0, 1.0)
+    vi.diesel_fleet = f
+    d = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi).diesel
+    alta = _linea(ax, "Perú a 4500 msnm")
+    xs, ys = alta.get_xdata(), alta.get_ydata()
+    assert list(ys) == pytest.approx([x * d.hp_factor_corrected for x in xs])
+    assert _linea(ax, "Perú").get_ydata()[0] < ys[0]
+    assert (f"{d.altitude_derate_factor:.2f}".replace(".", ",")
+            in ax.get_legend().get_title().get_text())
+
+
+def test_ducto_dibuja_la_velocidad_maxima(viz):
+    p, e = _ducto()
+    r = ventpy.DuctSizingCalculator.calculate_full(p, ventpy.AtmosphericParams(), e)
+    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r, max_velocity_mps=p.max_velocity_mps)
+    limite = _linea(ax_hyd, "Velocidad máxima (25 m/s)")
+    assert list(limite.get_ydata()) == [25.0, 25.0]
+
+
+def test_ventilador_muestra_el_margen_de_stall(viz):
+    curva = _curva_pico()
+    r = ventpy.FanCalculator.operating_point(curva, 0.5, _atm(4000.0))
+    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5)
+    limite = _linea(ax, "Límite de stall (+10 %)")
+    assert limite.get_xdata()[0] == pytest.approx(r.q_peak_m3min * 1.10)
+    assert any(f"{100 * r.stall_margin_actual:+.0f} %" in t.get_text() for t in ax.texts)

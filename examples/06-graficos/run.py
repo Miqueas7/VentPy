@@ -56,7 +56,7 @@ guardar("01_comparacion", viz.plot_flow_comparison(demanda)[0])
 guardar("02_distribucion", viz.plot_flow_breakdown(demanda)[0])
 guardar("03_altitud", viz.plot_altitude_corrections()[0])
 guardar("04_personal_altitud", viz.plot_personnel_flow_vs_altitude()[0])
-guardar("05_diesel_potencia", viz.plot_diesel_flow()[0])
+guardar("05_diesel_potencia", viz.plot_diesel_flow(altitude_masl=4200.0)[0])
 guardar("06_sensibilidad", viz.plot_demand_sensitivity(frente, base, peru)[0])
 
 # --- Criterios por separado ------------------------------------------------------
@@ -156,7 +156,7 @@ economia.operating_hours, economia.fan_efficiency = 4000.0, 0.65
 seleccion = ventpy.DuctSizingCalculator.calculate_full(ducto, ventpy.AtmosphericParams(),
                                                        economia)
 assert abs(seleccion.selected_diameter_m - 1.22) < 1e-9
-guardar("21_ducto", viz.plot_duct_options(seleccion)[0])
+guardar("21_ducto", viz.plot_duct_options(seleccion, max_velocity_mps=ducto.max_velocity_mps)[0])
 
 assert len(guardadas) == 21
 assert all(r.is_file() and r.stat().st_size > 10_000 for r in guardadas)

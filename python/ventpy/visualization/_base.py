@@ -221,7 +221,8 @@ def savefig(filepath: str, fig=None, width_cm: Optional[float] = None, dpi: int 
     """Guarda una figura para informes.
 
     Sin ``fig`` guarda la figura actual. Con ``width_cm`` (por ejemplo 16 para una
-    página A4 de Word) la reescala a ese ancho conservando la proporción.
+    página A4 de Word) la reescala a ese ancho exacto conservando la proporción; sin
+    ``width_cm`` recorta los bordes en blanco (``bbox_inches='tight'``).
     """
     _check_matplotlib()
     fig = fig if fig is not None else plt.gcf()
@@ -231,8 +232,13 @@ def savefig(filepath: str, fig=None, width_cm: Optional[float] = None, dpi: int 
         w, h = fig.get_size_inches()
         ancho = width_cm / 2.54
         fig.set_size_inches(ancho, ancho * h / w)
+        # sin ajuste automático (incluye el que deja plt.tight_layout): reacomodar al nuevo ancho
+        from matplotlib.layout_engine import ConstrainedLayoutEngine
+        if not isinstance(fig.get_layout_engine(), ConstrainedLayoutEngine):
+            fig.tight_layout()
         _fit_cite(fig)
-    kwargs.setdefault('bbox_inches', 'tight')
+    # 'tight' recorta o agranda el lienzo y el ancho pedido dejaría de ser exacto
+    kwargs.setdefault('bbox_inches', None if width_cm is not None else 'tight')
     fig.savefig(filepath, dpi=dpi, **kwargs)
 
 

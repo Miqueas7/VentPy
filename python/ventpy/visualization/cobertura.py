@@ -121,6 +121,8 @@ def plot_balance_by_year(
     _check_matplotlib()
     if not len(years) == len(required_m3min) == len(supplied_m3min):
         raise ValueError("years, required_m3min y supplied_m3min deben tener el mismo largo")
+    if len(years) == 0:
+        raise ValueError("hace falta al menos un año")
     if any(q <= 0 for q in required_m3min):
         raise ValueError("todo caudal requerido debe ser positivo")
     cobertura = [100 * s / r for r, s in zip(required_m3min, supplied_m3min)]

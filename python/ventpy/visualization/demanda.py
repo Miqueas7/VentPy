@@ -27,6 +27,8 @@ from .._ventpy_core import (
     DieselFleet,
     RegulatoryConfig,
     VentilationGovernor,
+    VentilationInput,
+    ZoneType,
     calculate_diesel_flow,
     calculate_personnel_flow,
     calculate_density_ratio,
@@ -467,11 +469,11 @@ def create_dashboard(
     ax_metrics.axis('off')
     
     metrics_text = [
-        ("CAUDAL TOTAL", f"{data['total']:.1f} m3/min"),
+        ("CAUDAL TOTAL", f"{data['total']:.1f} m³/min"),
         ("", f"{data['total'] * 35.3147:.0f} CFM"),
         ("", ""),
-        ("Gobernante", f"{data['governing']:.1f} m3/min"),
-        ("Fugas", f"{data['leakage']:.1f} m3/min"),
+        ("Gobernante", f"{data['governing']:.1f} m³/min"),
+        ("Fugas", f"{data['leakage']:.1f} m³/min"),
     ]
     
     # Add governing factor if available
@@ -490,7 +492,7 @@ def create_dashboard(
                           color=style.colors['total'] if 'TOTAL' in label else style.text_color)
         y_pos -= 0.12
     
-    ax_metrics.set_title("Metricas Clave", fontsize=style.label_fontsize, 
+    ax_metrics.set_title("Métricas clave",fontsize=style.label_fontsize, 
                         fontweight='bold', pad=10)
     
     # 4. Info Panel (warnings, notes)
@@ -537,7 +539,7 @@ def create_dashboard(
 
 def generate_html_report(
     result,
-    title: str = "Reporte de Ventilacion",
+    title: str = "Reporte de ventilación",
     include_charts: bool = True,
     style: VentPyStyle = DEFAULT_STYLE,
 ) -> str:
@@ -589,11 +591,11 @@ def generate_html_report(
     
     # Key metrics section
     html_parts.extend([
-        "  <h2>Resultados Principales</h2>",
+        "  <h2>Resultados principales</h2>",
         "  <div style='text-align: center;'>",
-        f"    <div class='metric-box'><div class='metric-value'>{data['total']:.1f}</div><div class='metric-label'>Caudal Total (m3/min)</div></div>",
-        f"    <div class='metric-box'><div class='metric-value'>{data['total'] * 35.3147:.0f}</div><div class='metric-label'>Caudal Total (CFM)</div></div>",
-        f"    <div class='metric-box'><div class='metric-value'>{data['governing']:.1f}</div><div class='metric-label'>Caudal Gobernante (m3/min)</div></div>",
+        f"    <div class='metric-box'><div class='metric-value'>{data['total']:.1f}</div><div class='metric-label'>Caudal total (m³/min)</div></div>",
+        f"    <div class='metric-box'><div class='metric-value'>{data['total'] * 35.3147:.0f}</div><div class='metric-label'>Caudal total (CFM)</div></div>",
+        f"    <div class='metric-box'><div class='metric-value'>{data['governing']:.1f}</div><div class='metric-label'>Caudal gobernante (m³/min)</div></div>",
         "  </div>",
     ])
     
@@ -601,7 +603,7 @@ def generate_html_report(
     html_parts.extend([
         "  <h2>Desglose de Caudales</h2>",
         "  <table>",
-        "    <tr><th>Componente</th><th>Caudal (m3/min)</th><th>Caudal (CFM)</th><th>% del Gobernante</th></tr>",
+        "    <tr><th>Componente</th><th>Caudal (m³/min)</th><th>Caudal (CFM)</th><th>% del Gobernante</th></tr>",
     ])
     
     governing = data['governing'] if data['governing'] > 0 else 1.0
@@ -629,7 +631,7 @@ def generate_html_report(
     
     # Charts (if matplotlib available and requested)
     if include_charts and HAS_MATPLOTLIB:
-        html_parts.append("  <h2>Graficos</h2>")
+        html_parts.append("  <h2>Gráficos</h2>")
         
         # Generate bar chart
         try:
@@ -640,9 +642,9 @@ def generate_html_report(
             import base64
             img_data = base64.b64encode(buf.read()).decode('utf-8')
             plt.close(fig_bar)
-            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='Grafico de barras'></div>")
+            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='Gráfico de barras'></div>")
         except Exception as e:
-            html_parts.append(f"  <p>Error generando grafico: {e}</p>")
+            html_parts.append(f"  <p>Error al generar el gráfico: {e}</p>")
         
         # Generate pie chart
         try:
@@ -652,16 +654,16 @@ def generate_html_report(
             buf.seek(0)
             img_data = base64.b64encode(buf.read()).decode('utf-8')
             plt.close(fig_pie)
-            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='Grafico circular'></div>")
+            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='Gráfico circular'></div>")
         except Exception as e:
-            html_parts.append(f"  <p>Error generando grafico: {e}</p>")
+            html_parts.append(f"  <p>Error al generar el gráfico: {e}</p>")
     
     # Footer
     html_parts.extend([
         "  <div class='footer'>",
         *([f"    <p><strong>Normativa:</strong> {_standard_name(result)}</p>"]
           if _standard_name(result) else []),
-        "    <p>Generado por VentPy - High-performance mine ventilation calculations</p>",
+        "    <p>Generado con VentPy: cálculo de ventilación de minas subterráneas</p>",
         "  </div>",
         "</div>",
         "</body>",
@@ -674,7 +676,7 @@ def generate_html_report(
 def save_report(
     result,
     filepath: str,
-    title: str = "Reporte de Ventilacion",
+    title: str = "Reporte de ventilación",
     include_charts: bool = True,
 ) -> None:
     """
@@ -751,13 +753,20 @@ def plot_diesel_flow(
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    altitude_masl: Optional[float] = None,
 ) -> Tuple[Any, Any]:
-    """Caudal para diluir los gases de un equipo diésel (disponibilidad y uso 1) contra su potencia."""
+    """Caudal para diluir los gases de un equipo diésel (disponibilidad y uso 1) contra su potencia.
+
+    Con ``altitude_masl`` agrega, en línea discontinua, el caudal por el factor normativo
+    corregido por altitud que aplica ``VentilationGovernor`` (``diesel.hp_factor_corrected``)
+    y anota en el título el factor de derrateo del motor a esa altitud.
+    """
     _check_matplotlib()
     _check_numpy()
     fig, ax = _axes(ax, figsize, style)
     potencias = np.linspace(hp_range[0], hp_range[1], num_points)
     citas = []
+    derrateo = None
     for s in standards:
         cfg = RegulatoryConfig.for_standard(s)
         y, ref = [], ""
@@ -769,10 +778,30 @@ def plot_diesel_flow(
             ref = r.regulation_ref
         ax.plot(potencias, y, linewidth=2, color=style.standard_colors.get(s),
                 label=standard_label(s))
+        if altitude_masl is not None:
+            entrada = VentilationInput()
+            entrada.zone_type = ZoneType.GeneralMine
+            entrada.num_workers = 1
+            entrada.altitude_masl = float(altitude_masl)
+            flota = DieselFleet()
+            flota.add_equipment("EQ", float(potencias[-1]), 1.0, 1.0)
+            entrada.diesel_fleet = flota
+            d = VentilationGovernor(cfg).calculate_total_demand(entrada).diesel
+            # el factor no depende de la potencia: Q = HP × factor corregido
+            ax.plot(potencias, potencias * d.hp_factor_corrected, linewidth=2, linestyle='--',
+                    color=style.standard_colors.get(s),
+                    label=f"{standard_label(s)} a {altitude_masl:g} msnm")
+            derrateo = d.altitude_derate_factor
         citas.append(f"{standard_label(s)}: {ref}")
     _style_axes(ax, style, title, 'Potencia del equipo [HP]', 'Caudal [m³/min]')
     ax.set_ylim(bottom=0)
-    ax.legend(fontsize=style.legend_fontsize)
+    if derrateo is None:
+        ax.legend(fontsize=style.legend_fontsize)
+    else:
+        citas.append(f"Corrección por altitud a {altitude_masl:g} msnm: criterio de ingeniería")
+        factor = f"{derrateo:.2f}".replace(".", ",")
+        ax.legend(fontsize=style.legend_fontsize, ncol=2, title_fontsize=style.legend_fontsize,
+                  title=f"A {altitude_masl:g} msnm el motor rinde {factor} de su potencia")
     _cite(fig, " · ".join(citas), style)
     return fig, ax
 

@@ -39,10 +39,14 @@ def plot_fan_operating_point(
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    stall_margin: float = 0.10,
 ) -> Tuple[Any, Any]:
     """Curva del ventilador (catálogo y densidad del sitio), curva del sistema y punto de operación.
 
     Sin ``r_system_ns2m8`` la resistencia sale del propio punto: R = P / (Q/60)².
+    ``stall_margin`` es el margen exigido sobre el caudal del pico; debe ser el mismo de
+    ``FanOperatingParams.stall_margin`` usado en el cálculo (10 % por defecto). El margen
+    real del punto (``result.stall_margin_actual``) va junto al punto.
     """
     _check_matplotlib()
     _check_numpy()
@@ -61,10 +65,15 @@ def plot_fan_operating_point(
                 label=f"Sistema (R = {r:.4g})")
     ax.axvspan(0, result.q_peak_m3min, color=style.status_colors['deficit'], alpha=0.08,
                label='Zona de inestabilidad (stall)')
+    if result.q_peak_m3min > 0:
+        ax.axvline(result.q_peak_m3min * (1 + stall_margin), color=style.status_colors['deficit'],
+                   linestyle=':', linewidth=1.5,
+                   label=f"Límite de stall (+{100 * stall_margin:.0f} %)")
     ax.plot([result.q_m3min], [result.pressure_pa], 'o', markersize=10,
             color=style.status_colors['ok' if result.stall_ok else 'deficit'],
             markeredgecolor='black', label='Punto de operación')
-    ax.annotate(f"{result.q_m3min:.0f} m³/min\n{result.pressure_pa:.0f} Pa",
+    ax.annotate(f"{result.q_m3min:.0f} m³/min\n{result.pressure_pa:.0f} Pa\n"
+                f"margen de stall {100 * result.stall_margin_actual:+.0f} %",
                 xy=(result.q_m3min, result.pressure_pa), xytext=(10, 10),
                 textcoords='offset points', fontsize=style.tick_fontsize)
     if not result.in_curve_range:
@@ -108,10 +117,12 @@ def plot_duct_options(
     title: str = "Selección de ducto",
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 8),
+    max_velocity_mps: Optional[float] = None,
 ) -> Tuple[Any, Tuple[Any, Any]]:
     """Costos (energía + capital) e hidráulica (velocidad, caída de presión) por diámetro.
 
-    Las opciones rechazadas van rayadas; el diámetro elegido queda anotado.
+    Las opciones rechazadas van rayadas; el diámetro elegido queda anotado. Con
+    ``max_velocity_mps`` (el de ``DuctSizingParams``) dibuja ese límite de velocidad.
     """
     _check_matplotlib()
     fig, (ax_cost, ax_hyd) = plt.subplots(2, 1, figsize=figsize, sharex=True,
@@ -163,6 +174,11 @@ def plot_duct_options(
 
     ax_hyd.plot(xs, [op.velocity_mps for op in ops], 'o-', color=style.colors['personnel'],
                 linewidth=2, label='Velocidad')
+    en_leyenda = ax_hyd.get_lines()[:1]
+    if max_velocity_mps is not None:
+        en_leyenda += [ax_hyd.axhline(max_velocity_mps, color=style.status_colors['deficit'],
+                                      linestyle=':', linewidth=1.5,
+                                      label=f"Velocidad máxima ({max_velocity_mps:g} m/s)")]
     ax_p = ax_hyd.twinx()
     ax_p.plot(xs, [op.pressure_drop_pa for op in ops], 's--', color=style.colors['dust'],
               linewidth=2, label='Caída de presión')
@@ -177,7 +193,7 @@ def plot_duct_options(
     _style_axes(ax_hyd, style, '', 'Diámetro [m]', 'Velocidad [m/s]')
     ax_hyd.set_xticks(xs)
     ax_hyd.set_xticklabels(etiquetas)
-    lineas = ax_hyd.get_lines()[:1] + ax_p.get_lines()
+    lineas = en_leyenda + ax_p.get_lines()
     ax_hyd.legend(lineas, [l.get_label() for l in lineas], fontsize=style.legend_fontsize)
     _cite(fig, f"{result.selection_criterion} · {result.biblio_ref}", style)
     return fig, (ax_cost, ax_hyd)

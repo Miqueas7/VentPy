@@ -28,6 +28,7 @@ from ._base import (
     _axes,
     _check_matplotlib,
     _cite,
+    _no_data,
     _style_axes,
     plt,
     standard_label,
@@ -76,6 +77,8 @@ def plot_blasting_flow_vs_time(
     xs, rs = _barrer(params, 'dilution_time_min', times_min,
                      lambda: calculate_blasting_flow(params, config))
     fig, ax = _axes(ax, figsize, style)
+    if not rs:
+        _no_data(ax)
     ax.plot(xs, [r.q_blasting for r in rs], color=style.colors['blasting'], linewidth=2.5,
             label='Q voladura')
     ax.plot(xs, [r.q_for_co_dilution for r in rs], linestyle='--', color='#6C757D',
@@ -166,13 +169,19 @@ def plot_thermal_flow_vs_temperature(
     # no es «no hace falta aire», es que la ventilación no alcanza el objetivo.
     # shortcut: se reconoce por su advertencia «INFACTIBLE»; si el núcleo expone un
     # indicador booleano, usar ese.
+    if not rs:
+        _no_data(ax)
     no = [r for r in rs if any("INFACTIBLE" in w for w in r.warnings)]
     ok = [r for r in rs if r not in no]
     ax.plot([r.inlet_temp_c for r in ok], [r.q_thermal for r in ok],
             color=style.colors['thermal'], linewidth=2, marker='o', markersize=3)
     ax.axvspan(24, 29, color=style.status_colors['near'], alpha=0.15, label='24–29 °C')
     if no:
-        ax.axvspan(min(r.inlet_temp_c for r in no), max(r.inlet_temp_c for r in no),
+        # medio paso a cada lado, para que un solo punto infactible también se vea
+        ts = sorted(r.inlet_temp_c for r in rs)
+        medio = (ts[-1] - ts[0]) / (len(ts) - 1) / 2 if len(ts) > 1 else 0.5
+        ax.axvspan(min(r.inlet_temp_c for r in no) - medio,
+                   max(r.inlet_temp_c for r in no) + medio,
                    facecolor='none', edgecolor=style.status_colors['deficit'], hatch='//',
                    linewidth=0, label='No alcanzable por ventilación')
     _style_axes(ax, style, title, 'Temperatura de ingreso [°C]', 'Caudal [m³/min]')
@@ -204,6 +213,8 @@ def plot_leakage(
     q_fan = [r.q_at_fan_m3min for r in rs]
     q_req = [r.q_governing_m3min for r in rs]
     fig, ax = _axes(ax, figsize, style)
+    if not rs:
+        _no_data(ax)
     ax.plot(pct, q_fan, color=style.colors['total'], linewidth=2, label='Q en el ventilador')
     ax.plot(pct, q_req, color=style.colors['governing'], linestyle='--', linewidth=2,
             label='Q requerido')

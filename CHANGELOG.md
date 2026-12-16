@@ -16,14 +16,16 @@ resultado, así que sigue la norma configurada.
 
 | Familia | Gráficos nuevos |
 |---|---|
-| Demanda | `plot_personnel_flow_vs_altitude` (escalones de las cuatro normas), `plot_diesel_flow` (caudal según la potencia), `plot_demand_sensitivity` (tornado sobre el caudal total) |
+| Demanda | `plot_personnel_flow_vs_altitude` (escalones de las cuatro normas), `plot_diesel_flow` (caudal según la potencia y, con `altitude_masl`, con el factor corregido por altitud y el derrateo del motor), `plot_demand_sensitivity` (tornado sobre el caudal total) |
 | Criterios | `plot_blasting_flow_vs_time`, `plot_dust_flow` (supresión y sílice por norma), `plot_thermal_flow_vs_temperature` (con la zona no alcanzable por ventilación marcada), `plot_leakage`, `plot_gas_limits` |
 | Cobertura | `plot_coverage` (color según cumple, cerca del déficit, déficit o sobreventilada), `plot_station_velocities` (franja de la norma), `plot_balance_by_year` |
-| Ventilador y ducto | `plot_fan_operating_point` (curva a la densidad del sitio, sistema y zona de inestabilidad), `plot_fan_altitude`, `plot_duct_options` |
+| Ventilador y ducto | `plot_fan_operating_point` (curva a la densidad del sitio, sistema, zona de inestabilidad, límite y margen de stall), `plot_fan_altitude`, `plot_duct_options` (con `max_velocity_mps`, el límite de velocidad) |
 | Red | `plot_system_curves`, `plot_pressure_losses` (Pareto por ramal o fricción y choque por labor), `plot_network` (esquema con ancho según el caudal y color según velocidad, caudal o presión), `plot_pressure_profile` |
 
 - `savefig` acepta `fig`, `width_cm` y `dpi` (300 por defecto): con
-  `width_cm=16` la figura sale al ancho útil de una página A4.
+  `width_cm=16` la figura sale con 16 cm exactos, el ancho útil de una página A4.
+- Un barrido donde la librería rechaza todos los puntos deja el gráfico con
+  «Sin datos» y un aviso, no un eje vacío.
 - Nuevo ejemplo [`examples/06-graficos`](examples/06-graficos/) con los 21
   gráficos armados sobre los casos de los ejemplos 1 a 5.
 - `visualization` pasa de un archivo a un paquete. Las importaciones de antes
@@ -42,8 +44,9 @@ resultado, así que sigue la norma configurada.
 - `create_dashboard` y `generate_html_report` escribían siempre «DS 024-2016-EM
   (Peru)». Ahora nombran la norma del resultado, y con un dict no nombran
   ninguna.
-- Los textos de las figuras van con tildes («Comparación», «Diésel»,
-  «Térmico»).
+- Los textos de las figuras, del dashboard y del reporte HTML van con tildes
+  («Comparación», «Diésel», «Térmico», «Métricas clave», «Reporte de
+  ventilación») y el caudal en m³/min.
 
 ## [0.3.1] — 2026-12-15
 
