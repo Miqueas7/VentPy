@@ -183,6 +183,8 @@ public:
             );
             result.q_diesel_m3min = diesel_result.q_diesel;
             result.diesel = diesel_result;
+            for (const auto& w : diesel_result.warnings)
+                result.warnings.push_back("Q_Eq: " + w);
             if (input.simultaneity_factor < 1.0) {
                 std::ostringstream oss;
                 oss << "Factor de simultaneidad " << input.simultaneity_factor

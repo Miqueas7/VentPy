@@ -211,6 +211,31 @@ TEST(CaudalTermico, Validaciones) {
                  std::invalid_argument);
 }
 
+// Temperaturas fuera de lo físico (bajo el cero absoluto o de horno) se
+// rechazan en vez de dar caudales sin sentido.
+TEST(CaudalTermico, TemperaturasFueraDeRangoFisico) {
+    RegulatoryConfig cfg;
+    const auto p = base_thermal();
+    for (double t : {-300.0, -61.0, 61.0, 200.0}) {
+        auto a = atm_2500_12C(); a.dry_bulb_temp_c = t;
+        EXPECT_THROW(ThermalFlowCalculator::calculate(p, a, cfg),
+                     std::invalid_argument) << "dry_bulb_temp_c = " << t;
+    }
+    for (double t : {-31.0, 101.0}) {
+        auto q = base_thermal(); q.virgin_rock_temp_c = t;
+        EXPECT_THROW(ThermalFlowCalculator::calculate(q, atm_2500_12C(), cfg),
+                     std::invalid_argument) << "virgin_rock_temp_c = " << t;
+    }
+    auto q = base_thermal(); q.target_effective_temp_c = 51.0;
+    EXPECT_THROW(ThermalFlowCalculator::calculate(q, atm_2500_12C(), cfg),
+                 std::invalid_argument);
+    // los extremos del rango siguen siendo válidos
+    auto a = atm_2500_12C(); a.dry_bulb_temp_c = -60.0;
+    EXPECT_NO_THROW((void)ThermalFlowCalculator::calculate(p, a, cfg));
+    q = base_thermal(); q.virgin_rock_temp_c = 100.0;
+    EXPECT_NO_THROW((void)ThermalFlowCalculator::calculate(q, atm_2500_12C(), cfg));
+}
+
 // ============================================================================
 // Regresion: fronteras exactas del rango [24,29] del
 // Art. 252.d, verificadas con un cálculo independiente EXACTO antes de

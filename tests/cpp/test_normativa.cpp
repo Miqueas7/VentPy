@@ -124,10 +124,11 @@ TEST(RegulatoryPresets, StandardName_PeruUnchanged) {
 //   Criterios robustos de calculate_full():
 //     Q_Per = max(personal corregido, piso velocidad 12 m² × 15 m/min
 //             (Art. 138 inc. 3) = 180) = 180
-//     Q_Eq  = máx(método HP, dilución NOx Tier3 al LPP de NO2, 2,6 ppm,
-//             DS 594 Art. 66; simultaneidad 1,0) ≈ 852,31 × (5/2,6) / 0,85
-//             = 1.928,3 → gobierna diésel
-//   Total = safety_ceil(1.929 × 1,15) = 2.219 m³/min
+//     Q_Eq  = factor HP del Art. 132: 89,25 × 2,83 × corr_vol(4200 = 1,6876)
+//             = 426,25 → 427 → gobierna diésel
+//             (verificación: dilución del NO2 al LPP de 2,6 ppm, DS 594
+//             Art. 66, con f-NO2 = 0,15: 1.928,3 × 0,15 = 289,2 < 427)
+//   Total = safety_ceil(427 × 1,15) = 492 m³/min
 // ============================================================================
 
 TEST(RegulatoryPresets, Chile_EndToEnd_Governor) {
@@ -153,14 +154,14 @@ TEST(RegulatoryPresets, Chile_EndToEnd_Governor) {
 
     // Criterios robustos de calculate_full() (no normativos chilenos):
     EXPECT_NEAR(result.q_personnel_m3min, 180.0, 0.01);   // piso de velocidad
-    EXPECT_NEAR(result.diesel->q_for_nox_dilution, 1928.3, 0.1);
+    EXPECT_NEAR(result.diesel->q_for_nox_dilution, 289.24, 0.01);
     EXPECT_DOUBLE_EQ(result.diesel->target_nox_ppm, 2.6);
     EXPECT_EQ(result.governing_factor, "diesel (Q_Eq)");
 
     // Cadena de fugas + redondeo de seguridad exacta:
     EXPECT_DOUBLE_EQ(result.q_total_m3min,
                      std::ceil(result.q_governing_m3min * 1.15));
-    EXPECT_DOUBLE_EQ(result.q_total_m3min, 2219.0);
+    EXPECT_DOUBLE_EQ(result.q_total_m3min, 492.0);
     EXPECT_EQ(result.standard, RegulatoryStandard::DS132_Chile);
 }
 

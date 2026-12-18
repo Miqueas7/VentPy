@@ -15,10 +15,14 @@
  *    - Turboalimentados: ~1.5%/300m sobre 1000m
  *    - Atmosféricos: ~3%/300m sobre 1000m
  *
- * 3. EMISIONES POR CONTAMINANTE:
+ * 3. VERIFICACIÓN POR CONTAMINANTE (criterio de ingeniería, no entra en Q_Eq):
  *    - Cálculo de CO, NOx, PM según tier del motor
- *    - Q necesario para diluir cada gas a su límite de 8 h (TWA) de la norma
- *      configurada (`dilution_target_ppm`); el NOx se lleva a NO2
+ *    - Q necesario para diluir el CO y el NO2 a su límite de 8 h (TWA) de la
+ *      norma configurada (`dilution_target_ppm`). Del NOx solo la fracción
+ *      emitida como NO2 (f-NO2 = 0,15 por defecto, NAEI 2012; ajustable por
+ *      equipo con `no2_fraction_of_nox`)
+ *    - Si la dilución pide más que la norma, `warnings` lo avisa; Q_Eq sigue
+ *      siendo la cifra legal
  *    - Considera DPF/DOC si están instalados
  *
  * 4. FACTOR DE SIMULTANEIDAD:
@@ -126,6 +130,8 @@ private:
             "availability del equipo '" + eq.name + "'");
         validation::require_in_range(eq.utilization, 0.0, 1.0,
             "utilization del equipo '" + eq.name + "'");
+        validation::require_in_range(eq.no2_fraction_of_nox, 0.0, 1.0,
+            "no2_fraction_of_nox del equipo '" + eq.name + "'");
     }
 };
 
@@ -202,12 +208,16 @@ public:
             auto [co_g_min, nox_g_min, pm_g_min] = calculate_emissions(eq, hp_derated);
             result.co_emission_total_g_min += co_g_min;
             result.nox_emission_total_g_min += nox_g_min;
+            const double f_no2 = eq.no2_fraction_of_nox > 0.0
+                ? eq.no2_fraction_of_nox : constants::DIESEL_NO2_FRACTION_OF_NOX;
+            result.no2_emission_total_g_min += nox_g_min * f_no2;
         }
 
         // Aplicar factor de simultaneidad
         result.total_derated_hp *= simultaneity_factor;
         result.co_emission_total_g_min *= simultaneity_factor;
         result.nox_emission_total_g_min *= simultaneity_factor;
+        result.no2_emission_total_g_min *= simultaneity_factor;
 
         // --- Calcular Q por diferentes criterios ---
 
@@ -222,9 +232,10 @@ public:
             28.01  // Peso molecular CO
         ) * volume_correction;
 
-        // 3. Q para diluir NOx (como NO2) a su TWA de la norma
+        // 3. Q para diluir el NO2 del escape a su TWA de la norma (el NOx se
+        //    expresa como masa de NO2, así que la fracción se aplica a la masa)
         result.q_for_nox_dilution = calculate_q_for_gas_dilution(
-            result.nox_emission_total_g_min,
+            result.no2_emission_total_g_min,
             result.target_nox_ppm,
             46.01  // Peso molecular NO2
         ) * volume_correction;
@@ -232,20 +243,14 @@ public:
         // 4. Q para PM (aproximación: usar factor HP con PM reducido)
         result.q_for_pm_dilution = q_hp_method * 0.5;  // PM menos crítico que gases
 
-        // Tomar el máximo
-        result.q_diesel = std::max({
-            q_hp_method,
-            result.q_for_co_dilution,
-            result.q_for_nox_dilution
-        });
+        // Q_Eq es la cifra de la norma; la dilución de gases solo avisa
+        result.q_diesel = safety_ceil(q_hp_method);
+        add_dilution_warning(result.warnings, "CO", result.q_for_co_dilution,
+                             result.target_co_ppm, result.q_diesel);
+        add_dilution_warning(result.warnings, "NO2", result.q_for_nox_dilution,
+                             result.target_nox_ppm, result.q_diesel);
 
-        // Redondeo de seguridad
-        result.q_diesel = safety_ceil(result.q_diesel);
-
-        // Referencia normativa
-        result.regulation_ref = build_regulation_ref(
-            config, atm.altitude_masl, q_hp_method,
-            result.q_for_co_dilution, result.q_for_nox_dilution);
+        result.regulation_ref = build_regulation_ref(config, atm.altitude_masl);
 
         return result;
     }
@@ -389,12 +394,21 @@ private:
     /**
      * @brief Construye referencia normativa detallada.
      */
+    static void add_dilution_warning(std::vector<std::string>& warnings,
+                                     const char* gas, double q_gas,
+                                     double target_ppm, double q_norm) {
+        if (q_gas <= q_norm) return;
+        std::ostringstream oss;
+        oss << "Diluir el " << gas << " del escape a " << target_ppm
+            << " ppm (TWA de la norma) pide " << static_cast<long long>(std::ceil(q_gas))
+            << " m3/min, mas que los " << q_norm << " m3/min del factor HP de la "
+               "norma: criterio de ingenieria, verificar con mediciones del gas";
+        warnings.push_back(oss.str());
+    }
+
     [[nodiscard]] static std::string build_regulation_ref(
         const RegulatoryConfig& config,
-        double altitude,
-        double q_hp,
-        double q_co,
-        double q_nox
+        double altitude
     ) {
         std::ostringstream oss;
         oss << regulation_reference(RegulatoryTopic::DieselHpFactor, config)
@@ -405,15 +419,7 @@ private:
                 << " msnm (criterio de ingenieria)";
         }
 
-        // Indicar criterio gobernante
-        double max_q = std::max({q_hp, q_co, q_nox});
-        if (max_q == q_co) {
-            oss << " [Gobernante: dilucion CO]";
-        } else if (max_q == q_nox) {
-            oss << " [Gobernante: dilucion NOx]";
-        } else {
-            oss << " [Gobernante: factor HP]";
-        }
+        oss << " [Gobernante: factor HP]";
 
         return oss.str();
     }

@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "ventpy"
-version = "0.3.1"
+version = "0.4.0"
 description = "High-performance mine ventilation library: airflow demand, coverage, network solving and fan selection (Peru DS 024, Chile DS 132)"
 readme = "README.md"
 license = "MIT"
@@ -41,11 +41,12 @@ Issues = "https://github.com/Miqueas7/VentPy/issues"
 ventpy = "ventpy.cli:main"
 
 [project.optional-dependencies]
-test = ["pytest>=7.0", "hypothesis>=6.0"]
+test = ["pytest>=7.0", "hypothesis>=6.0", "matplotlib>=3.7", "numpy>=1.24", "scipy>=1.10"]
 viz = ["matplotlib>=3.7", "numpy>=1.24"]
 
 [tool.scikit-build]
 sdist.include = ["CHANGELOG.md"]
+sdist.exclude = ["examples/06-graficos/img"]
 cmake.build-type = "Release"
 cmake.args = ["-DVENTPY_BUILD_PYTHON=ON", "-DVENTPY_BUILD_TESTS=OFF"]
 wheel.packages = ["python/ventpy"]

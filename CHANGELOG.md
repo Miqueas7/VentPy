@@ -4,6 +4,102 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [0.4.0] — 2026-12-15
+
+### Un gráfico por cada cálculo
+
+`ventpy.visualization` pasa de cuatro gráficos de demanda a uno por cada
+cálculo de la librería, pensados para pegar en un informe de Word y para
+clases. Cada valor dibujado sale de una función de VentPy: ningún gráfico
+recalcula física ni normativa. La cita al pie de cada figura sale del propio
+resultado, así que sigue la norma configurada.
+
+| Familia | Gráficos nuevos |
+|---|---|
+| Demanda | `plot_personnel_flow_vs_altitude` (escalones de las cuatro normas), `plot_diesel_flow` (caudal según la potencia y, con `altitude_masl`, con el factor corregido por altitud y el derrateo del motor), `plot_demand_sensitivity` (tornado sobre el caudal total) |
+| Criterios | `plot_blasting_flow_vs_time`, `plot_dust_flow` (supresión y sílice por norma), `plot_thermal_flow_vs_temperature` (con la zona no alcanzable por ventilación marcada), `plot_leakage`, `plot_gas_limits` |
+| Cobertura | `plot_coverage` (color según cumple, cerca del déficit, déficit o sobreventilada), `plot_station_velocities` (franja de la norma), `plot_balance_by_year` |
+| Ventilador y ducto | `plot_fan_operating_point` (curva a la densidad del sitio, sistema, zona de inestabilidad, límite y margen de stall), `plot_fan_altitude`, `plot_duct_options` (con `max_velocity_mps`, el límite de velocidad) |
+| Red | `plot_system_curves`, `plot_pressure_losses` (Pareto por ramal o fricción y choque por labor), `plot_network` (esquema con ancho según el caudal y color según velocidad, caudal o presión), `plot_pressure_profile` |
+
+- `savefig` acepta `fig`, `width_cm` y `dpi` (300 por defecto): con
+  `width_cm=16` la figura sale con 16 cm exactos, el ancho útil de una página A4.
+- Un barrido donde la librería rechaza todos los puntos deja el gráfico con
+  «Sin datos» y un aviso, no un eje vacío.
+- Nuevo ejemplo [`examples/06-graficos`](examples/06-graficos/) con los 21
+  gráficos armados sobre los casos de los ejemplos 1 a 5.
+- `visualization` pasa de un archivo a un paquete. Las importaciones de antes
+  siguen funcionando.
+
+### Correcciones en los gráficos que ya existían
+
+- El caudal por consumo de madera (`Q_Ma`) y por temperatura (`Q_Te`) del
+  Anexo 38 no aparecían en las barras, la torta ni la tabla del reporte HTML.
+  Ahora aparecen cuando son mayores que cero.
+- `plot_altitude_corrections` usaba una atmósfera propia, tomaba la densidad
+  igual a la presión y una pérdida diésel inventada. Ahora cada curva sale de
+  `calculate_pressure_kpa`, `calculate_density_ratio`,
+  `calculate_volume_correction_factor`, `calculate_diesel_derate_factor` (con
+  turbo y sin turbo) y `calculate_o2_partial_pressure_kpa`.
+- `create_dashboard` y `generate_html_report` escribían siempre «DS 024-2016-EM
+  (Peru)». Ahora nombran la norma del resultado, y con un dict no nombran
+  ninguna.
+- Los textos de las figuras, del dashboard y del reporte HTML van con tildes
+  («Comparación», «Diésel», «Térmico», «Métricas clave», «Reporte de
+  ventilación») y el caudal en m³/min.
+
+### El caudal diésel es la cifra de la norma (cambia resultados)
+
+Hasta la 0.3.1 `DieselFlowCalculator.calculate_full`, y con él el Governor,
+tomaba el mayor entre el factor por HP de la norma y el aire para diluir el
+CO y el NOx del escape a su límite de 8 h, con **todo** el NOx tomado como
+NO2. Esa dilución mandaba en las cuatro normas: para 300 HP a nivel del mar
+daba 3963 m³/min con el DS 024 (la norma pide 900) y 59 440 con el Decreto
+1886 o la NOM-023 (límite de NO2 de 0,2 ppm).
+
+- `q_diesel` es ahora siempre la cifra del factor por HP de la norma
+  (Anexo 38 del DS 024, Art. 132 del DS 132, Art. 54 del Decreto 1886,
+  numeral 8.4.4 de la NOM-023), con su corrección por altitud.
+- La dilución del CO y del NO2 se sigue calculando (`q_for_co_dilution`,
+  `q_for_nox_dilution`) como verificación de ingeniería. Si supera la cifra
+  de la norma, queda un aviso en `DieselFlowResult.warnings` y, con el prefijo
+  `Q_Eq:`, en los avisos del Governor.
+- Del NOx solo se diluye la parte emitida como NO2: 15 % por defecto, el
+  valor que recomienda el inventario de emisiones del Reino Unido para motores
+  diésel fuera de carretera sin postratamiento avanzado (NAEI, *Primary NO2
+  Emission Factors for Aviation and Other Transport Sources*, marzo de 2012).
+  Un catalizador de oxidación con platino sube esa fracción (NIOSH RI 9687):
+  el valor medido se indica en el campo nuevo
+  `DieselEquipment.no2_fraction_of_nox`.
+- Campos nuevos en `DieselFlowResult`: `no2_emission_total_g_min` y
+  `warnings`. `regulation_ref` siempre marca «Gobernante: factor HP».
+- Los ejemplos cambian: el 1 (Perú) pasa de 1923 a 520 m³/min y el 2 (Chile)
+  de 2219 a 492.
+
+La voladura no cambia: sus gases se siguen diluyendo con todo el NOx tomado
+como NO2.
+
+### Temperaturas fuera de lo físico
+
+El cálculo térmico aceptaba −300 °C o 200 °C y devolvía caudales sin sentido.
+Ahora `calculate_thermal_flow` rechaza con `ValueError` una temperatura del
+aire fuera de −60 a 60 °C, una temperatura virgen de roca fuera de −30 a
+100 °C y un objetivo mayor que 50 °C. El cálculo de densidad, que comparten la
+resistencia de Atkinson y el ventilador, valida el mismo rango del aire. Son
+rangos físicos para atrapar errores de unidades, no límites de ninguna norma.
+
+### Ejemplos de validación y de una mina completa
+
+- [`examples/07-validacion`](examples/07-validacion/): 20 resultados de VentPy
+  comparados con referencias independientes (redes en serie, en paralelo y en
+  puente resueltas con scipy sobre las leyes de Kirchhoff, ventilador de curva
+  cuadrática, atmósfera ISO 2533 y caudal diésel por HP de las cuatro normas).
+  El mayor error relativo es 1.8e-4, en la presión atmosférica a 4500 m. scipy
+  entra al extra `test`.
+- [`examples/08-mina-sintetica`](examples/08-mina-sintetica/): una mina
+  inventada a 4200 msnm, de la demanda a la cobertura por labor, con la red,
+  el ventilador principal y la comparación de las cuatro normas.
+
 ## [0.3.1] — 2026-12-15
 
 ### Los avisos de velocidad de ramal siguen la norma configurada

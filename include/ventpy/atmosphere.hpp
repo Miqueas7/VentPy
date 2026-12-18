@@ -49,6 +49,8 @@ public:
         double temperature_c = 15.0
     ) {
         validation::require_positive(pressure_kpa, "barometric_pressure_kpa");
+        validation::require_in_range(temperature_c, constants::AIR_TEMP_MIN_C,
+            constants::AIR_TEMP_MAX_C, "temperatura del aire [C]");
 
         double pressure_pa = pressure_kpa * 1000.0;
         double temp_k = temperature_c + 273.15;

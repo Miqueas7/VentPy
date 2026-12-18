@@ -81,6 +81,13 @@ class TestThermalFlow:
         assert "252" in result.regulation_ref
         assert any("refrigeracion" in w for w in result.warnings)
 
+    @pytest.mark.parametrize("temp", [-300.0, 200.0])
+    def test_temperatura_imposible_da_error(self, default_config, temp):
+        atm = ventpy.AtmosphericParams()
+        atm.dry_bulb_temp_c = temp
+        with pytest.raises(ValueError, match="dry_bulb_temp_c"):
+            ventpy.calculate_thermal_flow(ventpy.ThermalParams(), atm, default_config)
+
 
 # ============================================================================
 # Governor E2E (dust gobernante)

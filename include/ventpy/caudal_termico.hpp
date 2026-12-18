@@ -83,6 +83,16 @@ public:
             "auto_compression_c_per_100m [C/100m] - Autocompresion");
         validation::require_positive(p.target_effective_temp_c,
             "target_effective_temp_c [C] - Temperatura objetivo");
+        validation::require_in_range(p.target_effective_temp_c, 0.0,
+            constants::TARGET_TEMP_MAX_C,
+            "target_effective_temp_c [C] - Temperatura objetivo");
+        validation::require_in_range(p.virgin_rock_temp_c,
+            constants::ROCK_TEMP_MIN_C, constants::ROCK_TEMP_MAX_C,
+            "virgin_rock_temp_c [C] - Temperatura virgen de roca");
+        // se valida aquí porque la temperatura de entrada se usa antes que la densidad
+        validation::require_in_range(atm.dry_bulb_temp_c,
+            constants::AIR_TEMP_MIN_C, constants::AIR_TEMP_MAX_C,
+            "dry_bulb_temp_c [C] - Temperatura del aire de ingreso");
         validation::require_non_negative(p.face_area_m2,
             "face_area_m2 [m2] - Seccion de la labor");
 

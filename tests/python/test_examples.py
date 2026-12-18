@@ -11,6 +11,7 @@ INTENCIONAL por el CLI (resultado calculado correctamente pero "no
 confiable": ver examples/03-cobertura-levantamiento/README.md) — se asserta
 como 2, no como 0.
 """
+import importlib.util
 import json
 import subprocess
 import sys
@@ -28,6 +29,11 @@ _ALL_EXAMPLES = [
     "03-cobertura-levantamiento",
     "04-red-ventilador",
     "05-ducto-seleccion",
+    pytest.param("06-graficos", marks=pytest.mark.skipif(
+        importlib.util.find_spec("matplotlib") is None, reason="matplotlib no instalado")),
+    pytest.param("07-validacion", marks=pytest.mark.skipif(
+        importlib.util.find_spec("scipy") is None, reason="scipy no instalado")),
+    "08-mina-sintetica",
 ]
 
 
@@ -64,7 +70,7 @@ class TestCliReproduceReadmeNumbers:
 
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
-        assert data["q_total_m3min"] == 1923.0
+        assert data["q_total_m3min"] == 520.0
         assert data["governing_factor"] == "diesel (Q_Eq)"
         assert data["velocity_ok"] is True
 
@@ -76,7 +82,7 @@ class TestCliReproduceReadmeNumbers:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         assert data["standard"] == "DS132_Chile"
-        assert data["q_total_m3min"] == 2219.0
+        assert data["q_total_m3min"] == 492.0
         assert data["governing_factor"] == "diesel (Q_Eq)"
 
     def test_03_cobertura_levantamiento_exit2_intencional(self, capsys):

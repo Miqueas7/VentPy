@@ -46,3 +46,6 @@ AGENT_NOTES.md
 # OS files
 .DS_Store
 Thumbs.db
+
+# Salida del ejemplo de graficos (las figuras del README van en img/)
+examples/06-graficos/salida/
