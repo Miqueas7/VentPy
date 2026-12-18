@@ -36,13 +36,12 @@ TEST_F(GovernorTest, DevelopmentFace_FullCalculation) {
     DieselFleet fleet;
     fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70);
     input.diesel_fleet = fleet;
-    // calculate_full (criterio gobernante: dilución de NOx al TWA de NO2 del
-    // Anexo 15, 3 ppm; Tier3; simultaneidad por defecto 1,0):
-    //   HP_eff = 150 × 0.85 × 0.70 = 89.25 ; derate(4200) = 0.84 → HP_der = 74.97
-    //   NOx = 6.0 g/kWh × (74.97 × 0.7457) kW / 60 = 5.5905 g/min
-    //   Q_NOx = dilución(5.5905, 3 ppm, 46.01) × corr_vol(4200 = 1.6876) = 1671.2
-    //   (método HP: 89.25 × 3 × 1.6876 = 451.85 — NO gobierna)
-    //   Q_Eq = safety_ceil(1671.2) = 1672
+    // calculate_full: Q_Eq es la cifra de la norma (Anexo 38, factor HP):
+    //   HP_eff = 150 × 0.85 × 0.70 = 89.25 → 89.25 × 3 × corr_vol(4200 = 1.6876)
+    //   = 451.85 → Q_Eq = safety_ceil = 452
+    //   Verificación (no entra en Q_Eq): derate(4200) = 0.84 → HP_der = 74.97;
+    //   NOx = 6.0 × (74.97 × 0.7457) / 60 = 5.5905 g/min; NO2 = 0.15 × NOx;
+    //   Q_NO2 = 1671.2 × 0.15 = 250.7 < 452 → sin aviso
 
     // Explosivos: 50 kg ANFO
     BlastingParams blast{
@@ -59,9 +58,9 @@ TEST_F(GovernorTest, DevelopmentFace_FullCalculation) {
 
     auto result = governor.calculateTotalDemand(input);
 
-    // Gobernante: max(300, 1672, 11251) = 11251 (voladura)
+    // Gobernante: max(300, 452, 11251) = 11251 (voladura)
     EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 300.0);
-    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 1672.0);
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 452.0);
     EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 11251.0);
     EXPECT_EQ(result.governing_factor, "blasting (Q_Exp)");
     EXPECT_DOUBLE_EQ(result.q_governing_m3min, 11251.0);
@@ -123,16 +122,14 @@ TEST_F(GovernorTest, GeneralMine_Summation) {
     // calculate_full:
     // Q_Per: 100 × 6 (Art. 247, >4000) × corr(4500 = 1.7555 × 1.05) = 1105.97 → ceil = 1106
     //        (aquí SÍ gobierna el criterio normativo; el piso de velocidad es 180)
-    // Q_Eq:  dilución NOx Tier3 al TWA de NO2 (3 ppm), simultaneidad 1,0:
-    //        1404.94 × (5/3) / 0.85 = 2754.8 → ceil = 2755 (antes se usaba el
-    //        STEL de 5 ppm y simultaneidad 0,85)
-    //        (método HP: 144 × 3 × 1.7555 = 758.38 — NO gobierna)
+    // Q_Eq:  factor HP de la norma: 144 × 3 × 1.7555 = 758.38 → ceil = 759
+    //        (dilución del NO2: 2754.8 × 0.15 = 413.2 < 759 → sin aviso)
     // Q_Exp = 0 (sin explosivos)
-    // GeneralMine: Q = 1106 + 2755 + 0 = 3861
+    // GeneralMine: Q = 1106 + 759 + 0 = 1865
     EXPECT_EQ(result.governing_factor, "summation (mine total)");
     EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 1106.0);
-    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 2755.0);
-    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 3861.0);
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 759.0);
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 1865.0);
 }
 
 // ============================================================================
@@ -412,7 +409,7 @@ TEST_F(GovernorTest, GeneralMine_Anexo38_ConDieselLaVoladuraNoSuma) {
 
     EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 0.0);
     EXPECT_FALSE(result.blasting.has_value());
-    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 3861.0);
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 1865.0);
     bool aviso = false;
     for (const auto& w : result.warnings)
         aviso = aviso || w.find("Anexo 38") != std::string::npos;
@@ -770,4 +767,26 @@ TEST(GovernorCarbon, SinCarbonRigen360) {
     VentilationGovernor governor{RegulatoryConfig::colombia()};
     auto r = governor.calculateTotalDemand(tajo_rapido(false));
     EXPECT_FALSE(hay_aviso(r, ""));
+}
+
+// El aviso de dilución de NO2 del diésel llega al resultado del gobernador
+// con el prefijo Q_Eq, y Q_Eq sigue siendo la cifra de la norma.
+// México, 300 HP a nivel del mar: norma 300 × 2,13 = 639; NO2 a 0,2 ppm ≈ 8916.
+TEST(GovernorAvisos, DieselAvisaNO2ConPrefijo) {
+    VentilationGovernor governor{RegulatoryConfig::mexico()};
+    VentilationInput input;
+    input.zone_type = ZoneType::GeneralMine;
+    input.num_workers = 1;
+    input.altitude_masl = 0.0;
+    DieselFleet fleet;
+    fleet.add_equipment("EQ", 300.0, 1.0, 1.0);
+    input.diesel_fleet = fleet;
+
+    const auto result = governor.calculateTotalDemand(input);
+
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 639.0);
+    bool aviso = false;
+    for (const auto& w : result.warnings)
+        aviso = aviso || w.rfind("Q_Eq: Diluir el NO2", 0) == 0;
+    EXPECT_TRUE(aviso);
 }

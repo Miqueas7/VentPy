@@ -178,6 +178,9 @@ struct DieselEquipment {
     double co_emission_factor = 0.0;     ///< Factor CO [g/kWh], 0 = usar tier
     double nox_emission_factor = 0.0;    ///< Factor NOx [g/kWh], 0 = usar tier
     double pm_emission_factor = 0.0;     ///< Factor PM [g/kWh], 0 = usar tier
+    /// Fracción del NOx que sale como NO2 [0-1]; 0 = constants::DIESEL_NO2_FRACTION_OF_NOX.
+    /// Un DOC con platino la sube (NIOSH RI 9687): indicar el valor medido.
+    double no2_fraction_of_nox = 0.0;
 };
 
 /**
@@ -421,18 +424,20 @@ struct DieselFlowResult {
     double total_effective_hp;          ///< Sumatoria HP×Disp×Ut
     double total_derated_hp;            ///< HP efectivo con de-rate altitud
 
-    // Por contaminante
-    double q_for_co_dilution;           ///< Q para diluir CO [m³/min]
-    double q_for_nox_dilution;          ///< Q para diluir NOx [m³/min]
+    // Verificación por contaminante (criterio de ingeniería: no entra en q_diesel)
+    double q_for_co_dilution;           ///< Q para diluir CO a su TWA [m³/min]
+    double q_for_nox_dilution;          ///< Q para diluir el NO2 del escape a su TWA [m³/min]
     double q_for_pm_dilution;           ///< Q para diluir PM [m³/min]
-    double q_diesel;                    ///< Caudal total requerido [m³/min]
+    double q_diesel;                    ///< Caudal de la norma (factor HP) [m³/min]
 
     double co_emission_total_g_min;     ///< Emisión total CO [g/min]
     double nox_emission_total_g_min;    ///< Emisión total NOx [g/min]
+    double no2_emission_total_g_min = 0.0;  ///< Parte del NOx emitida como NO2 [g/min]
     double target_co_ppm = 0.0;         ///< Objetivo CO usado [ppm] (TWA de la norma)
-    double target_nox_ppm = 0.0;        ///< Objetivo NOx (como NO2) usado [ppm] (TWA de la norma)
+    double target_nox_ppm = 0.0;        ///< Objetivo NO2 usado [ppm] (TWA de la norma)
 
     std::string regulation_ref;
+    std::vector<std::string> warnings;  ///< Dilución de CO o NO2 mayor que q_diesel
 };
 
 /**
@@ -859,6 +864,12 @@ namespace constants {
     inline constexpr double DIESEL_TIER4F_CO_G_KWH = 0.5;
     inline constexpr double DIESEL_TIER4F_NOX_G_KWH = 0.4;
     inline constexpr double DIESEL_TIER4F_PM_G_KWH = 0.02;
+
+    // Fracción del NOx emitida directamente como NO2 (f-NO2) por motores diésel
+    // fuera de carretera sin postratamiento avanzado. NAEI (Reino Unido),
+    // «Primary NO2 Emission Factors for Aviation and Other Transport Sources»,
+    // marzo de 2012: «an average f-NO2 value of 0.15 is recommended».
+    inline constexpr double DIESEL_NO2_FRACTION_OF_NOX = 0.15;
 
 } // namespace constants
 

@@ -117,6 +117,30 @@ class TestDieselFlow:
         result = ventpy.calculate_diesel_flow(fleet, default_config)
         assert result.q_diesel == 0.0
 
+    def test_governor_usa_la_norma_y_avisa_no2(self):
+        # México, 300 HP a nivel del mar: norma 300 × 2,13 = 639 m³/min;
+        # diluir el NO2 (15 % del NOx) a 0,2 ppm pide ≈ 8916 m³/min.
+        entrada = ventpy.VentilationInput()
+        entrada.zone_type = ventpy.ZoneType.GeneralMine
+        entrada.num_workers = 1
+        flota = ventpy.DieselFleet()
+        flota.add_equipment("EQ", 300.0, 1.0, 1.0)
+        entrada.diesel_fleet = flota
+        cfg = ventpy.RegulatoryConfig.for_standard(ventpy.RegulatoryStandard.NOM023_Mexico)
+        r = ventpy.VentilationGovernor(cfg).calculate_total_demand(entrada)
+        assert r.diesel.q_diesel == 639.0
+        assert r.diesel.q_for_nox_dilution == pytest.approx(8916.0, abs=0.5)
+        assert any(w.startswith("Q_Eq: Diluir el NO2") for w in r.warnings)
+        assert r.diesel.warnings and "0.2 ppm" in r.diesel.warnings[0]
+
+    def test_fraccion_no2_por_equipo(self):
+        eq = ventpy.DieselEquipment()
+        eq.name = "EQ"
+        eq.horsepower = 300.0
+        eq.no2_fraction_of_nox = 1.5
+        with pytest.raises(ValueError):
+            ventpy.DieselFleet().add_equipment(eq)
+
     def test_invalid_hp_raises(self):
         fleet = ventpy.DieselFleet()
         with pytest.raises(ValueError):
@@ -339,9 +363,9 @@ class TestGovernor:
         result = governor.calculate_total_demand(inp)
 
         # Blasting governs: NOx dilution of a 50 kg ANFO round at 4200 masl to
-        # 3 ppm (11251 m3/min) exceeds the diesel requirement (1672 m3/min,
-        # NOx to 3 ppm with simultaneity 1.0). See test_governor.cpp.
-        assert result.q_diesel_m3min == 1672.0
+        # 3 ppm (11251 m3/min) exceeds the diesel requirement (452 m3/min,
+        # the Anexo 38 HP factor). See test_governor.cpp.
+        assert result.q_diesel_m3min == 452.0
         assert result.q_blasting_m3min == 11251.0
         assert result.governing_factor == "blasting (Q_Exp)"
         assert result.q_total_m3min > 0

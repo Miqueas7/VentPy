@@ -202,6 +202,9 @@ NB_MODULE(_ventpy_core, m) {
                 "Factor NOx [g/kWh], 0 = usar tier")
         .def_rw("pm_emission_factor", &DieselEquipment::pm_emission_factor,
                 "Factor PM [g/kWh], 0 = usar tier")
+        .def_rw("no2_fraction_of_nox", &DieselEquipment::no2_fraction_of_nox,
+                "Fraccion del NOx emitida como NO2 [0-1]; 0 = 0,15 (NAEI 2012).\n"
+                "Un DOC con platino la sube: indicar el valor medido.")
         .def("__repr__", [](const DieselEquipment& e) {
             return "DieselEquipment('" + e.name + "', " +
                    std::to_string(e.horsepower) + " HP, avail=" +
@@ -368,23 +371,28 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("total_derated_hp", &DieselFlowResult::total_derated_hp,
                 "HP efectivo con de-rate por altitud")
         .def_ro("q_for_co_dilution", &DieselFlowResult::q_for_co_dilution,
-                "Caudal para diluir CO [m3/min]")
+                "Caudal para diluir el CO a su TWA [m3/min]; verificacion, no entra en q_diesel")
         .def_ro("q_for_nox_dilution", &DieselFlowResult::q_for_nox_dilution,
-                "Caudal para diluir NOx [m3/min]")
+                "Caudal para diluir el NO2 del escape (fraccion del NOx) a su TWA [m3/min];\n"
+                "verificacion, no entra en q_diesel")
         .def_ro("q_for_pm_dilution", &DieselFlowResult::q_for_pm_dilution,
                 "Caudal para diluir material particulado [m3/min]")
         .def_ro("target_co_ppm", &DieselFlowResult::target_co_ppm,
                 "Objetivo CO usado [ppm] (TWA de la norma)")
         .def_ro("target_nox_ppm", &DieselFlowResult::target_nox_ppm,
-                "Objetivo NOx (como NO2) usado [ppm] (TWA de la norma)")
+                "Objetivo NO2 usado [ppm] (TWA de la norma)")
         .def_ro("q_diesel", &DieselFlowResult::q_diesel,
-                "Caudal total requerido [m3/min]")
+                "Caudal de la norma (factor HP) [m3/min]")
         .def_ro("co_emission_total_g_min", &DieselFlowResult::co_emission_total_g_min,
                 "Emision total de CO [g/min]")
         .def_ro("nox_emission_total_g_min", &DieselFlowResult::nox_emission_total_g_min,
                 "Emision total de NOx [g/min]")
+        .def_ro("no2_emission_total_g_min", &DieselFlowResult::no2_emission_total_g_min,
+                "Parte del NOx emitida como NO2 [g/min]")
         .def_ro("regulation_ref", &DieselFlowResult::regulation_ref,
-                "Referencia normativa aplicada");
+                "Referencia normativa aplicada")
+        .def_ro("warnings", &DieselFlowResult::warnings,
+                "Avisos: dilucion de CO o NO2 mayor que el caudal de la norma");
 
     nb::class_<BlastingFlowResult>(m, "BlastingFlowResult",
         "Resultado detallado del calculo de caudal por explosivos.")

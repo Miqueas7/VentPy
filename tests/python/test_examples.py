@@ -67,7 +67,7 @@ class TestCliReproduceReadmeNumbers:
 
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
-        assert data["q_total_m3min"] == 1923.0
+        assert data["q_total_m3min"] == 520.0
         assert data["governing_factor"] == "diesel (Q_Eq)"
         assert data["velocity_ok"] is True
 
@@ -79,7 +79,7 @@ class TestCliReproduceReadmeNumbers:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         assert data["standard"] == "DS132_Chile"
-        assert data["q_total_m3min"] == 2219.0
+        assert data["q_total_m3min"] == 492.0
         assert data["governing_factor"] == "diesel (Q_Eq)"
 
     def test_03_cobertura_levantamiento_exit2_intencional(self, capsys):

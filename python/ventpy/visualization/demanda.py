@@ -212,9 +212,9 @@ def plot_flow_comparison(
     ax.grid(axis='y', linestyle='--', alpha=0.7, color=style.grid_color)
     ax.set_axisbelow(True)
     
-    # Set y-axis to start at 0
-    ax.set_ylim(bottom=0)
-    
+    # desde 0, con aire arriba para la etiqueta de la barra más alta
+    ax.set_ylim(0, max(max(values), 1e-9) * 1.12)
+
     plt.tight_layout()
     return fig, ax
 

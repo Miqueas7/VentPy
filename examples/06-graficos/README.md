@@ -15,7 +15,7 @@ python run.py img      # regenera las figuras de este README (./img/)
 ```
 
 El script verifica sus propios números con `assert`: el caudal total del
-ejemplo 1 (1923 m³/min), el déficit del ejemplo 3 (66 m³/min), el punto de
+ejemplo 1 (520 m³/min), el déficit del ejemplo 3 (66 m³/min), el punto de
 operación del ejemplo 4 (2797 m³/min) y el diámetro del ejemplo 5 (1,22 m).
 
 ## Los gráficos

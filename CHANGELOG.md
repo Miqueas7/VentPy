@@ -48,6 +48,37 @@ resultado, así que sigue la norma configurada.
   («Comparación», «Diésel», «Térmico», «Métricas clave», «Reporte de
   ventilación») y el caudal en m³/min.
 
+### El caudal diésel es la cifra de la norma (cambia resultados)
+
+Hasta la 0.3.1 `DieselFlowCalculator.calculate_full`, y con él el Governor,
+tomaba el mayor entre el factor por HP de la norma y el aire para diluir el
+CO y el NOx del escape a su límite de 8 h, con **todo** el NOx tomado como
+NO2. Esa dilución mandaba en las cuatro normas: para 300 HP a nivel del mar
+daba 3963 m³/min con el DS 024 (la norma pide 900) y 59 440 con el Decreto
+1886 o la NOM-023 (límite de NO2 de 0,2 ppm).
+
+- `q_diesel` es ahora siempre la cifra del factor por HP de la norma
+  (Anexo 38 del DS 024, Art. 132 del DS 132, Art. 54 del Decreto 1886,
+  numeral 8.4.4 de la NOM-023), con su corrección por altitud.
+- La dilución del CO y del NO2 se sigue calculando (`q_for_co_dilution`,
+  `q_for_nox_dilution`) como verificación de ingeniería. Si supera la cifra
+  de la norma, queda un aviso en `DieselFlowResult.warnings` y, con el prefijo
+  `Q_Eq:`, en los avisos del Governor.
+- Del NOx solo se diluye la parte emitida como NO2: 15 % por defecto, el
+  valor que recomienda el inventario de emisiones del Reino Unido para motores
+  diésel fuera de carretera sin postratamiento avanzado (NAEI, *Primary NO2
+  Emission Factors for Aviation and Other Transport Sources*, marzo de 2012).
+  Un catalizador de oxidación con platino sube esa fracción (NIOSH RI 9687):
+  el valor medido se indica en el campo nuevo
+  `DieselEquipment.no2_fraction_of_nox`.
+- Campos nuevos en `DieselFlowResult`: `no2_emission_total_g_min` y
+  `warnings`. `regulation_ref` siempre marca «Gobernante: factor HP».
+- Los ejemplos cambian: el 1 (Perú) pasa de 1923 a 520 m³/min y el 2 (Chile)
+  de 2219 a 492.
+
+La voladura no cambia: sus gases se siguen diluyendo con todo el NOx tomado
+como NO2.
+
 ### Temperaturas fuera de lo físico
 
 El cálculo térmico aceptaba −300 °C o 200 °C y devolvía caudales sin sentido.

@@ -50,7 +50,7 @@ def frente(valores):
 
 base = {"Trabajadores": 15.0, "Altitud [msnm]": 4200.0, "Potencia [HP]": 150.0}
 demanda = ventpy.VentilationGovernor(peru).calculate_total_demand(frente(base))
-assert demanda.q_total_m3min == 1923.0
+assert demanda.q_total_m3min == 520.0
 
 guardar("01_comparacion", viz.plot_flow_comparison(demanda)[0])
 guardar("02_distribucion", viz.plot_flow_breakdown(demanda)[0])

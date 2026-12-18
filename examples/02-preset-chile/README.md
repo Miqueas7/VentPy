@@ -22,34 +22,33 @@ ventpy demanda examples/02-preset-chile/input.json --norma chile --json
 ```json
 {
   "standard": "DS132_Chile",
-  "q_diesel_m3min": 1929.0,
+  "q_diesel_m3min": 427.0,
   "governing_factor": "diesel (Q_Eq)",
-  "q_total_m3min": 2219.0
+  "q_total_m3min": 492.0
 }
 ```
 
-`q_total_m3min == 2219.0`. Gobierna el mismo sub-criterio que en el
-Ejemplo 1 (dilucion de NOx del equipo diesel), pero cada norma fija su
-propio limite de exposicion y el NOx se diluye al de la norma activa:
+`q_total_m3min == 492.0`. Gobierna el mismo criterio que en el Ejemplo 1
+(el equipo diesel), pero con el factor por HP de cada norma:
 
 | | Peru (Ejemplo 1) | Chile (este ejemplo) |
 |---|---|---|
+| Factor por HP | 3.0 (DS 024, Anexo 38) | 2.83 (DS 132, Art. 132) |
+| `Q_Eq` = 89.25 HP × factor × 1.6876 | 451.85 → 452 | 426.25 → 427 |
+| `Q_total` = ceil(`Q_Eq` × 1.15) | 520 | 492 |
 | Limite de 8 h de NO2 | 3 ppm (DS 024, Anexo 15) | 2,6 ppm (DS 594, Art. 66, LPP) |
-| Dilucion de NOx | 990.28 × 1.6876 = 1671.19 | 990.28 × 3 / 2.6 × 1.6876 = 1928.30 |
-| `Q_Eq` | 1672 | 1929 |
-| `Q_total` = ceil(`Q_Eq` × 1.15) | 1923 | 2219 |
+| Verificacion: dilucion del NO2 | 250.68 | 250.68 × 3 / 2.6 = 289.24 |
 
-(990.28 m3/min es el aire que diluye el NOx del scoop a 3 ppm antes de la
-correccion volumetrica a 4200 msnm; la derivacion esta en el Ejemplo 1.)
+La verificacion del NO2 (el 15 % del NOx, ver el Ejemplo 1) queda bajo la
+cifra de la norma en los dos casos, asi que no hay aviso.
 
-Con 12 m2 de seccion, 2219 m3/min dan 161 m/min en el frente: mas que la
-velocidad promedio maxima de 150 m/min del **DS 132, Art. 138 inc. 3**. El
-Governor lo advierte ("ampliar la seccion o repartir el caudal") sin
-recortar el caudal requerido.
+Con 12 m2 de seccion, 427 m3/min dan 36 m/min en el frente, dentro del
+rango de 15 a 150 m/min del **DS 132, Art. 138 inc. 3**.
 
-Hasta la 0.2.1 los dos ejemplos daban 981 m3/min: el NOx se diluia a 5 ppm
-en cualquier norma y se aplicaba una simultaneidad de 0.85. Ver
-`CHANGELOG.md`.
+Hasta la 0.3.1 este ejemplo daba 2219 m3/min: la dilucion del NOx, tomado
+entero como NO2, entraba en `Q_Eq`. Hasta la 0.2.1 los dos ejemplos daban
+981 m3/min: el NOx se diluia a 5 ppm en cualquier norma y se aplicaba una
+simultaneidad de 0.85. Ver `CHANGELOG.md`.
 
 ## Que cambia con el preset chileno
 

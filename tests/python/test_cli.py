@@ -46,9 +46,9 @@ class TestCmdDemanda:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         # 50 kg de ANFO en 30 min a 4200 msnm: dilucion de NOx al TWA de NO2
-        # del Anexo 15 (3 ppm) = 11251 m3/min, por encima del diesel (1672,
-        # simultaneidad 1.0). Total = ceil(11251 x 1.15) = 12939.
-        assert data["q_diesel_m3min"] == 1672.0
+        # del Anexo 15 (3 ppm) = 11251 m3/min, por encima del diesel (452, el
+        # factor HP de la norma). Total = ceil(11251 x 1.15) = 12939.
+        assert data["q_diesel_m3min"] == 452.0
         assert data["q_blasting_m3min"] == 11251.0
         assert data["q_total_m3min"] == 12939.0
         assert data["governing_factor"] == "blasting (Q_Exp)"
@@ -61,9 +61,9 @@ class TestCmdDemanda:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         assert data["standard"] == "DS132_Chile"
-        # NOx diluido al LPP de NO2 del DS 594 (2,6 ppm): 1929 m3/min;
-        # total = ceil(1929 x 1.15) = 2219 (ver test_normativa.cpp).
-        assert data["q_total_m3min"] == 2219.0
+        # Factor HP del Art. 132: 89,25 x 2,83 x 1,6876 = 426,25 -> 427;
+        # total = ceil(427 x 1.15) = 492 (ver test_normativa.cpp).
+        assert data["q_total_m3min"] == 492.0
         assert data["governing_factor"] == "diesel (Q_Eq)"
 
     def test_demanda_anexo38_madera_y_temperatura(self, tmp_path, capsys):
