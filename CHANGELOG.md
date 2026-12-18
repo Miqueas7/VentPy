@@ -88,6 +88,18 @@ aire fuera de −60 a 60 °C, una temperatura virgen de roca fuera de −30 a
 resistencia de Atkinson y el ventilador, valida el mismo rango del aire. Son
 rangos físicos para atrapar errores de unidades, no límites de ninguna norma.
 
+### Ejemplos de validación y de una mina completa
+
+- [`examples/07-validacion`](examples/07-validacion/): 20 resultados de VentPy
+  comparados con referencias independientes (redes en serie, en paralelo y en
+  puente resueltas con scipy sobre las leyes de Kirchhoff, ventilador de curva
+  cuadrática, atmósfera ISO 2533 y caudal diésel por HP de las cuatro normas).
+  El mayor error relativo es 1.8e-4, en la presión atmosférica a 4500 m. scipy
+  entra al extra `test`.
+- [`examples/08-mina-sintetica`](examples/08-mina-sintetica/): una mina
+  inventada a 4200 msnm, de la demanda a la cobertura por labor, con la red,
+  el ventilador principal y la comparación de las cuatro normas.
+
 ## [0.3.1] — 2026-12-15
 
 ### Los avisos de velocidad de ramal siguen la norma configurada

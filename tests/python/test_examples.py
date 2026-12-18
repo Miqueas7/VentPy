@@ -31,6 +31,9 @@ _ALL_EXAMPLES = [
     "05-ducto-seleccion",
     pytest.param("06-graficos", marks=pytest.mark.skipif(
         importlib.util.find_spec("matplotlib") is None, reason="matplotlib no instalado")),
+    pytest.param("07-validacion", marks=pytest.mark.skipif(
+        importlib.util.find_spec("scipy") is None, reason="scipy no instalado")),
+    "08-mina-sintetica",
 ]
 
 

@@ -71,7 +71,7 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (318 C++ tests and 274 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (318 C++ tests and 276 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
 > **Diesel airflow changed in 0.4.0.** Until 0.3.1 the diesel airflow was the largest of the regulatory HP factor and the CO and NOx dilution, with all NOx taken as NO2, so NOx dilution governed under every preset (about four times the regulatory figure under DS 024-2016-EM). From 0.4.0 `q_diesel` is always the regulatory HP-factor figure. CO and NO2 dilution is reported as an engineering check, with NO2 taken as 15% of NOx (UK NAEI, 2012) unless `DieselEquipment.no2_fraction_of_nox` says otherwise, and raises a warning when it exceeds the regulatory figure. Under the 0.2 ppm NO2 limit of the Colombian and Mexican presets that warning is common.
 

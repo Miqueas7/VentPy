@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (318 pruebas en C++ y 274 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (318 pruebas en C++ y 276 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.4.0 cambia el caudal diésel.** Hasta la 0.3.1 el caudal diésel era el mayor entre el factor por HP de la norma y la dilución de CO y NOx, con todo el NOx tomado como NO2, así que la dilución del NOx mandaba en todas las normas (unas cuatro veces la cifra del DS 024-2016-EM). Desde la 0.4.0 `q_diesel` es siempre la cifra del factor por HP de la norma. La dilución de CO y NO2 se informa como verificación de ingeniería, con el NO2 igual al 15 % del NOx (NAEI del Reino Unido, 2012) salvo que `DieselEquipment.no2_fraction_of_nox` diga otra cosa, y deja un aviso cuando supera la cifra de la norma. Con el límite de NO2 de 0,2 ppm de los preajustes colombiano y mexicano ese aviso es frecuente.
 
