@@ -815,6 +815,14 @@ namespace constants {
         // 24-29 C) y Art. 104/Anexo 13 (WBGT) — ver caudal_termico.hpp
     inline constexpr double AIR_CP_KJ_KG_K = 1.005;           // cp aire seco
 
+    // --- Rangos físicos de entrada: validación, no límites normativos ---
+    // Fuera de ellos el dato es un error de unidades o de digitación.
+    inline constexpr double AIR_TEMP_MIN_C = -60.0;
+    inline constexpr double AIR_TEMP_MAX_C = 60.0;
+    inline constexpr double ROCK_TEMP_MIN_C = -30.0;   // permafrost
+    inline constexpr double ROCK_TEMP_MAX_C = 100.0;   // minas más profundas ~70 °C
+    inline constexpr double TARGET_TEMP_MAX_C = 50.0;
+
     // --- Velocidades mínimas por tipo de labor: criterio de ingeniería ---
     // Nunca rigen por debajo de la mínima de la norma configurada:
     // `get_min_velocity` (normativa.hpp) toma el mayor de los dos.

@@ -48,6 +48,15 @@ resultado, así que sigue la norma configurada.
   («Comparación», «Diésel», «Térmico», «Métricas clave», «Reporte de
   ventilación») y el caudal en m³/min.
 
+### Temperaturas fuera de lo físico
+
+El cálculo térmico aceptaba −300 °C o 200 °C y devolvía caudales sin sentido.
+Ahora `calculate_thermal_flow` rechaza con `ValueError` una temperatura del
+aire fuera de −60 a 60 °C, una temperatura virgen de roca fuera de −30 a
+100 °C y un objetivo mayor que 50 °C. El cálculo de densidad, que comparten la
+resistencia de Atkinson y el ventilador, valida el mismo rango del aire. Son
+rangos físicos para atrapar errores de unidades, no límites de ninguna norma.
+
 ## [0.3.1] — 2026-12-15
 
 ### Los avisos de velocidad de ramal siguen la norma configurada
