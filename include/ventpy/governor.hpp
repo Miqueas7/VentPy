@@ -41,13 +41,13 @@
 #include <vector>
 
 #include "ventpy/atmosphere.hpp"
-#include "ventpy/caudal_equipo.hpp"
-#include "ventpy/caudal_explosivos.hpp"
-#include "ventpy/caudal_fugas.hpp"
-#include "ventpy/caudal_personal.hpp"
-#include "ventpy/caudal_polvo.hpp"
-#include "ventpy/caudal_termico.hpp"
-#include "ventpy/normativa.hpp"
+#include "ventpy/diesel_flow.hpp"
+#include "ventpy/blasting_flow.hpp"
+#include "ventpy/leakage_flow.hpp"
+#include "ventpy/personnel_flow.hpp"
+#include "ventpy/dust_flow.hpp"
+#include "ventpy/thermal_flow.hpp"
+#include "ventpy/regulations.hpp"
 #include "ventpy/types.hpp"
 
 namespace ventpy {

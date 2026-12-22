@@ -1,5 +1,5 @@
 /**
- * @file test_caudal_explosivos.cpp
+ * @file test_blasting_flow.cpp
  * @brief Tests unitarios para cálculo de Q_Exp (caudal por explosivos).
  *
  * Con el DS 024-2016-EM la dilución se lleva al TWA del Anexo 15 (CO 25 ppm,
@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "ventpy/caudal_explosivos.hpp"
+#include "ventpy/blasting_flow.hpp"
 
 using namespace ventpy;
 

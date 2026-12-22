@@ -1,5 +1,5 @@
 /**
- * @file test_caudal_fugas.cpp
+ * @file test_leakage_flow.cpp
  * @brief Tests unitarios para cálculo de Q_Fug (caudal por fugas).
  *
  * Verifica DS 024-2016-EM, Art. 252 (mangas de ventilación).
@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include "ventpy/caudal_fugas.hpp"
+#include "ventpy/leakage_flow.hpp"
 
 using namespace ventpy;
 

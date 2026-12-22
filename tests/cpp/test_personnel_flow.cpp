@@ -1,5 +1,5 @@
 /**
- * @file test_caudal_personal.cpp
+ * @file test_personnel_flow.cpp
  * @brief Tests unitarios para cálculo de Q_Per (caudal por personal).
  *
  * Verifica cumplimiento de DS 024-2016-EM, Art. 247 (y el piso normativo
@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "ventpy/caudal_personal.hpp"
+#include "ventpy/personnel_flow.hpp"
 
 using namespace ventpy;
 

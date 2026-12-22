@@ -1,10 +1,10 @@
 /**
- * @file test_caudal_polvo.cpp
+ * @file test_dust_flow.cpp
  * @brief Tests del cálculo de Q_polvo (DS 024, Art. 111).
  */
 #include <gtest/gtest.h>
 #include <stdexcept>
-#include "ventpy/caudal_polvo.hpp"
+#include "ventpy/dust_flow.hpp"
 
 using namespace ventpy;
 

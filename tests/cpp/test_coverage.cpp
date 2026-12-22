@@ -1,5 +1,5 @@
 /**
- * @file test_cobertura.cpp
+ * @file test_coverage.cpp
  * @brief Tests del análisis de déficit/cobertura (DS 024, Art. 252 f/g).
  */
 
@@ -7,7 +7,7 @@
 #include <limits>
 #include <stdexcept>
 
-#include "ventpy/cobertura.hpp"
+#include "ventpy/coverage.hpp"
 
 using namespace ventpy;
 

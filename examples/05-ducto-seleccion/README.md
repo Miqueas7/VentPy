@@ -50,7 +50,7 @@ por `DuctSizingCalculator`). La lista de diametros comerciales
 (`{0.30, 0.40, 0.50, 0.60, 0.76, 0.91, 1.07, 1.22}` m) y la velocidad
 maxima por defecto son **parametros ingenieriles del proyecto, NO
 normativos**: documentados como tales en
-`include/ventpy/ducto.hpp`.
+`include/ventpy/duct.hpp`.
 
 ## Ejecutar
 

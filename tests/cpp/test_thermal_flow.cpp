@@ -1,5 +1,5 @@
 /**
- * @file test_caudal_termico.cpp
+ * @file test_thermal_flow.cpp
  * @brief Tests del cálculo de Q_termico (DS 024, Art. 252.d + Art. 104/Anexo 13).
  *
  * Todos los valores esperados se verificaron con un cálculo independiente
@@ -17,7 +17,7 @@
  */
 #include <gtest/gtest.h>
 #include <stdexcept>
-#include "ventpy/caudal_termico.hpp"
+#include "ventpy/thermal_flow.hpp"
 
 using namespace ventpy;
 

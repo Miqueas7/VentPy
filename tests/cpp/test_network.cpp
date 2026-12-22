@@ -1,12 +1,12 @@
 /**
- * @file test_red.cpp
+ * @file test_network.cpp
  * @brief Tests del solver de red (Hardy Cross — McPherson Cap. 7).
  */
 #include <gtest/gtest.h>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
-#include "ventpy/red.hpp"
+#include "ventpy/network.hpp"
 
 using namespace ventpy;
 

@@ -44,7 +44,7 @@ explosivos para una zona de tipo frente/rampa (`select_governing_flow`,
 gobernante.
 
 `Q_Eq` (`DieselFlowCalculator::calculate_full`,
-`include/ventpy/caudal_equipo.hpp`) es la cifra de la norma:
+`include/ventpy/diesel_flow.hpp`) es la cifra de la norma:
 
 **Factor HP normativo** (Art. 252 lit. e y Anexo 38: Q_Eq = 3 × HP × Dm × Fu):
 451.85 m3/min → 452

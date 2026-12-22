@@ -19,12 +19,12 @@
 #include <nanobind/stl/vector.h>
 
 #include "ventpy/atkinson.hpp"
-#include "ventpy/cobertura.hpp"
-#include "ventpy/ducto.hpp"
+#include "ventpy/coverage.hpp"
+#include "ventpy/duct.hpp"
 #include "ventpy/governor.hpp"
-#include "ventpy/limites_gases.hpp"
-#include "ventpy/red.hpp"
-#include "ventpy/ventilador.hpp"
+#include "ventpy/gas_limits.hpp"
+#include "ventpy/network.hpp"
+#include "ventpy/fan.hpp"
 
 namespace nb = nanobind;
 using namespace ventpy;

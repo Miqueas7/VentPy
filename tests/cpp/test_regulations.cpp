@@ -1,5 +1,5 @@
 /**
- * @file test_normativa.cpp
+ * @file test_regulations.cpp
  * @brief Tests de los presets normativos multi-norma (factory).
  */
 
@@ -8,7 +8,7 @@
 #include <stdexcept>
 
 #include "ventpy/governor.hpp"
-#include "ventpy/normativa.hpp"
+#include "ventpy/regulations.hpp"
 
 using namespace ventpy;
 

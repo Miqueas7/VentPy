@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "ventpy/atmosphere.hpp"
-#include "ventpy/normativa.hpp"
+#include "ventpy/regulations.hpp"
 #include "ventpy/types.hpp"
 #include "ventpy/validation.hpp"
 

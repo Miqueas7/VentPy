@@ -54,7 +54,7 @@ assert diesel.target_co_ppm == 25.0
 
 # Formula EXACTA de "1. Q por factor HP normativo" (DS 024-2016-EM, Anexo 38:
 # Q_Eq = 3 x HP x Dm x Fu) tal como la calcula el nucleo
-# (include/ventpy/caudal_equipo.hpp, DieselFlowCalculator::calculate_full):
+# (include/ventpy/diesel_flow.hpp, DieselFlowCalculator::calculate_full):
 #   q_hp_method = total_effective_hp * hp_factor_corrected * simultaneity_factor
 # OJO: usa `total_effective_hp` (HP con disponibilidad/utilizacion, SIN
 # de-rating por altitud) - NO `total_derated_hp`. `hp_factor_corrected` ya

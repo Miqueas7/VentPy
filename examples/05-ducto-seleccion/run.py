@@ -21,7 +21,7 @@ Caso: 1200 m3/min a traves de 400 m de ducto flexible en espiral
 Bibliografia (NO normativa): fisica de resistencia via McPherson (2009)
 Cap. 5 (Atkinson); lista de diametros comerciales y velocidad maxima
 default son parametros ingenieriles del proyecto (NO normativos, ver
-`include/ventpy/ducto.hpp`).
+`include/ventpy/duct.hpp`).
 """
 import ventpy
 

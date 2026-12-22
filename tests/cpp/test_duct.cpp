@@ -1,11 +1,11 @@
 /**
- * @file test_ducto.cpp
+ * @file test_duct.cpp
  * @brief Tests de dimensionamiento de ducto (técnico y económico).
  */
 #include <gtest/gtest.h>
 #include <stdexcept>
 #include "ventpy/atkinson.hpp"
-#include "ventpy/ducto.hpp"
+#include "ventpy/duct.hpp"
 
 using namespace ventpy;
 

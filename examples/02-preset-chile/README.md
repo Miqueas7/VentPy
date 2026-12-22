@@ -52,7 +52,7 @@ simultaneidad de 0.85. Ver `CHANGELOG.md`.
 
 ## Que cambia con el preset chileno
 
-`RegulatoryConfig.for_standard(DS132_Chile)` (`include/ventpy/normativa.hpp`,
+`RegulatoryConfig.for_standard(DS132_Chile)` (`include/ventpy/regulations.hpp`,
 `RegulatoryConfig::chile()`) fija:
 
 - **Art. 132 (DS 132)**: factor diesel **2.83 m3/min/HP** por caballo de

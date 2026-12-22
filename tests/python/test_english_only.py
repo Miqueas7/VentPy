@@ -39,7 +39,9 @@ SPANISH_WORDS = {
 ACCENTS = set("áéíóúñÁÉÍÓÚÑ¿¡")
 
 SCANNED_FILES = sorted(
-    [p.relative_to(ROOT).as_posix() for p in (ROOT / "include/ventpy").glob("*.hpp")]
+    # sin los alias de nombre anterior (cabeceras de reenvio, vivas hasta la 0.6)
+    [p.relative_to(ROOT).as_posix() for p in (ROOT / "include/ventpy").glob("*.hpp")
+     if not p.read_text(encoding="utf-8").startswith("// Deprecated name")]
     + ["bindings/bindings.cpp"]
     + [p.relative_to(ROOT).as_posix() for p in (ROOT / "python/ventpy").rglob("*.py")
        if p.name != "_i18n.py"]

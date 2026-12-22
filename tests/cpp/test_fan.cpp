@@ -1,10 +1,10 @@
 /**
- * @file test_ventilador.cpp
+ * @file test_fan.cpp
  * @brief Tests de curva de ventilador y punto de operación (McPherson Cap. 10).
  */
 #include <gtest/gtest.h>
 #include <stdexcept>
-#include "ventpy/ventilador.hpp"
+#include "ventpy/fan.hpp"
 
 using namespace ventpy;
 

@@ -12,9 +12,9 @@
 #include <string>
 #include <vector>
 
-#include "ventpy/cobertura.hpp"
+#include "ventpy/coverage.hpp"
 #include "ventpy/governor.hpp"
-#include "ventpy/normativa.hpp"
+#include "ventpy/regulations.hpp"
 
 using namespace ventpy;
 

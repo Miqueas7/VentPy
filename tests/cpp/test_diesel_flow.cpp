@@ -1,5 +1,5 @@
 /**
- * @file test_caudal_equipo.cpp
+ * @file test_diesel_flow.cpp
  * @brief Tests unitarios para cálculo de Q_Eq (caudal por equipos diésel).
  *
  * Verifica cumplimiento de DS 024-2016-EM, Art. 246.
@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include "ventpy/caudal_equipo.hpp"
+#include "ventpy/diesel_flow.hpp"
 
 using namespace ventpy;
 

@@ -200,7 +200,7 @@ TEST_F(GovernorTest, ConfigIsPreserved) {
 //
 // Valores verificados con un cálculo independiente EXACTO ANTES de escribir
 // estos tests. Reutiliza resultados ya testeados y en verde de
-// test_caudal_polvo.cpp y test_caudal_termico.cpp: no se rederivan distinto.
+// test_dust_flow.cpp y test_thermal_flow.cpp: no se rederivan distinto.
 // ============================================================================
 
 class GovernorPolvoTermico : public ::testing::Test {
@@ -212,7 +212,7 @@ protected:
 // DevelopmentFace, 1 trabajador, altitude 0, face_area_m2 = 0.1 (neutraliza
 // el piso de velocidad de personal: 0.1 x 0.25 x 60 = 1.5 < normativo 3 =>
 // Q_per = 3, igual que GovernorTest.SafetyCeil_NeverRoundsDown).
-// dust_params = caso "SinSupresionYSafetyCeil" de test_caudal_polvo.cpp:
+// dust_params = caso "SinSupresionYSafetyCeil" de test_dust_flow.cpp:
 // 50 mg/s SIN supresion, target 2.9 => q_dust = 1035 (NO se fija face_area
 // propio: hereda 0.1 del input, mismo patron que blasting_params).
 // q_governing = max(3, 1035) = 1035 (domina polvo).
@@ -245,7 +245,7 @@ TEST_F(GovernorPolvoTermico, PolvoGobiernaConPisoNeutralizado) {
 // Regresion: las advertencias de los sub-calculadores deben
 // subir al Governor con el prefijo del factor que las origino ("Q_polvo: ",
 // "Q_termico: "; ver governor.hpp lineas 171-188). Caso base de polvo
-// (DilucionConSupresionExacta de test_caudal_polvo.cpp) + silica 12% => el
+// (DilucionConSupresionExacta de test_dust_flow.cpp) + silica 12% => el
 // calculador de polvo advierte remision al Anexo 15; esa advertencia debe
 // aparecer en result.warnings prefijada con "Q_polvo: ".
 TEST_F(GovernorPolvoTermico, WarningsPrefijadasSubenAlGovernor) {
@@ -277,7 +277,7 @@ TEST_F(GovernorPolvoTermico, WarningsPrefijadasSubenAlGovernor) {
 // DevelopmentFace, 10 trabajadores, atmospheric.altitude_masl=2500,
 // atmospheric.dry_bulb_temp_c=16, face_area_m2 default (12): Q_per = 180
 // (piso de velocidad; igual que GovernorTest.PersonnelOnly a altitude=2500).
-// thermal_params = caso 4 de test_caudal_termico.cpp
+// thermal_params = caso 4 de test_thermal_flow.cpp
 // (BalanceDominaSobre252d): equipos 400 kW + oxidacion 50 kW, depth 900 m,
 // autocompresion 0.98, target 28 C, face_area 12 => q_thermal = 9391
 // (REUTILIZADO, no rederivado distinto).
@@ -331,9 +331,9 @@ TEST_F(GovernorPolvoTermico, TermicoGobiernaE2E) {
 //                       Q_Ex = A x V x N = 12 x 25 (Art. 248, ANFO) x 1;
 //                       no entra en la suma, se compara con el total)
 //   q_dust    = 300   (caso A de DilucionConSupresionExacta en
-//                       test_caudal_polvo.cpp: 50 mg/s con supresion 0.7,
+//                       test_dust_flow.cpp: 50 mg/s con supresion 0.7,
 //                       target 3.0 => exacto, sin resto)
-//   q_thermal = 9391  (mismo caso de test_caudal_termico.cpp que TermicoGobiernaE2E;
+//   q_thermal = 9391  (mismo caso de test_thermal_flow.cpp que TermicoGobiernaE2E;
 //                       sin hot_levels, Q_Te = 0 y rige max(9391, 0))
 // suma = 300+0+300+9391 = 9991.
 // total = max(ceil(9991 x 1.15), Q_Ex) = max(ceil(11489.65), 300) = 11490.

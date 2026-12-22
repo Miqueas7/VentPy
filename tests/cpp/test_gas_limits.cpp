@@ -1,12 +1,12 @@
 /**
- * @file test_limites_gases.cpp
+ * @file test_gas_limits.cpp
  * @brief Tests de las tablas LMP de gases por norma.
  */
 
 #include <gtest/gtest.h>
 #include <stdexcept>
 
-#include "ventpy/limites_gases.hpp"
+#include "ventpy/gas_limits.hpp"
 
 using namespace ventpy;
 
