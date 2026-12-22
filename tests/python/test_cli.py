@@ -303,11 +303,11 @@ class TestCmdCobertura:
 
         assert exit_code == 2
         stdout = capsys.readouterr().out
-        assert "ZONA" in stdout
-        assert "REQUERIDO" in stdout
-        assert "MEDIDO" in stdout
-        assert "COBERTURA" in stdout
-        assert "ESTADO" in stdout
+        assert "ZONE" in stdout
+        assert "REQUIRED" in stdout
+        assert "MEASURED" in stdout
+        assert "COVERAGE" in stdout
+        assert "STATUS" in stdout
         assert "DEFICIT" in stdout
 
 
@@ -401,7 +401,7 @@ class TestCmdRed:
 
         assert exit_code == 0
         stdout = capsys.readouterr().out
-        assert "RAMAL" in stdout
+        assert "BRANCH" in stdout
         assert "Q [m3/min]" in stdout
         assert "dP [Pa]" in stdout
         assert "F" in stdout
@@ -574,8 +574,8 @@ class TestCmdVentilador:
 
         assert exit_code == 0
         stdout = capsys.readouterr().out
-        assert "PUNTO DE OPERACION" in stdout
-        assert "PICO" in stdout
+        assert "OPERATING POINT" in stdout
+        assert "CATALOG PEAK" in stdout
         assert "STALL" in stdout.upper()
 
 
