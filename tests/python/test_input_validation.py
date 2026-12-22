@@ -81,3 +81,24 @@ def test_coal_mine_under_mexico_does_not_cite_the_colombian_decree():
     assert coal and "Decreto 1886" not in coal[0]
     colombia = _demand(inp, v.RegulatoryConfig.colombia())
     assert any("Decreto 1886" in w for w in colombia.warnings)
+
+
+@pytest.mark.parametrize("value", [math.nan, -5.0, 1e6, 5.0])
+def test_measured_barometric_pressure_must_be_plausible(value):
+    inp = v.VentilationInput()
+    inp.num_workers = 10
+    atm = v.AtmosphericParams()
+    atm.altitude_masl = 4200.0
+    atm.barometric_pressure_kpa = value
+    inp.atmospheric = atm
+    with pytest.raises(ValueError, match="barometric_pressure_kpa"):
+        _demand(inp)
+
+
+def test_zero_barometric_pressure_still_means_not_measured():
+    inp = v.VentilationInput()
+    inp.num_workers = 10
+    atm = v.AtmosphericParams()
+    atm.altitude_masl = 4200.0
+    inp.atmospheric = atm
+    assert _demand(inp).q_total_m3min > 0

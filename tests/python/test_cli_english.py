@@ -90,9 +90,8 @@ def test_standard_option_replaces_norma(capsys):
 
 def test_fan_mode_network_replaces_red(tmp_path, capsys):
     data = json.loads((_EX["04"] / "input.json").read_text(encoding="utf-8"))
-    assert data["mode"] == "red"
     old = tmp_path / "old.json"
-    old.write_text(json.dumps(data), encoding="utf-8")
+    old.write_text(json.dumps({**data, "mode": "red"}), encoding="utf-8")
     new = tmp_path / "new.json"
     new.write_text(json.dumps({**data, "mode": "network"}), encoding="utf-8")
 

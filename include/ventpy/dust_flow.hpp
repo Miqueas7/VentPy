@@ -57,9 +57,7 @@ public:
         if (config.standard() != RegulatoryStandard::DS132_Chile) return 3.0;
         constexpr double CHILE_LPP_MG_M3 = 2.4;  // DS 594, Art. 66
         if (!(atm.altitude_masl > 1000.0)) return CHILE_LPP_MG_M3;
-        const double p_kpa = atm.barometric_pressure_kpa > 0.0
-            ? atm.barometric_pressure_kpa
-            : AtmosphereCalculator::calculate_pressure_kpa(atm.altitude_masl);
+        const double p_kpa = AtmosphereCalculator::local_pressure_kpa(atm);
         // Fa = P[mmHg]/760 = P[kPa]/101,325. El Art. 63 fija dos decimales,
         // subiendo el segundo si el tercero es 5 o más.
         const double fa_raw = p_kpa / constants::SEA_LEVEL_PRESSURE_KPA;

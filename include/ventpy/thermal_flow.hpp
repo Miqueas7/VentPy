@@ -177,9 +177,7 @@ public:
 
         // ρ de sitio: mismo ternario presión/altitud + dry_bulb que
         // atkinson.hpp/ventilador.hpp.
-        const double pressure_kpa = atm.barometric_pressure_kpa > 0.0
-            ? atm.barometric_pressure_kpa
-            : AtmosphereCalculator::calculate_pressure_kpa(atm.altitude_masl);
+        const double pressure_kpa = AtmosphereCalculator::local_pressure_kpa(atm);
         const double site_density_kg_m3 =
             AtmosphereCalculator::calculate_density_from_pressure_kpa(
                 pressure_kpa, atm.dry_bulb_temp_c);

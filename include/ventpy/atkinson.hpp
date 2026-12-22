@@ -175,9 +175,7 @@ public:
                 if (e.lining == p.lining) { r.biblio_ref = e.biblio_ref; break; }
         }
 
-        const double pressure_kpa = atm.barometric_pressure_kpa > 0.0
-            ? atm.barometric_pressure_kpa
-            : AtmosphereCalculator::calculate_pressure_kpa(atm.altitude_masl);
+        const double pressure_kpa = AtmosphereCalculator::local_pressure_kpa(atm);
         r.air_density_kg_m3 = AtmosphereCalculator::calculate_density_from_pressure_kpa(
             pressure_kpa, atm.dry_bulb_temp_c);
 

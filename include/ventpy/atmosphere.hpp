@@ -233,6 +233,23 @@ public:
     }
 
     /**
+     * @brief Local pressure [kPa]: the measured one if given, else ISA from
+     *        the altitude. 0 means "not measured".
+     *
+     * @throws std::invalid_argument if the measured pressure is not 0 and is
+     *         outside [30, 200] kPa (about 9000 m a.s.l. to 5 km below sea
+     *         level), or is not finite.
+     */
+    [[nodiscard]] static double local_pressure_kpa(const AtmosphericParams& atm) {
+        if (atm.barometric_pressure_kpa == 0.0) {
+            return calculate_pressure_kpa(atm.altitude_masl);
+        }
+        validation::require_in_range(atm.barometric_pressure_kpa, 30.0, 200.0,
+                                     "barometric_pressure_kpa");
+        return atm.barometric_pressure_kpa;
+    }
+
+    /**
      * @brief Calcula todas las correcciones atmosféricas.
      *
      * Método conveniente que retorna todos los valores calculados
@@ -250,11 +267,7 @@ public:
         result.altitude_masl = params.altitude_masl;
 
         // Presión: usar la proporcionada o calcular
-        if (params.barometric_pressure_kpa > 0.0) {
-            result.pressure_kpa = params.barometric_pressure_kpa;
-        } else {
-            result.pressure_kpa = calculate_pressure_kpa(params.altitude_masl);
-        }
+        result.pressure_kpa = local_pressure_kpa(params);
 
         // Densidad y correcciones
         result.air_density_kg_m3 = calculate_density_from_pressure_kpa(

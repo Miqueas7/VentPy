@@ -306,9 +306,7 @@ private:
     /// ρ de sitio — mismo criterio que AtkinsonCalculator (presión dada u
     /// obtenida de la altitud, con temperatura de bulbo seco).
     [[nodiscard]] static double site_density(const AtmosphericParams& atm) {
-        const double pressure_kpa = atm.barometric_pressure_kpa > 0.0
-            ? atm.barometric_pressure_kpa
-            : AtmosphereCalculator::calculate_pressure_kpa(atm.altitude_masl);
+        const double pressure_kpa = AtmosphereCalculator::local_pressure_kpa(atm);
         return AtmosphereCalculator::calculate_density_from_pressure_kpa(
             pressure_kpa, atm.dry_bulb_temp_c);
     }
