@@ -95,3 +95,22 @@ Los nombres oficiales no se traducen: «DS 024-2016-EM», «Art. 247», «Anexo 
 | estrés térmico | heat stress | |
 | TGBH | WBGT | |
 | refrigeración | refrigeration | |
+| criterio gobernante | governing criterion | |
+| de-rating por altitud | altitude derating | |
+| postratamiento | aftertreatment | |
+| escalón por altitud | altitude step | los tramos son `bands` |
+| total mina | mine total | |
+| frente de avance | development face | |
+| labor caliente | hot working | |
+| regulador | regulator | |
+| factor de choque | shock loss factor | |
+| revestimiento | lining | |
+| chimenea raise bore | raise-bored raise | |
+| chimenea de extracción | exhaust raise | |
+| red en puente | bridge network | |
+| ley cuadrática | square law | |
+| curva característica | fan curve | |
+| ingeniero de guardia | shift engineer | |
+| fundamento normativo | regulatory basis | |
+| franja de la norma | band of the standard | |
+| labores de explotación, desarrollo y preparación | mining, development and preparation workings | DS 024-2016-EM, Art. 248 |
