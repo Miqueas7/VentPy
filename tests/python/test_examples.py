@@ -34,6 +34,7 @@ _ALL_EXAMPLES = [
     pytest.param("07-validacion", marks=pytest.mark.skipif(
         importlib.util.find_spec("scipy") is None, reason="scipy no instalado")),
     "08-mina-sintetica",
+    pytest.param("09-tables"),
 ]
 
 

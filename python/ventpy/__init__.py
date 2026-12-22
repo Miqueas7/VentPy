@@ -1,9 +1,9 @@
 """
 VentPy - High-performance mine ventilation calculation library.
 
-Normativa base: DS 024-2016-EM / DS 023-2017-EM (Peru)
+Base regulations: DS 024-2016-EM / DS 023-2017-EM (Peru)
 
-Uso rapido:
+Quick start:
     >>> import ventpy
     >>> config = ventpy.RegulatoryConfig()
     >>> governor = ventpy.VentilationGovernor(config)
@@ -13,7 +13,7 @@ Uso rapido:
     >>> result = governor.calculate_total_demand(inp)
     >>> print(f"Q_total = {result.q_total_m3min} m3/min")
 
-Uso avanzado (version robusta):
+Advanced usage (robust version):
     >>> import ventpy
     >>> from ventpy import visualization as viz
     >>>
@@ -33,9 +33,9 @@ Uso avanzado (version robusta):
     >>>
     >>> result = governor.calculate_total_demand(inp)
     >>> print(f"Q_total = {result.q_total_m3min} m3/min")
-    >>> print(f"Factor gobernante: {result.governing_factor}")
+    >>> print(f"Governing factor: {result.governing_factor}")
     >>>
-    >>> # Generar graficos
+    >>> # Generate the charts
     >>> viz.quick_dashboard(result)
     >>> viz.show()
 
@@ -163,11 +163,11 @@ from ventpy._ventpy_core import (
     constants,
 )
 
-# Visualization module (lazy import to avoid matplotlib dependency issues)
+# Submodules loaded on first use (visualization needs matplotlib)
 def __getattr__(name):
-    if name == "visualization":
+    if name in ("visualization", "tables"):
         import importlib
-        return importlib.import_module(".visualization", __name__)
+        return importlib.import_module("." + name, __name__)
     raise AttributeError(f"module 'ventpy' has no attribute '{name}'")
 
 
@@ -296,4 +296,5 @@ __all__ = [
 
     # Submodules
     "visualization",
+    "tables",
 ]

@@ -108,7 +108,7 @@ def test_unknown_column_fails_before_calculating():
 def test_fleet_needs_scenario_column_and_known_scenarios():
     with pytest.raises(ValueError, match="'scenario' column"):
         tables.demand_table([{"num_workers": 10}], fleet=FLEET)
-    with pytest.raises(ValueError, match=r"fleet rows for unknown scenario\(s\): Z"):
+    with pytest.raises(ValueError, match=r"fleet rows for unknown scenarios: Z"):
         tables.demand_table(SCENARIOS, fleet=FLEET + [
             {"scenario": "Z", "name": "X", "horsepower": 100}])
 
@@ -227,7 +227,7 @@ def test_network_from_table_with_airway_columns_and_singularities():
     assert net.branches[0].airway.length_m == 300.0
     assert len(net.branches[0].airway.singularities) == 1
     assert net.branches[1].r_manual == 0.4
-    with pytest.raises(ValueError, match=r"singularities for unknown branch\(es\): Z"):
+    with pytest.raises(ValueError, match=r"singularities for unknown branches: Z"):
         tables.network_from_table(branches, [{"branch_id": "Z", "type": kind}])
 
 

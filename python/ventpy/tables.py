@@ -42,7 +42,7 @@ _INPUT_NESTED = {
 _INPUT_FLAT = _s._ALLOWED_INPUT - set(_INPUT_NESTED) - {"diesel_fleet"}
 _BRANCH_NESTED = {"airway": _s._ALLOWED_AIRWAY - {"singularities"}}
 _BRANCH_FLAT = _s._ALLOWED_BRANCH - {"airway"}
-_PARENT = {"scenario": "scenario(s)", "branch_id": "branch(es)", "zone_name": "zone(s)"}
+_PARENT = {"scenario": "scenarios", "branch_id": "branches", "zone_name": "zones"}
 
 
 def _records(table):
