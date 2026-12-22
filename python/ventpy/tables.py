@@ -1,0 +1,294 @@
+"""Batch calculation from tables.
+
+Each function takes a table (a pandas DataFrame, or any iterable of dicts
+such as `csv.DictReader` rows) whose columns are the fields of the API
+structs, and returns a table of the same kind: a DataFrame for a DataFrame,
+a list of dicts otherwise. pandas is never imported here.
+
+Columns
+-------
+- Flat names for the fields of the main struct (`num_workers`, `altitude_masl`).
+- A dot for nested structs (`atmospheric.dry_bulb_temp_c`,
+  `blasting_params.explosive_kg`, `airway.length_m`).
+- An empty cell (None or NaN) means "not given": the default is kept. A row
+  whose `blasting_params.*` cells are all empty has no blasting.
+- An unknown column is an error before anything is calculated.
+
+Rows are numbered from 1. All rows are checked first; a single ValueError
+lists the invalid ones (up to 20).
+"""
+import math
+
+import ventpy
+from . import _schema as _s
+
+__all__ = [
+    "demand_table", "fleet_from_table", "fan_curve_from_table",
+    "network_from_table", "network_table", "coverage_table",
+]
+
+_MAX_LISTED = 20
+
+# Structs anidados de VentilationInput que se llenan con columnas «struct.campo».
+_INPUT_NESTED = {
+    "atmospheric": _s._ALLOWED_ATMOSPHERIC,
+    "blasting_params": _s._ALLOWED_BLASTING,
+    "dust_params": _s._ALLOWED_DUST,
+    "thermal_params": _s._ALLOWED_THERMAL,
+    "personnel": _s._ALLOWED_PERSONNEL,
+    "duct_params": _s._ALLOWED_DUCT,
+}
+# La flota llega en su propia tabla, no como columna.
+_INPUT_FLAT = _s._ALLOWED_INPUT - set(_INPUT_NESTED) - {"diesel_fleet"}
+_BRANCH_NESTED = {"airway": _s._ALLOWED_AIRWAY - {"singularities"}}
+_BRANCH_FLAT = _s._ALLOWED_BRANCH - {"airway"}
+_PARENT = {"scenario": "scenario(s)", "branch_id": "branch(es)", "zone_name": "zone(s)"}
+
+
+def _records(table):
+    """Table -> (list of dict rows, constructor for the output table)."""
+    if hasattr(table, "to_dict") and hasattr(table, "columns"):
+        return table.to_dict("records"), type(table)
+    return [dict(row) for row in table], list
+
+
+def _value(value):
+    """Cell -> plain Python value, or None for an empty cell (None/NaN)."""
+    if hasattr(value, "item") and not isinstance(value, (str, bytes)):
+        value = value.item()          # escalares de NumPy
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return None
+    return value
+
+
+def _check_columns(rows, flat, nested, what):
+    """Reject unknown columns before any calculation."""
+    for column in dict.fromkeys(key for row in rows for key in row):
+        head, _, field = str(column).partition(".")
+        known = (head in flat) if not field else (field in nested.get(head, ()))
+        if not known:
+            raise ValueError(
+                f"unknown column '{column}' in the {what} table (valid: "
+                f"{', '.join(sorted(flat))}; nested as 'struct.field': "
+                f"{', '.join(sorted(nested))})")
+
+
+def _nest(row, skip=()):
+    """Flat row -> nested dict as the JSON schema expects, without empty cells."""
+    data = {}
+    for column, raw in row.items():
+        value = _value(raw)
+        if value is None or column in skip:
+            continue
+        head, _, field = str(column).partition(".")
+        if field:
+            data.setdefault(head, {})[field] = value
+        else:
+            data[head] = value
+    return data
+
+
+def _raise_invalid(errors):
+    if not errors:
+        return
+    shown = "".join(f"\n  row {n}: {msg}" for n, msg in errors[:_MAX_LISTED])
+    more = len(errors) - _MAX_LISTED
+    noun = "invalid row" if len(errors) == 1 else "invalid rows"
+    raise ValueError(
+        f"{len(errors)} {noun}:{shown}" + (f"\n  ... and {more} more" if more > 0 else ""))
+
+
+def _per_row(items, action):
+    """Apply `action` to every item, collecting the ValueError of each row."""
+    results, errors = [], []
+    for number, item in enumerate(items, start=1):
+        try:
+            results.append(action(item))
+        except (ValueError, TypeError) as exc:
+            results.append(None)
+            errors.append((number, str(exc)))
+    _raise_invalid(errors)
+    return results
+
+
+def _group(rows, key, what, known):
+    """Rows of a child table grouped by `key`; unknown parents are an error."""
+    groups = {}
+    for row in rows:
+        if _value(row.get(key)) is None:
+            raise ValueError(f"the {what} table needs a '{key}' column in every row")
+        groups.setdefault(row[key], []).append(
+            {k: v for k, v in row.items() if k != key})
+    orphans = [str(k) for k in groups if k not in known]
+    if orphans:
+        raise ValueError(f"{what} for unknown {_PARENT[key]}: {', '.join(orphans)}")
+    return groups
+
+
+def _flat(report):
+    """Report dict -> one table row: lists of warnings become one text cell."""
+    return {k: " | ".join(v) if k == "warnings" else v
+            for k, v in report.items() if not isinstance(v, list) or k == "warnings"}
+
+
+def _inputs(rows, fleet, key, what):
+    """Rows + optional fleet table -> list of (VentilationInput, row)."""
+    extra = {key, "standard"} | ({"q_measured_m3min"} if what == "zones" else set())
+    _check_columns(rows, _INPUT_FLAT | extra, _INPUT_NESTED, what)
+    fleets = {}
+    if fleet is not None:
+        fleet_rows, _ = _records(fleet)
+        if any(_value(row.get(key)) is None for row in rows):
+            raise ValueError(
+                f"a fleet table needs a '{key}' column in the {what} table")
+        _check_columns(fleet_rows, _s._ALLOWED_DIESEL_EQUIPMENT | {key}, {}, "fleet")
+        fleets = _group(fleet_rows, key, "fleet rows", {row[key] for row in rows})
+
+    def build(row):
+        data = _nest(row, skip=(key, "standard", "q_measured_m3min"))
+        if _value(row.get(key)) in fleets:
+            data["diesel_fleet"] = [_nest(item) for item in fleets[row[key]]]
+        return _s._build_ventilation_input(data)
+
+    return _per_row(rows, build)
+
+
+def demand_table(scenarios, fleet=None, standard="peru"):
+    """Total ventilation demand, one row per scenario.
+
+    `scenarios` has the VentilationInput columns, plus two optional ones:
+    `scenario` (a label, required when `fleet` is given) and `standard`
+    (peru, chile, colombia or mexico; overrides the `standard` argument for
+    that row). `fleet` is a second table with a `scenario` column and the
+    DieselEquipment columns: each row is one machine of that scenario.
+
+    Returns `scenario` plus the same fields as `ventpy demand --json`; the
+    warnings of a row are joined with " | ".
+    """
+    rows, make = _records(scenarios)
+    inputs = _inputs(rows, fleet, "scenario", "scenarios")
+    configs = _per_row(rows, lambda row: _s._standard(_value(row.get("standard")) or standard))
+
+    def solve(item):
+        vent_input, config = item
+        return ventpy.VentilationGovernor(config).calculate_total_demand(vent_input)
+
+    results = _per_row(zip(inputs, configs), solve)
+    return make([
+        {"scenario": row.get("scenario", number), **_flat(_s._demand_report(result))}
+        for number, (row, result) in enumerate(zip(rows, results), start=1)])
+
+
+def fleet_from_table(rows):
+    """Table with the DieselEquipment columns -> DieselFleet (one row, one machine)."""
+    records, _ = _records(rows)
+    _check_columns(records, _s._ALLOWED_DIESEL_EQUIPMENT, {}, "fleet")
+    _per_row(records, lambda row: _s._build_diesel_fleet([_nest(row)]))   # errores por fila
+    return _s._build_diesel_fleet([_nest(row) for row in records])
+
+
+def fan_curve_from_table(rows, fan_id="", rated_density_kg_m3=None):
+    """Table with `q_m3min` and `pressure_pa` columns -> FanCurve."""
+    records, _ = _records(rows)
+    _check_columns(records, {"q_m3min", "pressure_pa"}, {}, "fan curve")
+    points = _per_row(records, lambda row: [row["q_m3min"], row["pressure_pa"]])
+    data = {"fan_id": fan_id, "points": [[_value(q), _value(p)] for q, p in points]}
+    if rated_density_kg_m3 is not None:
+        data["rated_density_kg_m3"] = rated_density_kg_m3
+    return _s._build_fan_curve(data)
+
+
+def network_from_table(branches, singularities=None):
+    """Branch table (+ optional singularity table) -> NetworkDefinition.
+
+    `branches` has the NetworkBranch columns and `airway.*` for the airway
+    geometry. `singularities` has a `branch_id` column and the
+    AirwaySingularity columns: each row is one shock loss of that branch.
+    """
+    rows, _ = _records(branches)
+    _check_columns(rows, _BRANCH_FLAT, _BRANCH_NESTED, "branches")
+    shocks = {}
+    if singularities is not None:
+        shock_rows, _ = _records(singularities)
+        _check_columns(shock_rows, _s._ALLOWED_SINGULARITY | {"branch_id"}, {}, "singularities")
+        shocks = _group(shock_rows, "branch_id", "singularities",
+                        {row.get("branch_id") for row in rows})
+
+    def build(row):
+        data = _nest(row)
+        if row.get("branch_id") in shocks:
+            data.setdefault("airway", {})["singularities"] = [
+                _nest(item) for item in shocks[row["branch_id"]]]
+        return _s._build_branch(data)
+
+    network = ventpy.NetworkDefinition()
+    network.branches = _per_row(rows, build)
+    return network
+
+
+def _struct(value, build, default):
+    """None -> default struct; dict -> built struct; a struct is used as is."""
+    if value is None:
+        return default()
+    return build(value) if isinstance(value, dict) else value
+
+
+def network_table(branches, singularities=None, solver=None, atmospheric=None,
+                  standard="peru"):
+    """Solve a network given as tables; one row per branch.
+
+    `solver` and `atmospheric` are dicts (as in the JSON of `ventpy network`)
+    or SolverParams / AtmosphericParams objects. Every row carries the
+    `converged` flag of the solution: check it before using the flows.
+    """
+    _, make = _records(branches)
+    network = network_from_table(branches, singularities)
+    result = ventpy.NetworkSolver.solve(
+        network,
+        _struct(atmospheric, _s._build_atmospheric, ventpy.AtmosphericParams),
+        _struct(solver, _s._build_solver_params, ventpy.SolverParams),
+        _s._standard(standard))
+    return make([
+        {**_flat(_s._branch_flow_report(branch)), "converged": result.converged}
+        for branch in result.branches])
+
+
+def coverage_table(zones, stations=None, standard="peru", params=None, fleet=None):
+    """Required vs measured airflow, one row per zone.
+
+    `zones` has a `zone_name` column, the VentilationInput columns and,
+    optionally, `q_measured_m3min`. `stations` has a `zone_name` column and
+    the AirflowStation columns (`station_id`, `area_m2`, `velocity_mps`):
+    the stations of a zone add up. `fleet` is a table with a `zone_name`
+    column and the DieselEquipment columns. `params` is a dict or a
+    CoverageParams object.
+    """
+    rows, make = _records(zones)
+    if any(_value(row.get("zone_name")) is None for row in rows):
+        raise ValueError("the zones table needs a 'zone_name' column in every row")
+    inputs = _inputs(rows, fleet, "zone_name", "zones")
+    by_zone = {}
+    if stations is not None:
+        station_rows, _ = _records(stations)
+        _check_columns(station_rows, _s._ALLOWED_AIRFLOW_STATION | {"zone_name"}, {}, "stations")
+        by_zone = _group(station_rows, "zone_name", "stations",
+                         {row["zone_name"] for row in rows})
+
+    def survey(item):
+        row, vent_input = item
+        measurement = {"zone_name": row["zone_name"]}
+        if _value(row.get("q_measured_m3min")) is not None:
+            measurement["q_measured_m3min"] = _value(row["q_measured_m3min"])
+        if row["zone_name"] in by_zone:
+            measurement["stations"] = [_nest(s) for s in by_zone[row["zone_name"]]]
+        zone = ventpy.ZoneSurvey()
+        zone.zone_name = row["zone_name"]
+        zone.input = vent_input
+        zone.measurement = _s._build_zone_measurement(measurement)
+        return zone
+
+    surveys = _per_row(zip(rows, inputs), survey)
+    result = ventpy.CoverageCalculator.analyze_survey(
+        surveys, _s._standard(standard),
+        _struct(params, _s._build_coverage_params, ventpy.CoverageParams))
+    return make([_flat(_s._zone_coverage_report(zone)) for zone in result.zones])
