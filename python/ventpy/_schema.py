@@ -165,9 +165,12 @@ def _build(struct_cls, data, allowed, builders=None):
                 raise ValueError(f"'{key}': {e}") from e
         try:
             setattr(obj, key, value)
+            # JSON true/false would pass as 1/0 in a numeric field.
+            if isinstance(value, bool) and not isinstance(getattr(obj, key), bool):
+                raise TypeError
         except TypeError as e:
             raise ValueError(
-                f"invalid value for '{key}' in {struct_cls.__name__}: {e}"
+                f"invalid value {value!r} for '{key}' in {struct_cls.__name__}"
             ) from e
     return obj
 

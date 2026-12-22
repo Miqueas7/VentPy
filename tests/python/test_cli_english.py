@@ -179,3 +179,40 @@ def test_cli_accepts_silica_form(tmp_path, capsys):
 
     # DS 594 Art. 66: cristobalita o tridimita, limite a la mitad del cuarzo.
     assert with_flag["q_dust_m3min"] > without["q_dust_m3min"]
+
+
+def _write(tmp_path, text, encoding="utf-8"):
+    path = tmp_path / "in.json"
+    path.write_text(text, encoding=encoding)
+    return path
+
+
+def test_input_file_with_utf8_bom_is_read(capsys, tmp_path):
+    path = _write(tmp_path, '{"num_workers": 10}', encoding="utf-8-sig")
+    code, out, _ = _run(capsys, ["demand", str(path), "--json"])
+    assert code == 0 and json.loads(out)["q_total_m3min"] > 0
+
+
+def test_standard_name_ignores_case(capsys, tmp_path):
+    path = _write(tmp_path, '{"num_workers": 10}')
+    code, _, _ = _run(capsys, ["demand", str(path), "--standard", "PERU"])
+    assert code == 0
+
+
+def test_duplicate_json_key_is_an_error(capsys, tmp_path):
+    path = _write(tmp_path, '{"num_workers": 10, "num_workers": 20}')
+    code, _, err = _run(capsys, ["demand", str(path)])
+    assert code != 0 and "duplicate key 'num_workers'" in err
+
+
+def test_boolean_where_a_number_is_expected_is_an_error(capsys, tmp_path):
+    path = _write(tmp_path, '{"num_workers": true}')
+    code, _, err = _run(capsys, ["demand", str(path)])
+    assert code != 0 and "num_workers" in err
+
+
+def test_wrong_number_type_gives_a_short_message(capsys, tmp_path):
+    path = _write(tmp_path, '{"num_workers": 15.5}')
+    code, _, err = _run(capsys, ["demand", str(path)])
+    assert code != 0 and "num_workers" in err and "nanobind" not in err
+    assert "Invoked with" not in err

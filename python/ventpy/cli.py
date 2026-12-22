@@ -176,8 +176,7 @@ def _print_fan_table(report, stall_margin_required):
 # Subcomandos
 # ============================================================================
 def cmd_demand(args):
-    with open(args.file, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = _load(args.file)
 
     vent_input = _build_ventilation_input(data)
     config = _standard(args.standard)
@@ -211,8 +210,7 @@ def cmd_gas_limits(args):
 
 
 def cmd_coverage(args):
-    with open(args.file, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = _load(args.file)
 
     _check_allowed(data, _ALLOWED_COVERAGE_REQUEST, "coverage")
     zones = [_build_zone_survey(z) for z in data.get("zones", [])]
@@ -228,8 +226,7 @@ def cmd_coverage(args):
 
 
 def cmd_network(args):
-    with open(args.file, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = _load(args.file)
 
     network, atm, solver_params = _build_network_request(data)
     result = ventpy.NetworkSolver.solve(
@@ -240,8 +237,7 @@ def cmd_network(args):
 
 
 def cmd_fan(args):
-    with open(args.file, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = _load(args.file)
 
     _check_allowed(data, _ALLOWED_FAN_REQUEST, "fan")
     curve = (_build_fan_curve(data["curve"])
@@ -319,12 +315,27 @@ _EXIT_CODES_EPILOG = (
 )
 
 
+def _no_duplicates(pairs):
+    data = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError(f"duplicate key '{key}' in the input file")
+        data[key] = value
+    return data
+
+
+def _load(path):
+    """Read the input JSON (a UTF-8 BOM is accepted; a repeated key is an error)."""
+    with open(path, "r", encoding="utf-8-sig") as f:
+        return json.load(f, object_pairs_hook=_no_duplicates)
+
+
 def _add_standard(sub, help_text):
     sub.add_argument(
-        "--standard", choices=sorted(_STANDARDS), default="peru", help=help_text)
+        "--standard", type=str.lower, choices=sorted(_STANDARDS), default="peru", help=help_text)
     # Nombre anterior: funciona en la 0.5 con aviso (lo emite main) y sale en la 0.6.
     sub.add_argument(
-        "--norma", dest="standard", choices=sorted(_STANDARDS),
+        "--norma", dest="standard", type=str.lower, choices=sorted(_STANDARDS),
         help=argparse.SUPPRESS)
     sub.add_argument("--json", action="store_true", help="Print the result as JSON")
 
