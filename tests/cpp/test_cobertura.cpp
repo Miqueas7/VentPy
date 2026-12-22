@@ -450,11 +450,11 @@ TEST(CoverageSurvey, AdvertenciasDeMargenYSobreVentilacionAgregadas) {
     bool sobrada_warned = false;
     for (const auto& w : r.warnings) {
         if (w.find("Justa") != std::string::npos &&
-            w.find("cobertura justa") != std::string::npos) {
+            w.find("marginal coverage") != std::string::npos) {
             justa_warned = true;
         }
         if (w.find("Sobrada") != std::string::npos &&
-            w.find("sobre-ventilada") != std::string::npos) {
+            w.find("over-ventilated") != std::string::npos) {
             sobrada_warned = true;
         }
     }
@@ -570,7 +570,7 @@ TEST(CoverageVelocityLimits, EstacionesPorNorma) {
     const auto mx = CoverageCalculator::compare_zone(
         100.0, estacion(15.0), CoverageParams{}, RegulatoryConfig::mexico());
     EXPECT_FALSE(mx.stations[0].velocity_ok);
-    EXPECT_NE(mx.stations[0].warning.find("sin maximo"), std::string::npos);
+    EXPECT_NE(mx.stations[0].warning.find("no maximum"), std::string::npos);
     EXPECT_NE(mx.stations[0].warning.find("8.4.4 b)"), std::string::npos);
     EXPECT_EQ(mx.stations[0].warning.find("ANFO"), std::string::npos);
 }

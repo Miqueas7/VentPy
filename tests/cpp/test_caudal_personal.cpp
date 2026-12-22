@@ -87,7 +87,7 @@ TEST_F(PersonnelFlowTest, BorderCitationUsesGreaterOrEqual) {
     atm.altitude_masl = 1500.0;
     const auto r = PersonnelFlowCalculator::calculate_full(
         per, atm, ZoneType::DevelopmentFace, 12.0, default_config);
-    EXPECT_NE(r.regulation_ref.find("(>=1500 msnm)"), std::string::npos)
+    EXPECT_NE(r.regulation_ref.find("(>=1500 m a.s.l.)"), std::string::npos)
         << r.regulation_ref;
 }
 

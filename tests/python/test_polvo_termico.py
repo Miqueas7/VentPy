@@ -79,7 +79,7 @@ class TestThermalFlow:
         assert result.q_thermal == 360.0
         assert result.heat_from_oxidation_kw == 50.0
         assert "252" in result.regulation_ref
-        assert any("refrigeracion" in w for w in result.warnings)
+        assert any("refrigeration" in w for w in result.warnings)
 
     @pytest.mark.parametrize("temp", [-300.0, 200.0])
     def test_temperatura_imposible_da_error(self, default_config, temp):
@@ -113,7 +113,7 @@ class TestGovernorDust:
 
         assert result.governing_factor == "dust (Q_Dust)"
         assert result.q_total_m3min == 1191.0
-        assert any(w.startswith("Q_polvo: ") for w in result.warnings)
+        assert any(w.startswith("Q_Dust: ") for w in result.warnings)
 
 
 # ============================================================================

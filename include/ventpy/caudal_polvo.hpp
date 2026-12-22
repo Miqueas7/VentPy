@@ -72,16 +72,16 @@ public:
         const AtmosphericParams& atm = {}
     ) {
         validation::require_non_negative(p.dust_generation_rate_mg_s,
-            "dust_generation_rate_mg_s [mg/s] - Generacion de polvo");
+            "dust_generation_rate_mg_s [mg/s] - Dust generation");
         validation::require_non_negative(p.target_concentration_mg_m3,
-            "target_concentration_mg_m3 [mg/m3] - Concentracion objetivo "
-            "(0 = limite de la norma)");
+            "target_concentration_mg_m3 [mg/m3] - Target concentration "
+            "(0 = the standard's limit)");
         validation::require_in_range(p.suppression_efficiency, 0.0, 0.999999,
             "suppression_efficiency");
         validation::require_in_range(p.silica_content_percent, 0.0, 100.0,
             "silica_content_percent [%]");
         validation::require_non_negative(p.face_area_m2,
-            "face_area_m2 [m2] - Seccion de la labor");
+            "face_area_m2 [m2] - Cross-section of the working");
 
         const double limit = respirable_limit_mg_m3(config, atm);
         // Con sílice declarada, el polvo respirable tampoco puede superar
@@ -126,30 +126,30 @@ public:
             r.resulting_velocity_mps = (r.q_dust / 60.0) / p.face_area_m2;
         }
         r.regulation_ref = (silica_governs && p.target_concentration_mg_m3 <= 0.0)
-            ? "Objetivo por silice segun " +
+            ? "Silica-based target per " +
                   regulation_reference(RegulatoryTopic::DustSilicaReferral, config)
             : regulation_reference(RegulatoryTopic::DustRespirableLimit, config);
 
         if (silica_target && target > *silica_target) {
             std::ostringstream oss;
-            oss << "Concentracion objetivo (" << target
-                << " mg/m3) por ENCIMA del limite por silice (" << *silica_target
+            oss << "Target concentration (" << target
+                << " mg/m3) ABOVE the silica-based limit (" << *silica_target
                 << " mg/m3) - "
                 << regulation_reference(RegulatoryTopic::DustSilicaReferral, config);
             r.warnings.push_back(oss.str());
         } else if (p.silica_content_percent > 0.0 && !silica_target) {
             std::ostringstream oss;
-            oss << "Silice presente (" << p.silica_content_percent
-                << "%): el limite especifico de silice se rige por "
+            oss << "Silica present (" << p.silica_content_percent
+                << "%): the specific silica limit is governed by "
                 << regulation_reference(
                        RegulatoryTopic::DustSilicaReferral, config)
-                << " (no cuantificado por este calculador)";
+                << " (not quantified by this calculator)";
             r.warnings.push_back(oss.str());
         }
         if (target > limit) {
             std::ostringstream oss;
-            oss << "Concentracion objetivo (" << target
-                << " mg/m3) por ENCIMA de " << limit << " mg/m3 - "
+            oss << "Target concentration (" << target
+                << " mg/m3) ABOVE " << limit << " mg/m3 - "
                 << regulation_reference(RegulatoryTopic::DustLimitBasis, config);
             r.warnings.push_back(oss.str());
         }

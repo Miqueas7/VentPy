@@ -59,7 +59,7 @@ print(f"[economico] selection_criterion  = {economic.selection_criterion}")
 
 assert economic.feasible is True
 assert economic.selected_diameter_m == 1.22
-assert "economico" in economic.selection_criterion
+assert "economic" in economic.selection_criterion
 
 # --- El diametro economico (1.22) es mas grande que el tecnico (1.07),
 # pero su costo total es menor: ~40% de ahorro sobre el costo total del

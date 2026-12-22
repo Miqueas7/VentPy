@@ -313,17 +313,17 @@ private:
     void validate() const {
         namespace v = ventpy::validation;
         v::require_positive(min_flow_per_person_,   "min_flow_per_person [m3/min]");
-        v::require_non_negative(altitude_threshold_1_, "altitude_threshold_1 [msnm]");
-        v::require_non_negative(altitude_threshold_2_, "altitude_threshold_2 [msnm]");
-        v::require_non_negative(altitude_threshold_3_, "altitude_threshold_3 [msnm]");
+        v::require_non_negative(altitude_threshold_1_, "altitude_threshold_1 [m a.s.l.]");
+        v::require_non_negative(altitude_threshold_2_, "altitude_threshold_2 [m a.s.l.]");
+        v::require_non_negative(altitude_threshold_3_, "altitude_threshold_3 [m a.s.l.]");
         v::require_positive(flow_above_t1_,         "flow_above_threshold_1 [m3/min]");
         v::require_positive(flow_above_t2_,         "flow_above_threshold_2 [m3/min]");
         v::require_positive(flow_above_t3_,         "flow_above_threshold_3 [m3/min]");
         if (!(altitude_threshold_1_ < altitude_threshold_2_ &&
               altitude_threshold_2_ < altitude_threshold_3_)) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: los umbrales de altitud deben ser "
-                "estrictamente crecientes (altitude_threshold_1 < 2 < 3).");
+                "Domain error [VentPy]: altitude thresholds must be strictly "
+                "increasing (altitude_threshold_1 < 2 < 3).");
         }
         v::require_positive(diesel_hp_factor_,      "diesel_hp_factor [m3/min/HP]");
         v::require_positive(max_dilution_time_,     "max_dilution_time [min]");
@@ -393,239 +393,239 @@ enum class RegulatoryTopic {
             case RegulatoryStandard::NOM023_Mexico:  return mexico;
         }
         throw std::invalid_argument(
-            "[VentPy] regulation_reference: norma sin referencias definidas");
+            "[VentPy] regulation_reference: standard with no references defined");
     };
 
     switch (topic) {
         case RegulatoryTopic::PersonnelFlow:
             return cita(
-                "DS 024-2016-EM, Art. 247 (3 m3/min por persona hasta 1,500 "
-                  "msnm; en el total de mina, Anexo 38 lit. a: Q_Tr = F x N)",
+                "DS 024-2016-EM, Art. 247 (3 m3/min per person up to 1500 m "
+                  "a.s.l.; for the mine total, Anexo 38 lit. a: Q_Tr = F x N)",
                 "DS 132, Art. 138",
-                "Decreto 1886 de 2015, Art. 54 nums. 1 y 2 (3 m3/min por trabajador hasta "
-                  "1.500 msnm; 6 m3/min de 1.500 msnm en adelante)",
-                "NOM-023-STPS-2012, numeral 8.4.4 a) 1)");
+                "Decreto 1886 de 2015, Art. 54 nums. 1 and 2 (3 m3/min per "
+                  "worker up to 1500 m a.s.l.; 6 m3/min from 1500 m a.s.l. "
+                  "upward)",
+                "NOM-023-STPS-2012, section 8.4.4 a) 1)");
 
         // Solo Peru tiene una clausula de escala aparte (Art. 247). Chile y
         // Mexico no escalan por altitud; el unico escalon colombiano ya va
         // en la cita del caudal por persona (Art. 54 nums. 1 y 2).
         case RegulatoryTopic::PersonnelAltitudeScale:
-            return cita("DS 024-2016-EM, Art. 247 escala altitud", "", "", "");
+            return cita("DS 024-2016-EM, Art. 247 altitude scale", "", "", "");
 
         case RegulatoryTopic::DieselHpFactor:
             return cita(
-                "DS 024-2016-EM, Art. 252 lit. e; Anexo 38 num. 1 lit. d "
-                  "(Q_Eq = 3 x HP x Dm x Fu)",
-                "DS 132, Art. 132 (regimen general; en faenas de hasta 5.000 "
-                  "t/mes, Titulo XV, el Art. 627 exige 3 m3/min por HP: usar "
+                "DS 024-2016-EM, Art. 252 lit. e; Anexo 38 num. 1 lit. d (Q_Eq "
+                  "= 3 x HP x Dm x Fu)",
+                "DS 132, Art. 132 (general regime; for operations of up to 5000"
+                  " t/month, Title XV, Art. 627 requires 3 m3/min per HP: use "
                   "chile_small_mining())",
-                "Decreto 1886 de 2015, Art. 54 par. 2 num. 1 (CO en el exosto <= 0.12%; "
-                  "el num. 2 admite 4 m3/min por HP si CO <= 0.08%)",
-                "NOM-023-STPS-2012, numeral 8.4.4 a) 2)");
+                "Decreto 1886 de 2015, Art. 54 par. 2 num. 1 (CO in the exhaust"
+                  " <= 0.12%; num. 2 allows 4 m3/min per HP if CO <= 0.08%)",
+                "NOM-023-STPS-2012, section 8.4.4 a) 2)");
 
         case RegulatoryTopic::BlastingDilution:
             return cita(
-                "DS 024-2016-EM, Art. 240 (reingreso solo con gases y polvo bajo "
-                  "los limites del Art. 110 / Anexo 15); el DS 024 fija el "
-                  "caudal de voladura solo en el total de mina (Anexo 38) - la "
-                  "dilucion por contaminante en el frente es criterio de ingenieria",
-                "DS 132, Arts. 156, 571 y 585 (reingreso tras tronadura; los "
-                  "30 min del Art. 585 rigen solo con guia corriente); "
-                  "el DS 132 no fija tiempo de dilucion ni volumen de gases "
-                  "por kg de explosivo - criterio de ingenieria",
-                "Decreto 1886 de 2015, Art. 157 (reingreso no antes de 15 min y con "
-                  "gases dentro de los VLP); el decreto no fija tiempo de dilucion "
-                  "ni volumen de gases por kg de explosivo - criterio de ingenieria",
-                "NOM-023-STPS-2012, numeral 8.6.9 g) (reconocimiento despues de 30 "
-                  "min de la disparada y sin humo); la norma no fija tiempo de "
-                  "dilucion ni volumen de gases por kg de explosivo - criterio de "
-                  "ingenieria");
+                "DS 024-2016-EM, Art. 240 (re-entry only with gases and dust "
+                  "below the limits of Art. 110 / Anexo 15); DS 024 sets the "
+                  "blasting airflow only for the mine total (Anexo 38) - "
+                  "per-contaminant dilution at the face is an engineering "
+                  "criterion",
+                "DS 132, Arts. 156, 571 and 585 (re-entry after blasting; the "
+                  "30 min of Art. 585 apply only with safety fuse); DS 132 sets "
+                  "neither a dilution time nor a gas volume per kg of explosive -"
+                  " engineering criterion",
+                "Decreto 1886 de 2015, Art. 157 (re-entry no earlier than 15 "
+                  "min and with gases within the VLP); the decree sets neither a "
+                  "dilution time nor a gas volume per kg of explosive - "
+                  "engineering criterion",
+                "NOM-023-STPS-2012, section 8.6.9 g) (inspection no earlier "
+                  "than 30 min after the blast and with no smoke); the standard "
+                  "sets neither a dilution time nor a gas volume per kg of "
+                  "explosive - engineering criterion");
 
         case RegulatoryTopic::BlastingDilutionTimeLimit:
             return cita(
-                "max configurado, criterio de ingenieria: el DS 024-2016-EM no "
-                  "fija tiempo de dilucion (el reingreso lo rige el Art. 240)",
-                "max configurado, criterio de ingenieria: el DS 132 no fija "
-                  "tiempo de dilucion",
-                "max configurado, criterio de ingenieria: el Decreto 1886 de "
-                  "2015 no fija tiempo de dilucion",
-                "max configurado, criterio de ingenieria: la "
-                  "NOM-023-STPS-2012 no fija tiempo de dilucion");
+                "configured maximum, engineering criterion: DS 024-2016-EM sets"
+                  " no dilution time (re-entry is governed by Art. 240)",
+                "configured maximum, engineering criterion: DS 132 sets no "
+                  "dilution time",
+                "configured maximum, engineering criterion: Decreto 1886 de "
+                  "2015 sets no dilution time",
+                "configured maximum, engineering criterion: NOM-023-STPS-2012 "
+                  "sets no dilution time");
 
         case RegulatoryTopic::DustRespirableLimit:
             return cita(
-                "DS 024-2016-EM, Art. 111 (LEO polvo respirable 3 mg/m3, "
-                  "jornada 8 h; paralizacion si se supera)",
-                "DS 594, Art. 66 (via DS 132, Arts. 135 y 144): polvos no "
-                  "especificados, fraccion respirable, LPP 2.4 mg/m3; sobre "
-                  "1.000 msnm se multiplica por Fa = P/760 (DS 594, Art. 63)",
-                "Decreto 1886 de 2015, Art. 74: remite a los VLP de la ACGIH y no fija "
-                  "un limite propio de polvo respirable; la concentracion objetivo "
-                  "es criterio de ingenieria del usuario",
-                "NOM-023-STPS-2012, numerales 7.4 e) y 7.5 f): remite a la "
-                  "NOM-010-STPS-2014 (Tabla I.1, fila 609: particulas no "
-                  "especificadas, 3 mg/m3 fraccion respirable); la concentracion "
-                  "objetivo es criterio de ingenieria del usuario");
+                "DS 024-2016-EM, Art. 111 (respirable dust LEO 3 mg/m3, 8 h "
+                  "shift; work stops if exceeded)",
+                "DS 594, Art. 66 (via DS 132, Arts. 135 and 144): unspecified "
+                  "dusts, respirable fraction, LPP 2.4 mg/m3; above 1000 m a.s.l."
+                  " it is multiplied by Fa = P/760 (DS 594, Art. 63)",
+                "Decreto 1886 de 2015, Art. 74: refers to the ACGIH VLP and "
+                  "sets no respirable dust limit of its own; the target "
+                  "concentration is the user's engineering criterion",
+                "NOM-023-STPS-2012, sections 7.4 e) and 7.5 f): refers to "
+                  "NOM-010-STPS-2014 (Table I.1, row 609: unspecified particles, "
+                  "3 mg/m3 respirable fraction); the target concentration is the "
+                  "user's engineering criterion");
 
         case RegulatoryTopic::DustLimitBasis:
             return cita(
-                "LEO del Art. 111 (DS 024-2016-EM)",
-                "LPP de polvos no especificados, fraccion respirable (DS 594, "
-                  "Art. 66: 2.4 mg/m3), corregido por Fa = P/760 sobre 1.000 "
-                  "msnm (DS 594, Art. 63)",
-                "referencia ingenieril (el Decreto 1886 de 2015, Art. 74, "
-                  "remite a los VLP de la ACGIH y no fija un limite propio)",
-                "VLE-PPT de particulas no especificadas, fraccion respirable "
-                  "(NOM-010-STPS-2014, Tabla I.1, fila 609)");
+                "LEO of Art. 111 (DS 024-2016-EM)",
+                "LPP for unspecified dusts, respirable fraction (DS 594, Art. "
+                  "66: 2.4 mg/m3), corrected by Fa = P/760 above 1000 m a.s.l. "
+                  "(DS 594, Art. 63)",
+                "engineering reference (Decreto 1886 de 2015, Art. 74, refers "
+                  "to the ACGIH VLP and sets no limit of its own)",
+                "VLE-PPT for unspecified particles, respirable fraction "
+                  "(NOM-010-STPS-2014, Table I.1, row 609)");
 
         case RegulatoryTopic::DustSilicaReferral:
             return cita(
-                "el DS 024-2016-EM, Anexo 15 (silice cristalina respirable: "
-                  "cuarzo, cristobalita y tridimita 0.05 mg/m3)",
-                "el DS 594, Art. 66 (silice cristalizada, fraccion respirable: "
-                  "cuarzo 0.08 mg/m3; cristobalita y tridimita 0.04 mg/m3; "
-                  "correccion Fa del Art. 63)",
-                "los VLP de la ACGIH (Decreto 1886 de 2015, Art. 74)",
-                "la NOM-010-STPS-2014, Tabla I.1, fila 668 (silice cristalina "
-                  "respirable: 0.025 mg/m3)");
+                "DS 024-2016-EM, Anexo 15 (respirable crystalline silica: "
+                  "quartz, cristobalite and tridymite 0.05 mg/m3)",
+                "DS 594, Art. 66 (crystalline silica, respirable fraction: "
+                  "quartz 0.08 mg/m3; cristobalite and tridymite 0.04 mg/m3; Fa "
+                  "correction of Art. 63)",
+                "the ACGIH VLP (Decreto 1886 de 2015, Art. 74)",
+                "NOM-010-STPS-2014, Table I.1, row 668 (respirable crystalline "
+                  "silica: 0.025 mg/m3)");
 
         case RegulatoryTopic::ThermalBalance:
             return cita(
-                "DS 024-2016-EM: balance termico sensible (criterio "
-                  "ingenieril; carga = equipos + oxidacion, autocompresion "
-                  "reduce el DT disponible)",
-                "DS 132: balance termico sensible (criterio ingenieril; "
-                  "carga = equipos + oxidacion, autocompresion reduce el DT "
-                  "disponible); el Art. 143 remite las temperaturas al DS 594 "
-                  "(Arts. 96 a 98, indice TGBH), que no fija un criterio de "
-                  "ventilacion termica",
-                "Decreto 1886 de 2015: balance termico sensible (criterio "
-                  "ingenieril; carga = equipos + oxidacion, autocompresion reduce "
-                  "el DT disponible); el decreto regula el calor por temperatura "
-                  "efectiva y tiempos de permanencia (Arts. 217 y 218), no por "
-                  "caudal",
-                "NOM-023-STPS-2012: balance termico sensible (criterio "
-                  "ingenieril; carga = equipos + oxidacion, autocompresion reduce "
-                  "el DT disponible); la norma remite a la NOM-015-STPS-2001 "
-                  "(indice TGBH) y no fija un criterio de ventilacion termica");
+                "DS 024-2016-EM: sensible heat balance (engineering criterion; "
+                  "load = equipment + oxidation, autocompression reduces the "
+                  "available DT)",
+                "DS 132: sensible heat balance (engineering criterion; load = "
+                  "equipment + oxidation, autocompression reduces the available "
+                  "DT); Art. 143 refers temperatures to DS 594 (Arts. 96 to 98, "
+                  "WBGT index), which sets no thermal ventilation criterion",
+                "Decreto 1886 de 2015: sensible heat balance (engineering "
+                  "criterion; load = equipment + oxidation, autocompression "
+                  "reduces the available DT); the decree regulates heat through "
+                  "effective temperature and permitted exposure times (Arts. 217 "
+                  "and 218), not through airflow",
+                "NOM-023-STPS-2012: sensible heat balance (engineering "
+                  "criterion; load = equipment + oxidation, autocompression "
+                  "reduces the available DT); the standard refers to "
+                  "NOM-015-STPS-2001 (WBGT index) and sets no thermal ventilation"
+                  " criterion");
 
         case RegulatoryTopic::ThermalWithVelocityFloor:
             return cita(
-                "DS 024-2016-EM, Art. 252.d (velocidad minima 30 m/min con "
-                  "temperatura seca 24-29 C) combinado con balance termico "
-                  "sensible (criterio ingenieril)",
-                "DS 132: piso de velocidad de 30 m/min con temperatura seca "
-                  "24-29 C aplicado como criterio de ingenieria (el Art. 143 "
-                  "remite al DS 594, Arts. 96 a 98, indice TGBH, sin piso de "
-                  "velocidad), combinado con balance termico sensible",
-                "Decreto 1886 de 2015: piso de velocidad de 30 m/min con "
-                  "temperatura seca 24-29 C aplicado como criterio de ingenieria "
-                  "(el decreto regula el calor por temperatura efectiva, Arts. 217 "
-                  "y 218, y no fija un piso de velocidad termico), combinado con "
-                  "balance termico sensible",
-                "NOM-023-STPS-2012: piso de velocidad de 30 m/min con "
-                  "temperatura seca 24-29 C aplicado como criterio de ingenieria "
-                  "(la norma remite a la NOM-015-STPS-2001, indice TGBH, y no fija "
-                  "un piso de velocidad termico), combinado con balance termico "
-                  "sensible");
+                "DS 024-2016-EM, Art. 252.d (minimum velocity 30 m/min with "
+                  "dry-bulb temperature 24-29 C) combined with a sensible heat "
+                  "balance (engineering criterion)",
+                "DS 132: velocity floor of 30 m/min with dry-bulb temperature "
+                  "24-29 C applied as an engineering criterion (Art. 143 refers "
+                  "to DS 594, Arts. 96 to 98, WBGT index, with no velocity "
+                  "floor), combined with a sensible heat balance",
+                "Decreto 1886 de 2015: velocity floor of 30 m/min with dry-bulb"
+                  " temperature 24-29 C applied as an engineering criterion (the "
+                  "decree regulates heat through effective temperature, Arts. 217"
+                  " and 218, and sets no thermal velocity floor), combined with a"
+                  " sensible heat balance",
+                "NOM-023-STPS-2012: velocity floor of 30 m/min with dry-bulb "
+                  "temperature 24-29 C applied as an engineering criterion (the "
+                  "standard refers to NOM-015-STPS-2001, WBGT index, and sets no "
+                  "thermal velocity floor), combined with a sensible heat balance");
 
         case RegulatoryTopic::ThermalInfeasibleWithFloor:
             return cita(
-                "DS 024-2016-EM, Art. 252.d (velocidad minima 30 m/min "
-                  "con temperatura seca 24-29 C) — balance termico "
-                  "sensible INFACTIBLE por autocompresion, se requiere "
-                  "refrigeracion mecanica adicional para alcanzar el "
-                  "objetivo termico",
-                "DS 132: piso de velocidad de 30 m/min con temperatura seca "
-                  "24-29 C aplicado como criterio de ingenieria (el Art. 143 "
-                  "remite al DS 594, Arts. 96 a 98, indice TGBH, sin piso de "
-                  "velocidad) - balance termico sensible INFACTIBLE por "
-                  "autocompresion, se requiere refrigeracion mecanica "
-                  "adicional para alcanzar el objetivo termico",
-                "Decreto 1886 de 2015: piso de velocidad de 30 m/min con "
-                  "temperatura seca 24-29 C aplicado como criterio de ingenieria "
-                  "(el decreto regula el calor por temperatura efectiva, Arts. 217 "
-                  "y 218, y no fija un piso de velocidad termico) - balance termico "
-                  "sensible INFACTIBLE por autocompresion, se requiere "
-                  "refrigeracion mecanica adicional para alcanzar el objetivo "
-                  "termico",
-                "NOM-023-STPS-2012: piso de velocidad de 30 m/min con "
-                  "temperatura seca 24-29 C aplicado como criterio de ingenieria "
-                  "(la norma remite a la NOM-015-STPS-2001, indice TGBH, y no fija "
-                  "un piso de velocidad termico) - balance termico sensible "
-                  "INFACTIBLE por autocompresion, se requiere refrigeracion "
-                  "mecanica adicional para alcanzar el objetivo termico");
+                "DS 024-2016-EM, Art. 252.d (minimum velocity 30 m/min with "
+                  "dry-bulb temperature 24-29 C) - sensible heat balance "
+                  "INFEASIBLE due to autocompression; additional mechanical "
+                  "refrigeration is required to reach the thermal target",
+                "DS 132: velocity floor of 30 m/min with dry-bulb temperature "
+                  "24-29 C applied as an engineering criterion (Art. 143 refers "
+                  "to DS 594, Arts. 96 to 98, WBGT index, with no velocity floor)"
+                  " - sensible heat balance INFEASIBLE due to autocompression; "
+                  "additional mechanical refrigeration is required to reach the "
+                  "thermal target",
+                "Decreto 1886 de 2015: velocity floor of 30 m/min with dry-bulb"
+                  " temperature 24-29 C applied as an engineering criterion (the "
+                  "decree regulates heat through effective temperature, Arts. 217"
+                  " and 218, and sets no thermal velocity floor) - sensible heat "
+                  "balance INFEASIBLE due to autocompression; additional "
+                  "mechanical refrigeration is required to reach the thermal "
+                  "target",
+                "NOM-023-STPS-2012: velocity floor of 30 m/min with dry-bulb "
+                  "temperature 24-29 C applied as an engineering criterion (the "
+                  "standard refers to NOM-015-STPS-2001, WBGT index, and sets no "
+                  "thermal velocity floor) - sensible heat balance INFEASIBLE due"
+                  " to autocompression; additional mechanical refrigeration is "
+                  "required to reach the thermal target");
 
         case RegulatoryTopic::ThermalInfeasibleNoFloor:
             return cita(
-                "DS 024-2016-EM: criterio de ingenieria - objetivo de diseño "
-                  "no alcanzable por ventilacion (autocompresion agota el ΔT "
-                  "disponible)",
-                "DS 132: criterio de ingenieria - objetivo de diseño no "
-                  "alcanzable por ventilacion (autocompresion agota el ΔT "
-                  "disponible)",
-                "Decreto 1886 de 2015: criterio de ingenieria - objetivo de "
-                  "diseño no alcanzable por ventilacion (autocompresion agota "
-                  "el ΔT disponible)",
-                "NOM-023-STPS-2012: criterio de ingenieria - objetivo de diseño "
-                  "no alcanzable por ventilacion (autocompresion agota el ΔT "
-                  "disponible)");
+                "DS 024-2016-EM: engineering criterion - design target not "
+                  "reachable by ventilation (autocompression uses up the "
+                  "available ΔT)",
+                "DS 132: engineering criterion - design target not reachable by"
+                  " ventilation (autocompression uses up the available ΔT)",
+                "Decreto 1886 de 2015: engineering criterion - design target "
+                  "not reachable by ventilation (autocompression uses up the "
+                  "available ΔT)",
+                "NOM-023-STPS-2012: engineering criterion - design target not "
+                  "reachable by ventilation (autocompression uses up the "
+                  "available ΔT)");
 
         case RegulatoryTopic::ThermalStressReferral:
             return cita(
                 "DS 024-2016-EM, Art. 104 + Anexo 13",
-                "DS 132, Art. 143 -> DS 594, Arts. 96 a 98 (indice TGBH)",
-                "Decreto 1886 de 2015, Arts. 217 y 218: temperatura efectiva y "
-                  "tiempos de permanencia",
-                "NOM-015-STPS-2001, indice de temperatura de globo bulbo humedo");
+                "DS 132, Art. 143 -> DS 594, Arts. 96 to 98 (WBGT index)",
+                "Decreto 1886 de 2015, Arts. 217 and 218: effective temperature"
+                  " and permitted exposure times",
+                "NOM-015-STPS-2001, wet-bulb globe temperature (WBGT) index");
 
         case RegulatoryTopic::AirVelocityLimits:
             return cita(
                 "DS 024-2016-EM, Art. 248",
-                "DS 132, Art. 138 inc. 3 (velocidad promedio entre 15 y 150 "
+                "DS 132, Art. 138 inc. 3 (average velocity between 15 and 150 "
                   "m/min)",
-                "Decreto 1886 de 2015, Art. 56 par. 1 (maxima 6 m/s = 360 m/min "
-                  "en vias con transito de personal; par. 2: 4.5 m/s = 270 "
-                  "m/min en tajos de explotacion de carbon); el decreto fija "
-                  "minimas solo para minas de carbon",
-                "NOM-023-STPS-2012, numeral 8.4.4 b) (minima 15.24 m/min donde "
-                  "opere maquinaria diesel); la norma no fija maxima");
+                "Decreto 1886 de 2015, Art. 56 par. 1 (maximum 6 m/s = 360 "
+                  "m/min in airways with personnel traffic; par. 2: 4.5 m/s = 270"
+                  " m/min in coal stopes); the decree sets minimums only for coal"
+                  " mines",
+                "NOM-023-STPS-2012, section 8.4.4 b) (minimum 15.24 m/min where"
+                  " diesel machinery operates); the standard sets no maximum");
 
         case RegulatoryTopic::CoverageZone:
             return cita(
-                "DS 024-2016-EM (mod. DS 023-2017-EM), Art. 252 lit. g - "
-                  "cobertura de la demanda de aire por labor",
-                "DS 132: cobertura de la demanda de aire por labor - "
-                  "criterio de ingenieria; el DS 132 no fija un regimen de "
-                  "evaluacion de cobertura identificado en esta libreria",
-                "Decreto 1886 de 2015: cobertura de la demanda de aire por labor - "
-                  "criterio de ingenieria; el decreto exige aforo semanal de "
-                  "caudales (Art. 57) y no fija un regimen de evaluacion de "
-                  "cobertura",
-                "NOM-023-STPS-2012: cobertura de la demanda de aire por labor - "
-                  "criterio de ingenieria; la norma exige un plan de ventilacion "
-                  "con los volumenes de aire requeridos (numerales 8.4.1 y 8.4.2) "
-                  "y no fija un regimen de evaluacion de cobertura");
+                "DS 024-2016-EM (as amended by DS 023-2017-EM), Art. 252 lit. g"
+                  " - coverage of the airflow demand per working",
+                "DS 132: coverage of the airflow demand per working - "
+                  "engineering criterion; DS 132 sets no coverage evaluation "
+                  "regime identified in this library",
+                "Decreto 1886 de 2015: coverage of the airflow demand per "
+                  "working - engineering criterion; the decree requires weekly "
+                  "airflow measurement (Art. 57) and sets no coverage evaluation "
+                  "regime",
+                "NOM-023-STPS-2012: coverage of the airflow demand per working "
+                  "- engineering criterion; the standard requires a ventilation "
+                  "plan with the required air volumes (sections 8.4.1 and 8.4.2) "
+                  "and sets no coverage evaluation regime");
 
         case RegulatoryTopic::CoverageMine:
             return cita(
-                "DS 024-2016-EM (mod. DS 023-2017-EM), Art. 252: evaluacion "
-                  "integral semestral; lit. f (cobertura de mina) y lit. g "
-                  "(cobertura por labor)",
-                "DS 132, Art. 139 (aforo trimestral de entradas y salidas "
-                  "principales y control general semestral de la mina, sin "
-                  "perdidas superiores al 15%)",
-                "Decreto 1886 de 2015: balance de cobertura de la mina - criterio "
-                  "de ingenieria; el decreto exige aforo semanal de caudales (Art. "
-                  "57) y no fija una evaluacion integral de cobertura",
-                "NOM-023-STPS-2012: balance de cobertura de la mina - criterio de "
-                  "ingenieria; la norma exige un plan de ventilacion con los "
-                  "volumenes de aire requeridos (numerales 8.4.1 y 8.4.2) y no "
-                  "fija una evaluacion integral de cobertura");
+                "DS 024-2016-EM (as amended by DS 023-2017-EM), Art. 252: "
+                  "comprehensive half-yearly evaluation; lit. f (mine coverage) "
+                  "and lit. g (coverage per working)",
+                "DS 132, Art. 139 (quarterly airflow measurement of main "
+                  "intakes and returns and half-yearly general survey of the "
+                  "mine, with losses not above 15%)",
+                "Decreto 1886 de 2015: mine coverage balance - engineering "
+                  "criterion; the decree requires weekly airflow measurement "
+                  "(Art. 57) and sets no comprehensive coverage evaluation",
+                "NOM-023-STPS-2012: mine coverage balance - engineering "
+                  "criterion; the standard requires a ventilation plan with the "
+                  "required air volumes (sections 8.4.1 and 8.4.2) and sets no "
+                  "comprehensive coverage evaluation");
     }
 
     throw std::invalid_argument(
-        "[VentPy] regulation_reference: concepto no soportado");
+        "[VentPy] regulation_reference: unsupported topic");
 }
 
 /// Sobrecarga por configuración: la cita sigue a `config.standard()`.
@@ -636,8 +636,8 @@ enum class RegulatoryTopic {
     if (config.small_mining() &&
         (topic == RegulatoryTopic::PersonnelFlow ||
          topic == RegulatoryTopic::DieselHpFactor)) {
-        return "DS 132, Art. 627 (Titulo XV, faenas de hasta 5.000 t/mes: "
-               "3 m3/min por persona y por cada HP)";
+        return "DS 132, Art. 627 (Title XV, operations of up to 5000 t/month: "
+               "3 m3/min per person and per HP)";
     }
     return regulation_reference(topic, config.standard());
 }
@@ -746,15 +746,15 @@ enum class RegulatoryTopic {
     if (v_mpm >= v_min && (!v_max || v_mpm <= *v_max)) return std::nullopt;
 
     std::ostringstream oss;
-    oss << "fuera del rango [" << v_min << ", ";
+    oss << "outside the range [" << v_min << ", ";
     if (v_max) {
         oss << *v_max;
     } else {
-        oss << "sin maximo";
+        oss << "no maximum";
     }
     oss << "] (" << regulation_reference(RegulatoryTopic::AirVelocityLimits, config);
     if (!min_air_velocity_mpm(config.standard(), true) && v_mpm < v_min) {
-        oss << "; minimo de 15 m/min por criterio de ingenieria";
+        oss << "; minimum of 15 m/min as an engineering criterion";
     }
     oss << ")";
     return oss.str();
@@ -815,7 +815,7 @@ enum class RegulatoryTopic {
  */
 [[nodiscard]] inline double timber_production_factor(double timber_pct) {
     validation::require_in_range(timber_pct, 0.0, 100.0,
-        "timber_consumption_pct [%] - Consumo de madera");
+        "timber_consumption_pct [%] - Timber consumption");
     if (timber_pct < 20.0) return 0.0;
     if (timber_pct <= 40.0) return 0.60;
     if (timber_pct <= 70.0) return 1.00;

@@ -33,30 +33,30 @@ inline const std::vector<GasLimit>& gas_limits_peru() {
     static const std::vector<GasLimit> table = {
         {.gas = GasType::CO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 33 (via Art. 246)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)"},
         {.gas = GasType::CO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 5000.0, .stel = 30000.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 20 (via Art. 246)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 20 (via Art. 246)"},
         {.gas = GasType::NO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 3.0, .stel = 5.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 21 (via Art. 246)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 21 (via Art. 246)"},
         {.gas = GasType::SO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 2.0, .stel = 5.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 7 'Anhidrido Sulfuroso' (via Art. 246)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 7 'Anhidrido Sulfuroso' (via Art. 246)"},
         {.gas = GasType::H2S, .unit = ConcentrationUnit::PPM,
          .twa_8h = 10.0, .stel = 15.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 5 (via Art. 246)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 5 (via Art. 246)"},
         {.gas = GasType::CH4, .unit = ConcentrationUnit::PPM,
          .ceiling = 5000.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 32, columna Techo C "
-                           "(= 0.5%; coherente con Art. 259, minas de carbon: zona "
-                           "'gaseada' si CH4 > 0.5%)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 32, Techo C column "
+                           "(= 0.5%; consistent with Art. 259, coal mines: "
+                           "'gassy' zone if CH4 > 0.5%)"},
         {.gas = GasType::NO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "DS 024-2016-EM, Anexo 15, fila 34 (via Art. 246)"},
+         .regulation_ref = "DS 024-2016-EM, Anexo 15, row 34 (via Art. 246)"},
         {.gas = GasType::O2,  .unit = ConcentrationUnit::PercentVolume,
          .ceiling = 22.5, .floor_min = 19.5,
-         .regulation_ref = "DS 024-2016-EM, Art. 246.b (min 19.5%); Anexo 15, fila 36 (max 22.5%)"},
+         .regulation_ref = "DS 024-2016-EM, Art. 246.b (min 19.5%); Anexo 15, row 36 (max 22.5%)"},
     };
     return table;
 }
@@ -75,15 +75,15 @@ inline const std::vector<GasLimit>& gas_limits_chile() {
     static const std::vector<GasLimit> table = {
         {.gas = GasType::CO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 44.0,
-         .regulation_ref = "DS 594, Art. 66 (LPP 44 ppm / 48 mg/m3). Umbral operacional "
-                           "diesel: DS 132, Art. 135 detiene equipos a 40 ppm"},
+         .regulation_ref = "DS 594, Art. 66 (LPP 44 ppm / 48 mg/m3). Operational threshold "
+                           "for diesel: DS 132, Art. 135 stops equipment at 40 ppm"},
         {.gas = GasType::CO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 4375.0, .stel = 30000.0,
          .regulation_ref = "DS 594, Art. 66 'Anhidrido Carbonico' (LPP/LPT)"},
         {.gas = GasType::NO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 2.6, .stel = 5.0,
-         .regulation_ref = "DS 594, Art. 66 (LPP/LPT). Umbral operacional diesel: "
-                           "DS 132, Art. 135 detiene equipos a NOx 20 ppm"},
+         .regulation_ref = "DS 594, Art. 66 (LPP/LPT). Operational threshold for diesel: "
+                           "DS 132, Art. 135 stops equipment at NOx 20 ppm"},
         {.gas = GasType::SO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 1.7, .stel = 5.0,
          .regulation_ref = "DS 594, Art. 66 'Anhidrido Sulfuroso' (LPP/LPT)"},
@@ -92,19 +92,19 @@ inline const std::vector<GasLimit>& gas_limits_chile() {
          .regulation_ref = "DS 594, Art. 66 'Hidrogeno Sulfurado' (LPP/LPT)"},
         {.gas = GasType::CH4, .unit = ConcentrationUnit::PercentVolume,
          .ceiling = 0.75,
-         .regulation_ref = "DS 132, Titulo V (explotacion de carbon), Art. 274: "
-                           "0.75% en galerias de retorno general; 2% en frentes de "
-                           "arranque. Fuera del carbon el DS 132 no fija un % de "
-                           "metano: 0.75% es valor conservador adoptado"},
+         .regulation_ref = "DS 132, Title V (coal mining), Art. 274: "
+                           "0.75% in general return drifts; 2% at coal-winning "
+                           "faces. Outside coal mining, DS 132 sets no methane "
+                           "%: 0.75% is the conservative value adopted"},
         {.gas = GasType::NO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 22.0,
          .regulation_ref = "DS 594, Art. 66 'Oxido Nitrico' (LPP)"},
         {.gas = GasType::O2,  .unit = ConcentrationUnit::PercentVolume,
          .floor_min = 19.5,
-         .regulation_ref = "DS 132, Art. 144 (19.5%, redaccion 'en cuanto a peso' "
-                           "documentada como ambigua; el Art. 628 dice 'en cuanto a "
-                           "volumen', lectura adoptada). DS 594, Art. 58: "
-                           "prohibido < 18% sin EPP"},
+         .regulation_ref = "DS 132, Art. 144 (19.5%, wording 'by weight' "
+                           "documented as ambiguous; Art. 628 says 'by "
+                           "volume', the reading adopted). DS 594, Art. 58: "
+                           "prohibited < 18% without PPE"},
     };
     return table;
 }
@@ -124,37 +124,37 @@ inline const std::vector<GasLimit>& gas_limits_colombia() {
     static const std::vector<GasLimit> table = {
         {.gas = GasType::CO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "Decreto 1886 de 2015, Art. 39 (VLP-TWA; sin STEL)"},
+         .regulation_ref = "Decreto 1886 de 2015, Art. 39 (VLP-TWA; no STEL)"},
         {.gas = GasType::CO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 5000.0, .stel = 30000.0,
-         .regulation_ref = "Decreto 1886 de 2015, Art. 39 (VLP-TWA y STEL)"},
+         .regulation_ref = "Decreto 1886 de 2015, Art. 39 (VLP-TWA and STEL)"},
         {.gas = GasType::NO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 0.2,
-         .regulation_ref = "Decreto 1886 de 2015, Art. 39 (VLP-TWA; sin STEL)"},
+         .regulation_ref = "Decreto 1886 de 2015, Art. 39 (VLP-TWA; no STEL)"},
         {.gas = GasType::SO2, .unit = ConcentrationUnit::PPM,
          .stel = 0.25,
          .regulation_ref = "Decreto 1886 de 2015, Art. 39 'Anhidrido Sulfuroso' "
-                           "(solo STEL; el decreto no fija TWA)"},
+                           "(STEL only; the decree sets no TWA)"},
         {.gas = GasType::H2S, .unit = ConcentrationUnit::PPM,
          .twa_8h = 1.0, .stel = 5.0,
          .regulation_ref = "Decreto 1886 de 2015, Art. 39 'Acido Sulfhidrico' "
-                           "(VLP-TWA y STEL)"},
+                           "(VLP-TWA and STEL)"},
         {.gas = GasType::CH4, .unit = ConcentrationUnit::PercentVolume,
          .ceiling = 1.0,
-         .regulation_ref = "Decreto 1886 de 2015, Art. 53: 1.0% en frentes de "
-                           "explotacion o avance y en retornos principales "
-                           "(suspender trabajos y evacuar; valor mas estricto "
-                           "adoptado); 1.5% en retorno de tajos y de frentes de "
-                           "preparacion y desarrollo; sobre 2% solo personal de "
-                           "salvamento"},
+         .regulation_ref = "Decreto 1886 de 2015, Art. 53: 1.0% at production "
+                           "or advance faces and in main returns "
+                           "(stop work and evacuate; strictest value "
+                           "adopted); 1.5% in the return of stopes and of "
+                           "preparation and development faces; above 2% only rescue "
+                           "personnel"},
         {.gas = GasType::NO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
          .regulation_ref = "Decreto 1886 de 2015, Art. 39 'Oxido Nitrico' "
-                           "(VLP-TWA; sin STEL)"},
+                           "(VLP-TWA; no STEL)"},
         {.gas = GasType::O2,  .unit = ConcentrationUnit::PercentVolume,
          .ceiling = 23.5, .floor_min = 19.5,
          .regulation_ref = "Decreto 1886 de 2015, Art. 38 (min 19.5%, max 23.5% "
-                           "en volumen)"},
+                           "by volume)"},
     };
     return table;
 }
@@ -177,40 +177,40 @@ inline const std::vector<GasLimit>& gas_limits_mexico() {
     static const std::vector<GasLimit> table = {
         {.gas = GasType::CO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 552 (VLE-PPT), "
-                           "via NOM-023-STPS-2012, numerales 7.4 e) y 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 552 (VLE-PPT), "
+                           "via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
         {.gas = GasType::CO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 5000.0, .stel = 30000.0,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 318 (VLE-PPT y "
-                           "VLE-CT), via NOM-023-STPS-2012, numerales 7.4 e) y 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 318 (VLE-PPT and "
+                           "VLE-CT), via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
         {.gas = GasType::NO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 0.2,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 320 (VLE-PPT), "
-                           "via NOM-023-STPS-2012, numerales 7.4 e) y 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 320 (VLE-PPT), "
+                           "via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
         {.gas = GasType::SO2, .unit = ConcentrationUnit::PPM,
          .stel = 0.25,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 317 (solo VLE-CT; "
-                           "la norma no fija VLE-PPT), via NOM-023-STPS-2012, "
-                           "numerales 7.4 e) y 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 317 (VLE-CT only; "
+                           "the standard sets no VLE-PPT), via NOM-023-STPS-2012, "
+                           "sections 7.4 e) and 7.5 f)"},
         {.gas = GasType::H2S, .unit = ConcentrationUnit::PPM,
          .twa_8h = 1.0, .stel = 5.0,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 683 (VLE-PPT y "
-                           "VLE-CT), via NOM-023-STPS-2012, numerales 7.4 e) y 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 683 (VLE-PPT and "
+                           "VLE-CT), via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
         {.gas = GasType::CH4, .unit = ConcentrationUnit::PPM,
          .twa_8h = 1000.0,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 500 (VLE-PPT, limite "
-                           "higienico = 0.1%); la NOM-023-STPS-2012 no fija "
-                           "porcentajes de accion por explosividad"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 500 (VLE-PPT, hygiene "
+                           "limit = 0.1%); NOM-023-STPS-2012 sets no "
+                           "action percentages for explosibility"},
         {.gas = GasType::NO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, fila 599 (VLE-PPT), "
-                           "via NOM-023-STPS-2012, numerales 7.4 e) y 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 599 (VLE-PPT), "
+                           "via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
         {.gas = GasType::O2,  .unit = ConcentrationUnit::PercentVolume,
          .floor_min = 19.5,
-         .regulation_ref = "Criterio de ingenieria (19.5%): la NOM-023-STPS-2012 "
-                           "no fija el minimo de oxigeno en labores (solo 18 a 21% "
-                           "en refugios, numeral 8.14.4 d); la NOM-010-STPS-2014, "
-                           "Tabla I.1 nota (D), da 18% para asfixiantes simples"},
+         .regulation_ref = "Engineering criterion (19.5%): NOM-023-STPS-2012 "
+                           "sets no minimum oxygen in workings (only 18 to 21% "
+                           "in refuges, section 8.14.4 d); NOM-010-STPS-2014, "
+                           "Table I.1 note (D), gives 18% for simple asphyxiants"},
     };
     return table;
 }
@@ -262,14 +262,14 @@ inline double dilution_target_ppm(RegulatoryStandard standard, GasType gas) {
     const GasLimit& g = lmp_for(standard, gas);
     if (g.unit != ConcentrationUnit::PPM) {
         throw std::invalid_argument(
-            "[VentPy] dilution_target_ppm: el limite no esta en ppm");
+            "[VentPy] dilution_target_ppm: the limit is not in ppm");
     }
     if (g.twa_8h) return *g.twa_8h;
     if (g.stel && g.ceiling) return std::min(*g.stel, *g.ceiling);
     if (g.stel) return *g.stel;
     if (g.ceiling) return *g.ceiling;
     throw std::invalid_argument(
-        "[VentPy] dilution_target_ppm: la norma no fija un limite para el gas");
+        "[VentPy] dilution_target_ppm: the standard sets no limit for the gas");
 }
 
 } // namespace ventpy

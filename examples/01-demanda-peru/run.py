@@ -67,7 +67,7 @@ print(f"q_hp (factor HP, Anexo 38) = {q_hp}")
 
 assert abs(q_hp - 451.85) < 0.05
 assert result.q_diesel_m3min == 452.0  # ceil(451.85)
-assert "factor HP" in diesel.regulation_ref
+assert "HP factor" in diesel.regulation_ref
 
 # Verificacion de gases: el NO2 es el 15 % del NOx (f-NO2, NAEI 2012) y pide
 # 250.68 m3/min a 3 ppm; el CO, 137.26 a 25 ppm. Los dos quedan bajo la

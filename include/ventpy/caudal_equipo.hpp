@@ -125,13 +125,13 @@ private:
 
     static void validate_equipment(const DieselEquipment& eq) {
         validation::require_positive(eq.horsepower,
-            "horsepower [HP] del equipo '" + eq.name + "'");
+            "horsepower [HP] of equipment '" + eq.name + "'");
         validation::require_in_range(eq.availability, 0.0, 1.0,
-            "availability del equipo '" + eq.name + "'");
+            "availability of equipment '" + eq.name + "'");
         validation::require_in_range(eq.utilization, 0.0, 1.0,
-            "utilization del equipo '" + eq.name + "'");
+            "utilization of equipment '" + eq.name + "'");
         validation::require_in_range(eq.no2_fraction_of_nox, 0.0, 1.0,
-            "no2_fraction_of_nox del equipo '" + eq.name + "'");
+            "no2_fraction_of_nox of equipment '" + eq.name + "'");
     }
 };
 
@@ -169,7 +169,7 @@ public:
 
         if (fleet.empty()) {
             result.q_diesel = 0.0;
-            result.regulation_ref = "Sin equipos diesel";
+            result.regulation_ref = "No diesel equipment";
             return result;
         }
 
@@ -288,7 +288,7 @@ public:
         result.q_diesel = safety_ceil(result.total_effective_hp * result.hp_factor_base);
         result.regulation_ref =
             regulation_reference(RegulatoryTopic::DieselHpFactor, config) +
-            " [Gobernante: factor HP]";
+            " [Governing: HP factor]";
         return result;
     }
 
@@ -399,10 +399,10 @@ private:
                                      double target_ppm, double q_norm) {
         if (q_gas <= q_norm) return;
         std::ostringstream oss;
-        oss << "Diluir el " << gas << " del escape a " << target_ppm
-            << " ppm (TWA de la norma) pide " << static_cast<long long>(std::ceil(q_gas))
-            << " m3/min, mas que los " << q_norm << " m3/min del factor HP de la "
-               "norma: criterio de ingenieria, verificar con mediciones del gas";
+        oss << "Diluting exhaust " << gas << " to " << target_ppm
+            << " ppm (the standard's TWA) requires " << static_cast<long long>(std::ceil(q_gas))
+            << " m3/min, more than the " << q_norm << " m3/min of the standard's HP factor: "
+               "engineering criterion, verify with gas measurements";
         warnings.push_back(oss.str());
     }
 
@@ -415,11 +415,11 @@ private:
             << " (Factor: " << config.diesel_hp_factor() << " m3/min/HP)";
 
         if (altitude > 1000.0) {
-            oss << " + correccion por altitud a " << static_cast<int>(altitude)
-                << " msnm (criterio de ingenieria)";
+            oss << " + altitude correction at " << static_cast<int>(altitude)
+                << " m a.s.l. (engineering criterion)";
         }
 
-        oss << " [Gobernante: factor HP]";
+        oss << " [Governing: HP factor]";
 
         return oss.str();
     }

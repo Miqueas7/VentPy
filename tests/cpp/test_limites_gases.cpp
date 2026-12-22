@@ -147,7 +147,7 @@ TEST(LimitesGasesChile, NO_LPP22) {
 // El Art. 274 está en el Título V (carbón): la cita lo dice.
 TEST(LimitesGasesChile, CH4CitaQueElArt274EsDelCarbon) {
     const GasLimit& g = lmp_for(RegulatoryStandard::DS132_Chile, GasType::CH4);
-    EXPECT_NE(g.regulation_ref.find("carbon"), std::string::npos);
+    EXPECT_NE(g.regulation_ref.find("coal"), std::string::npos);
 }
 
 TEST(LimitesGasesChile, TablaCompleta_8Gases_TodasConRef) {
@@ -232,12 +232,12 @@ TEST(LimitesGasesMexico, TablaI1PorFila) {
     const auto mex = RegulatoryStandard::NOM023_Mexico;
     struct Fila { GasType gas; double ppt; const char* fila; };
     const Fila filas[] = {
-        {GasType::CO,  25.0,   "fila 552"},
-        {GasType::CO2, 5000.0, "fila 318"},
-        {GasType::NO2, 0.2,    "fila 320"},
-        {GasType::NO,  25.0,   "fila 599"},
-        {GasType::H2S, 1.0,    "fila 683"},
-        {GasType::CH4, 1000.0, "fila 500"},
+        {GasType::CO,  25.0,   "row 552"},
+        {GasType::CO2, 5000.0, "row 318"},
+        {GasType::NO2, 0.2,    "row 320"},
+        {GasType::NO,  25.0,   "row 599"},
+        {GasType::H2S, 1.0,    "row 683"},
+        {GasType::CH4, 1000.0, "row 500"},
     };
     for (const Fila& f : filas) {
         const GasLimit& g = lmp_for(mex, f.gas);
@@ -256,7 +256,7 @@ TEST(LimitesGasesMexico, SO2_SoloCortoTiempo) {
     const GasLimit& g = lmp_for(RegulatoryStandard::NOM023_Mexico, GasType::SO2);
     EXPECT_FALSE(g.twa_8h.has_value());
     EXPECT_DOUBLE_EQ(g.stel.value(), 0.25);
-    EXPECT_NE(g.regulation_ref.find("fila 317"), std::string::npos);
+    EXPECT_NE(g.regulation_ref.find("row 317"), std::string::npos);
 }
 
 // La NOM-023 no fija el mínimo de oxígeno en labores: el 19,5 % es criterio
@@ -265,8 +265,8 @@ TEST(LimitesGasesMexico, O2_CriterioDeIngenieriaDeclarado) {
     const GasLimit& g = lmp_for(RegulatoryStandard::NOM023_Mexico, GasType::O2);
     EXPECT_DOUBLE_EQ(g.floor_min.value(), 19.5);
     EXPECT_FALSE(g.ceiling.has_value());
-    EXPECT_NE(g.regulation_ref.find("Criterio de ingenieria"), std::string::npos);
-    EXPECT_NE(g.regulation_ref.find("no fija"), std::string::npos);
+    EXPECT_NE(g.regulation_ref.find("Engineering criterion"), std::string::npos);
+    EXPECT_NE(g.regulation_ref.find("sets no"), std::string::npos);
 }
 
 TEST(LimitesGasesMexico, TablaCompleta_8Gases_TodasConRef) {

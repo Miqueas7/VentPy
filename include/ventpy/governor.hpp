@@ -187,11 +187,11 @@ public:
                 result.warnings.push_back("Q_Eq: " + w);
             if (input.simultaneity_factor < 1.0) {
                 std::ostringstream oss;
-                oss << "Factor de simultaneidad " << input.simultaneity_factor
-                    << " < 1: Q_Eq queda bajo el minimo de la norma ("
+                oss << "Simultaneity factor " << input.simultaneity_factor
+                    << " < 1: Q_Eq falls below the minimum of the standard ("
                     << regulation_reference(RegulatoryTopic::DieselHpFactor,
                                             config_)
-                    << ", que no preve simultaneidad)";
+                    << ", which makes no provision for simultaneity)";
                 result.warnings.push_back(oss.str());
             }
         }
@@ -205,8 +205,8 @@ public:
 
             if (annex38 && has_diesel) {
                 result.warnings.push_back(
-                    "DS 024-2016-EM, Anexo 38 num. 1: con equipos diesel la "
-                    "voladura no entra en el total de mina");
+                    "DS 024-2016-EM, Anexo 38 num. 1: with diesel equipment, "
+                    "blasting is not included in the mine total");
             } else if (annex38) {
                 auto blast_result = BlastingFlowCalculator::calculate_annex38(blast);
                 result.q_blasting_m3min = blast_result.q_blasting;
@@ -227,7 +227,7 @@ public:
             auto dust_result = DustFlowCalculator::calculate(dust, config_, atm);
             result.q_dust_m3min = dust_result.q_dust;
             for (const auto& w : dust_result.warnings)
-                result.warnings.push_back("Q_polvo: " + w);
+                result.warnings.push_back("Q_Dust: " + w);
             result.dust = std::move(dust_result);
         }
 
@@ -238,7 +238,7 @@ public:
             auto thermal_result = ThermalFlowCalculator::calculate(thermal, atm, config_);
             result.q_thermal_m3min = thermal_result.q_thermal;
             for (const auto& w : thermal_result.warnings)
-                result.warnings.push_back("Q_termico: " + w);
+                result.warnings.push_back("Q_Thermal: " + w);
             result.thermal = std::move(thermal_result);
         }
 
@@ -253,7 +253,7 @@ public:
         if (input.safety_factor > 1.0) {
             q_governing *= input.safety_factor;
             result.warnings.push_back(
-                "Factor de seguridad " + std::to_string(input.safety_factor) + " aplicado");
+                "Safety factor " + std::to_string(input.safety_factor) + " applied");
         }
 
         // === 7. Caudal por Fugas (Q_Fug) ===
@@ -307,13 +307,13 @@ public:
                     config_.standard(), has_diesel, blasting_agents);
                 const bool by_norm = norm_min && *norm_min / 60.0 >= min_vel;
                 std::ostringstream oss;
-                oss << "Velocidad " << result.velocity_at_face_mps * 60.0
-                    << " m/min < minimo " << min_vel * 60.0 << " m/min ("
+                oss << "Velocity " << result.velocity_at_face_mps * 60.0
+                    << " m/min < minimum " << min_vel * 60.0 << " m/min ("
                     << (by_norm
                             ? regulation_reference(
                                   RegulatoryTopic::AirVelocityLimits, config_)
-                            : std::string("criterio de ingenieria por tipo de "
-                                          "labor"))
+                            : std::string("engineering criterion by type of "
+                                          "working"))
                     << ")";
                 result.warnings.push_back(oss.str());
             }
@@ -326,20 +326,20 @@ public:
             if (input.zone_type != ZoneType::GeneralMine && max_mpm &&
                 v_mpm > *max_mpm) {
                 result.warnings.push_back(
-                    "Velocidad " + std::to_string(std::lround(v_mpm)) +
-                    " m/min > maximo " + std::to_string(std::lround(*max_mpm)) +
+                    "Velocity " + std::to_string(std::lround(v_mpm)) +
+                    " m/min > maximum " + std::to_string(std::lround(*max_mpm)) +
                     " m/min (" +
                     regulation_reference(RegulatoryTopic::AirVelocityLimits,
                                          config_) +
-                    "): ampliar la seccion o repartir el caudal");
+                    "): enlarge the cross-section or split the airflow");
             }
         }
 
         if (input.coal_mine) {
             result.warnings.push_back(
-                "Mina de carbon: VentPy solo aplica el maximo de 4,5 m/s en tajos "
-                "(Decreto 1886 de 2015, Art. 56 par. 2); metano, minimas de carbon "
-                "y demas reglas de carbon no estan implementadas");
+                "Coal mine: VentPy applies only the 4.5 m/s maximum in stopes "
+                "(Decreto 1886 de 2015, Art. 56 par. 2); methane, coal minimums "
+                "and other coal rules are not implemented");
         }
 
         // === 10. Generar advertencias adicionales ===
@@ -477,24 +477,24 @@ private:
         const bool has_timber = input.timber_consumption_pct.has_value();
         if (has_production != has_timber) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: Q_Ma (DS 024-2016-EM, Anexo 38 "
-                "lit. b) requiere production_t_per_shift y "
-                "timber_consumption_pct juntos.");
+                "Domain error [VentPy]: Q_Ma (DS 024-2016-EM, Anexo 38 "
+                "lit. b) requires production_t_per_shift and "
+                "timber_consumption_pct together.");
         }
         const bool has_hot_levels = input.hot_levels.has_value();
 
         if (!annex38) {
             if (has_production || has_hot_levels) {
                 result.warnings.push_back(
-                    "Q_Ma y Q_Te (DS 024-2016-EM, Anexo 38) solo aplican al "
-                    "total de mina con el DS 024: se ignoran");
+                    "Q_Ma and Q_Te (DS 024-2016-EM, Anexo 38) apply only to the "
+                    "mine total under DS 024: ignored");
             }
             return;
         }
 
         if (has_production) {
             validation::require_non_negative(*input.production_t_per_shift,
-                "production_t_per_shift [t/guardia] - Produccion (T de Q_Ma)");
+                "production_t_per_shift [t/shift] - Production (T in Q_Ma)");
             const double u = timber_production_factor(*input.timber_consumption_pct);
             // Tolerancia FP sustractiva (mismo patrón que caudal_polvo.hpp):
             // 100 × 0,6 no debe redondear a 61 por un artefacto binario.
@@ -503,24 +503,24 @@ private:
                 0.0, safety_ceil(*input.production_t_per_shift * u - FP_TOL));
         } else {
             result.warnings.push_back(
-                "DS 024-2016-EM, Anexo 38 lit. b: el total no incluye Q_Ma "
-                "(consumo de madera); faltan production_t_per_shift y "
-                "timber_consumption_pct");
+                "DS 024-2016-EM, Anexo 38 lit. b: the total does not include Q_Ma "
+                "(timber consumption); production_t_per_shift and "
+                "timber_consumption_pct are missing");
         }
 
         if (has_hot_levels) {
             validation::require_non_negative(
                 static_cast<double>(*input.hot_levels),
-                "hot_levels - Niveles con temperatura > 23 C (N de Q_Te)");
+                "hot_levels - Levels with temperature > 23 C (N in Q_Te)");
             validation::require_positive(input.face_area_m2,
-                "face_area_m2 [m2] - Area promedio de labor (A de Q_Te)");
+                "face_area_m2 [m2] - Average area of workings (A in Q_Te)");
             constexpr double VM_MPM = 30.0;  // Anexo 38 lit. c; Art. 252 lit. d
             result.q_temperature_m3min =
                 safety_ceil(VM_MPM * input.face_area_m2 * *input.hot_levels);
         } else {
             result.warnings.push_back(
-                "DS 024-2016-EM, Anexo 38 lit. c: el total no incluye Q_Te "
-                "(temperatura en labores); falta hot_levels");
+                "DS 024-2016-EM, Anexo 38 lit. c: the total does not include Q_Te "
+                "(temperature in workings); hot_levels is missing");
         }
     }
 
@@ -534,24 +534,24 @@ private:
         // Advertencia por altitud extrema
         if (atm.altitude_masl > 4500.0) {
             result.warnings.push_back(
-                "ALTITUD EXTREMA (>" + std::to_string(static_cast<int>(atm.altitude_masl)) +
-                " msnm): Verificar condiciones de trabajo");
+                "EXTREME ALTITUDE (>" + std::to_string(static_cast<int>(atm.altitude_masl)) +
+                " m a.s.l.): check working conditions");
         }
 
         // Advertencia si no hay caudal calculado
         if (result.q_total_m3min <= 0.0) {
             result.warnings.push_back(
-                "Sin requerimiento de ventilacion calculado. "
-                "Verificar parametros de entrada.");
+                "No airflow demand calculated. "
+                "Check the input parameters.");
         }
 
         // Advertencia por fugas elevadas
         if (result.leakage.has_value() &&
             result.leakage->total_leakage_factor > 0.30) {
             result.warnings.push_back(
-                "Fugas elevadas (" +
+                "High leakage (" +
                 std::to_string(static_cast<int>(result.leakage->total_leakage_factor * 100)) +
-                "%): Revisar sistema de ductos");
+                "%): check the duct system");
         }
     }
 };

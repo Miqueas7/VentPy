@@ -123,19 +123,19 @@ const std::vector<std::string> kMarcasPeru = {
 TEST(CitasNormativas, HelperSigueALaNorma) {
     EXPECT_EQ(regulation_reference(RegulatoryTopic::PersonnelFlow,
                                    RegulatoryStandard::DS024_Peru),
-              "DS 024-2016-EM, Art. 247 (3 m3/min por persona hasta 1,500 msnm; "
-              "en el total de mina, Anexo 38 lit. a: Q_Tr = F x N)");
+              "DS 024-2016-EM, Art. 247 (3 m3/min per person up to 1500 m a.s.l.; "
+              "for the mine total, Anexo 38 lit. a: Q_Tr = F x N)");
     EXPECT_EQ(regulation_reference(RegulatoryTopic::PersonnelFlow,
                                    RegulatoryStandard::DS132_Chile),
               "DS 132, Art. 138");
     EXPECT_TRUE(contiene(regulation_reference(RegulatoryTopic::DieselHpFactor,
                                               RegulatoryStandard::DS132_Chile),
-                         "DS 132, Art. 132 (regimen general"));
+                         "DS 132, Art. 132 (general regime"));
     // La pequeña minería (Título XV, Art. 627: 3 m³/min por HP) no está
     // cubierta por el preset; la cita lo declara.
     EXPECT_TRUE(contiene(regulation_reference(RegulatoryTopic::DieselHpFactor,
                                               RegulatoryStandard::DS132_Chile),
-                         "el Art. 627 exige 3 m3/min por HP"));
+                         "Art. 627 requires 3 m3/min per HP"));
 }
 
 TEST(CitasNormativas, HelperAceptaLaConfiguracion) {
@@ -209,7 +209,7 @@ TEST(CitasNormativas, PersonalCompletoConEscalaDeAltitud) {
         per, atm, ZoneType::DevelopmentFace, 12.0, RegulatoryConfig::chile());
 
     EXPECT_TRUE(contiene(peru.regulation_ref,
-                         "DS 024-2016-EM, Art. 247 escala altitud (>=4000 msnm)"));
+                         "DS 024-2016-EM, Art. 247 altitude scale (>=4000 m a.s.l.)"));
     EXPECT_TRUE(contiene(chile.regulation_ref, "DS 132, Art. 138"));
     EXPECT_FALSE(contiene(chile.regulation_ref, "247"));
     EXPECT_EQ(marca_peruana(chile.regulation_ref), "");
@@ -247,8 +247,8 @@ TEST(CitasNormativas, ExplosivosChileCitaReingresoYDeclaraVacio) {
 
     EXPECT_TRUE(contiene(peru.regulation_ref, "DS 024-2016-EM, Art. 240"));
     EXPECT_FALSE(contiene(peru.regulation_ref, "Art. 243"));
-    EXPECT_TRUE(contiene(chile.regulation_ref, "DS 132, Arts. 156, 571 y 585"));
-    EXPECT_TRUE(contiene(chile.regulation_ref, "no fija tiempo de dilucion"));
+    EXPECT_TRUE(contiene(chile.regulation_ref, "DS 132, Arts. 156, 571 and 585"));
+    EXPECT_TRUE(contiene(chile.regulation_ref, "sets neither a dilution time"));
     EXPECT_EQ(marca_peruana(chile.regulation_ref), "");
 }
 
@@ -260,12 +260,12 @@ TEST(CitasNormativas, ExplosivosAdvertenciaDeTiempoPorNorma) {
     const auto chile = BlastingFlowCalculator::calculate(
         params_voladura(), RegulatoryConfig::chile());
 
-    EXPECT_TRUE(contiene(peru.regulation_ref, "ADVERTENCIA"));
-    EXPECT_TRUE(contiene(peru.regulation_ref, "max configurado, criterio de ingenieria"));
-    EXPECT_FALSE(contiene(peru.regulation_ref, "max normativo"));
-    EXPECT_TRUE(contiene(chile.regulation_ref, "ADVERTENCIA"));
-    EXPECT_TRUE(contiene(chile.regulation_ref, "max configurado"));
-    EXPECT_FALSE(contiene(chile.regulation_ref, "max normativo"));
+    EXPECT_TRUE(contiene(peru.regulation_ref, "WARNING"));
+    EXPECT_TRUE(contiene(peru.regulation_ref, "configured maximum, engineering criterion"));
+    EXPECT_FALSE(contiene(peru.regulation_ref, "regulatory maximum"));
+    EXPECT_TRUE(contiene(chile.regulation_ref, "WARNING"));
+    EXPECT_TRUE(contiene(chile.regulation_ref, "configured maximum"));
+    EXPECT_FALSE(contiene(chile.regulation_ref, "regulatory maximum"));
 }
 
 // Chile: DS 594, Art. 66 (por remisión del DS 132), 2,4 mg/m³ con Fa.
@@ -286,8 +286,8 @@ TEST(CitasNormativas, PolvoChileCitaElDS594) {
     // Sílice: cuarzo 0,08; cristobalita y tridimita 0,04 mg/m³.
     bool silice = false;
     for (const std::string& w : chile.warnings)
-        silice = silice || (contiene(w, "cuarzo 0.08 mg/m3") &&
-                            contiene(w, "cristobalita y tridimita 0.04 mg/m3"));
+        silice = silice || (contiene(w, "quartz 0.08 mg/m3") &&
+                            contiene(w, "cristobalite and tridymite 0.04 mg/m3"));
     EXPECT_TRUE(silice);
 }
 
@@ -296,7 +296,7 @@ TEST(CitasNormativas, PolvoChileCitaElDS594) {
 TEST(CitasNormativas, ChileTermicoYCoberturaDeMina) {
     EXPECT_TRUE(contiene(regulation_reference(RegulatoryTopic::ThermalStressReferral,
                                               RegulatoryStandard::DS132_Chile),
-                         "DS 132, Art. 143 -> DS 594, Arts. 96 a 98"));
+                         "DS 132, Art. 143 -> DS 594, Arts. 96 to 98"));
     EXPECT_TRUE(contiene(regulation_reference(RegulatoryTopic::ThermalBalance,
                                               RegulatoryStandard::DS132_Chile),
                          "Art. 143"));
@@ -305,7 +305,7 @@ TEST(CitasNormativas, ChileTermicoYCoberturaDeMina) {
                          "DS 132, Art. 139"));
     EXPECT_TRUE(contiene(regulation_reference(RegulatoryTopic::AirVelocityLimits,
                                               RegulatoryStandard::DS132_Chile),
-                         "DS 132, Art. 138 inc. 3 (velocidad promedio entre 15 y 150"));
+                         "DS 132, Art. 138 inc. 3 (average velocity between 15 and 150"));
 }
 
 // Colombia y México: la cita de velocidad nombra su artículo; ninguna dice
@@ -316,8 +316,8 @@ TEST(CitasNormativas, VelocidadColombiaYMexicoCitanSuArticulo) {
     const std::string mx = regulation_reference(
         RegulatoryTopic::AirVelocityLimits, RegulatoryStandard::NOM023_Mexico);
     EXPECT_TRUE(contiene(co, "Decreto 1886 de 2015, Art. 56 par. 1"));
-    EXPECT_TRUE(contiene(co, "270 m/min en tajos de explotacion de carbon"));
-    EXPECT_TRUE(contiene(mx, "NOM-023-STPS-2012, numeral 8.4.4 b)"));
+    EXPECT_TRUE(contiene(co, "270 m/min in coal stopes"));
+    EXPECT_TRUE(contiene(mx, "NOM-023-STPS-2012, section 8.4.4 b)"));
     EXPECT_FALSE(contiene(co, "CoverageParams"));
     EXPECT_FALSE(contiene(mx, "CoverageParams"));
 }
@@ -330,7 +330,7 @@ TEST(CitasNormativas, InfactibleSinPisoDeclaraCriterio) {
                                  RegulatoryStandard::NOM023_Mexico}) {
         EXPECT_TRUE(contiene(regulation_reference(
                                  RegulatoryTopic::ThermalInfeasibleNoFloor, s),
-                             "criterio de ingenieria"));
+                             "engineering criterion"));
     }
 }
 
@@ -353,7 +353,7 @@ TEST(CitasNormativas, TermicoChileDeclaraCriterioDeIngenieria) {
 
     EXPECT_TRUE(contiene(peru.regulation_ref, "DS 024-2016-EM, Art. 252.d"));
     EXPECT_TRUE(contiene(chile.regulation_ref, "DS 132"));
-    EXPECT_TRUE(contiene(chile.regulation_ref, "criterio de ingenieria"));
+    EXPECT_TRUE(contiene(chile.regulation_ref, "engineering criterion"));
     EXPECT_FALSE(contiene(chile.regulation_ref, "252"));
     EXPECT_EQ(marca_peruana(chile.regulation_ref), "");
     EXPECT_DOUBLE_EQ(peru.q_thermal, chile.q_thermal);  // el piso no cambia
@@ -408,7 +408,7 @@ TEST(CitasNormativas, TermicoInfactibleSinPisoYRemisionPorNorma) {
     for (const std::string& w : chile.warnings) {
         EXPECT_EQ(marca_peruana(w), "") << w;
         EXPECT_FALSE(contiene(w, "Art. 104")) << w;
-        if (contiene(w, "estres termico")) chile_remite = true;
+        if (contiene(w, "heat stress")) chile_remite = true;
     }
     EXPECT_TRUE(chile_remite);
 }
@@ -425,7 +425,7 @@ TEST(CitasNormativas, CoberturaZonaPorNorma) {
 
     EXPECT_TRUE(contiene(peru.regulation_ref, "Art. 252 lit. g"));
     EXPECT_TRUE(contiene(chile.regulation_ref, "DS 132"));
-    EXPECT_TRUE(contiene(chile.regulation_ref, "criterio de ingenieria"));
+    EXPECT_TRUE(contiene(chile.regulation_ref, "engineering criterion"));
     EXPECT_EQ(marca_peruana(chile.regulation_ref), "");
     EXPECT_DOUBLE_EQ(peru.deficit_m3min, chile.deficit_m3min);
 }
@@ -562,17 +562,17 @@ TEST(CitasNormativas, HelperColombiaYMexico) {
     EXPECT_TRUE(contiene(
         regulation_reference(RegulatoryTopic::PersonnelFlow,
                              RegulatoryStandard::D1886_Colombia),
-        "Decreto 1886 de 2015, Art. 54 nums. 1 y 2"));
+        "Decreto 1886 de 2015, Art. 54 nums. 1 and 2"));
     EXPECT_TRUE(contiene(
         regulation_reference(RegulatoryTopic::DieselHpFactor,
                              RegulatoryStandard::D1886_Colombia),
         "Art. 54 par. 2 num. 1"));
     EXPECT_EQ(regulation_reference(RegulatoryTopic::PersonnelFlow,
                                    RegulatoryStandard::NOM023_Mexico),
-              "NOM-023-STPS-2012, numeral 8.4.4 a) 1)");
+              "NOM-023-STPS-2012, section 8.4.4 a) 1)");
     EXPECT_EQ(regulation_reference(RegulatoryTopic::DieselHpFactor,
                                    RegulatoryConfig::mexico()),
-              "NOM-023-STPS-2012, numeral 8.4.4 a) 2)");
+              "NOM-023-STPS-2012, section 8.4.4 a) 2)");
 }
 
 // Ninguna de las dos tiene una cláusula de escala aparte: México no escala y
@@ -628,11 +628,11 @@ TEST(CitasNormativas, VoladuraNuevaCitaReingresoYDeclaraVacio) {
         params_voladura(), RegulatoryConfig::mexico());
 
     EXPECT_TRUE(contiene(col.regulation_ref, "Decreto 1886 de 2015, Art. 157"));
-    EXPECT_TRUE(contiene(mex.regulation_ref, "NOM-023-STPS-2012, numeral 8.6.9 g)"));
+    EXPECT_TRUE(contiene(mex.regulation_ref, "NOM-023-STPS-2012, section 8.6.9 g)"));
     for (const auto* r : {&col, &mex}) {
-        EXPECT_TRUE(contiene(r->regulation_ref, "no fija tiempo de dilucion"));
-        EXPECT_TRUE(contiene(r->regulation_ref, "max configurado"));
-        EXPECT_FALSE(contiene(r->regulation_ref, "max normativo"));
+        EXPECT_TRUE(contiene(r->regulation_ref, "sets neither a dilution time"));
+        EXPECT_TRUE(contiene(r->regulation_ref, "configured maximum"));
+        EXPECT_FALSE(contiene(r->regulation_ref, "regulatory maximum"));
     }
 }
 
@@ -652,7 +652,7 @@ TEST(CitasNormativas, PolvoYTermicoNuevosSoloCambianLaCita) {
         EXPECT_DOUBLE_EQ(polvo.q_dust, polvo_pe.q_dust);
         EXPECT_DOUBLE_EQ(termico.q_thermal, termico_pe.q_thermal);
         EXPECT_TRUE(contiene(polvo.regulation_ref, m.marca));
-        EXPECT_TRUE(contiene(termico.regulation_ref, "criterio de ingenieria"));
+        EXPECT_TRUE(contiene(termico.regulation_ref, "engineering criterion"));
         EXPECT_FALSE(contiene(termico.regulation_ref, "252"));
         EXPECT_FALSE(contiene(polvo.regulation_ref, "Art. 111"));
     }
@@ -692,7 +692,7 @@ TEST(CitasNormativas, CoberturaColombiaYMexico) {
             100.0, medida, CoverageParams{}, m.config);
 
         EXPECT_TRUE(contiene(r.regulation_ref, m.marca));
-        EXPECT_TRUE(contiene(r.regulation_ref, "criterio de ingenieria"));
+        EXPECT_TRUE(contiene(r.regulation_ref, "engineering criterion"));
         EXPECT_EQ(marca_ajena(m, r.regulation_ref), "");
         ASSERT_FALSE(r.stations[0].velocity_ok);
         EXPECT_FALSE(contiene(r.stations[0].warning, "248"));

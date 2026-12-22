@@ -80,7 +80,7 @@ TEST(CaudalTermico, InfactiblePorAutocompresion) {
     EXPECT_NE(r.regulation_ref.find("252"), std::string::npos);
     bool aviso = false;
     for (const auto& w : r.warnings)
-        if (w.find("refrigeracion") != std::string::npos) aviso = true;
+        if (w.find("refrigeration") != std::string::npos) aviso = true;
     EXPECT_TRUE(aviso);
 }
 
@@ -104,7 +104,7 @@ TEST(CaudalTermico, InfactibleCalienteAdvierte104) {
     bool aviso_refrigeracion = false;
     bool aviso_104 = false;
     for (const auto& w : r.warnings) {
-        if (w.find("refrigeracion") != std::string::npos) aviso_refrigeracion = true;
+        if (w.find("refrigeration") != std::string::npos) aviso_refrigeracion = true;
         if (w.find("104") != std::string::npos) aviso_104 = true;
     }
     EXPECT_TRUE(aviso_refrigeracion);
@@ -162,7 +162,7 @@ TEST(CaudalTermico, VrtAltaAdvierte) {
     auto r = ThermalFlowCalculator::calculate(p, atm_2500_12C(), cfg);
     bool aviso = false;
     for (const auto& w : r.warnings)
-        if (w.find("estudio") != std::string::npos) aviso = true;
+        if (w.find("study") != std::string::npos) aviso = true;
     EXPECT_TRUE(aviso);
     EXPECT_DOUBLE_EQ(r.inlet_temp_c, 20.82);
     EXPECT_NEAR(r.delta_t_available, 7.18, 1e-12);
@@ -295,6 +295,6 @@ TEST(CaudalTermico, DeltaTMedioExactoInfactible) {
     EXPECT_DOUBLE_EQ(r.q_thermal, 0.0);
     bool aviso = false;
     for (const auto& w : r.warnings)
-        if (w.find("refrigeracion") != std::string::npos) aviso = true;
+        if (w.find("refrigeration") != std::string::npos) aviso = true;
     EXPECT_TRUE(aviso);
 }

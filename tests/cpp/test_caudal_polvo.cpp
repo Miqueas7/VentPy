@@ -170,7 +170,7 @@ TEST(CaudalPolvo, ChileCorrigePorFaSobre1000msnm) {
 TEST(CaudalPolvo, ChileAdvierteObjetivoSobreElLimite) {
     const auto r = DustFlowCalculator::calculate(base_dust(), RegulatoryConfig::chile());
     ASSERT_EQ(r.warnings.size(), 1u);
-    EXPECT_NE(r.warnings[0].find("por ENCIMA de 2.4 mg/m3"), std::string::npos)
+    EXPECT_NE(r.warnings[0].find("ABOVE 2.4 mg/m3"), std::string::npos)
         << r.warnings[0];
     EXPECT_NE(r.warnings[0].find("DS 594, Art. 66"), std::string::npos);
 }
@@ -218,7 +218,7 @@ TEST(CaudalPolvo, SiliceColombiaSoloAdvierte) {
     auto r = DustFlowCalculator::calculate(p, RegulatoryConfig::colombia());
     EXPECT_DOUBLE_EQ(r.q_dust, 300.0);
     ASSERT_FALSE(r.warnings.empty());
-    EXPECT_NE(r.warnings[0].find("no cuantificado"), std::string::npos);
+    EXPECT_NE(r.warnings[0].find("not quantified"), std::string::npos);
 }
 
 TEST(CaudalPolvo, ObjetivoDelUsuarioSobreLaSiliceAdvierte) {
@@ -227,7 +227,7 @@ TEST(CaudalPolvo, ObjetivoDelUsuarioSobreLaSiliceAdvierte) {
     auto r = DustFlowCalculator::calculate(p, RegulatoryConfig::peru());
     EXPECT_DOUBLE_EQ(r.q_dust, 300.0);
     bool aviso = false;
-    for (const auto& w : r.warnings) aviso = aviso || w.find("silice") != std::string::npos;
+    for (const auto& w : r.warnings) aviso = aviso || w.find("silica") != std::string::npos;
     EXPECT_TRUE(aviso);
 }
 

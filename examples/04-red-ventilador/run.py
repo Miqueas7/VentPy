@@ -72,7 +72,7 @@ assert abs(result.q_m3min - 2797.4) < 1.0
 # interior, por lo tanto no existe zona de stall observable en la curva ---
 assert result.stall_ok is True
 assert result.in_curve_range is True
-assert any("monotona" in w for w in result.warnings)
+assert any("Monotonically decreasing" in w for w in result.warnings)
 
 # --- La red asociada tambien convergio (Hardy Cross) ---
 assert result.network.converged is True

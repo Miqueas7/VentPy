@@ -25,7 +25,9 @@ BASELINE = Path(__file__).with_name("citations_baseline.json")
 # Nombres oficiales de normas: no se traducen, se quitan antes de escanear.
 OFFICIAL = re.compile(
     r"Decreto \d+ de \d{4}|Anexo \d+|Reglamento de Seguridad Minera|"
-    r"Reglamento de Seguridad en las Labores Mineras Subterr[aá]neas|LMP")
+    r"Reglamento de Seguridad en las Labores Mineras Subterr[aá]neas|LMP|"
+    # nombres anteriores de la CLI, vivos hasta la 0.6
+    r"--norma|lang=[\x27\"]es[\x27\"]")
 
 SPANISH_WORDS = {
     "de", "del", "la", "el", "los", "las", "por", "para", "con", "sin", "que",
@@ -44,7 +46,7 @@ SCANNED_FILES = sorted(
 )
 
 # Archivos aun sin traducir. Cada tarea de traduccion quita los suyos.
-PENDING = set(SCANNED_FILES) - {"include/ventpy/types.hpp"}
+PENDING = set()
 
 _CPP_STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
@@ -56,15 +58,23 @@ def literals(path: Path):
     if path.suffix == ".py":
         return [n.value for n in ast.walk(ast.parse(source))
                 if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    lines = [ln for ln in source.splitlines() if not ln.lstrip().startswith("#include")]
-    return _CPP_STRING.findall("\n".join(lines))
+    source = re.sub(r"/\*.*?\*/", " ", source, flags=re.S)
+    lines = []
+    for ln in source.splitlines():
+        if ln.lstrip().startswith("#include"):
+            continue
+        cut = ln.find("//")
+        # shortcut: un `//` dentro de una cadena (una URL) corta la linea; hoy no hay ninguna.
+        lines.append(ln if cut < 0 else ln[:cut])
+    # Los literales contiguos de C++ son una sola cadena.
+    return _CPP_STRING.findall(re.sub(r'"\s+"', "", "\n".join(lines)))
 
 
 def spanish_hits(text: str):
     """Palabras o tildes en espanol que quedan en `text` tras quitar los
     nombres oficiales."""
     clean = OFFICIAL.sub(" ", text)
-    hits = [w for w in re.findall(r"[A-Za-záéíóúñÁÉÍÓÚÑ]+", clean)
+    hits = [w for w in re.findall(r"[A-Za-z0-9áéíóúñÁÉÍÓÚÑ]+", clean)
             if w.lower() in SPANISH_WORDS]
     hits += sorted(set(clean) & ACCENTS)
     return hits
@@ -97,13 +107,13 @@ EX = ROOT / "examples"
 STANDARDS = ["peru", "chile", "colombia", "mexico"]
 # (subcomando, archivo de entrada o None)
 CLI_CASES = [
-    ("demanda", "01-demanda-peru/input.json"),
-    ("demanda", "02-preset-chile/input.json"),
-    ("cobertura", "03-cobertura-levantamiento/input.json"),
-    ("ventilador", "04-red-ventilador/input.json"),
-    ("lmp", None),
+    ("demand", "01-demanda-peru/input.json"),
+    ("demand", "02-preset-chile/input.json"),
+    ("coverage", "03-cobertura-levantamiento/input.json"),
+    ("fan", "04-red-ventilador/input.json"),
+    ("gas-limits", None),
 ]
-STANDARD_FLAG = "--norma"
+STANDARD_FLAG = "--standard"
 
 _ARTICLE = re.compile(r"Arts?\. ?\d+|Anexo \d+|DS \d+|Decreto \d+|NOM-\d+")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")

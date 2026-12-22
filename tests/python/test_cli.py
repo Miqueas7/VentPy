@@ -187,7 +187,7 @@ class TestCmdLmp:
 
     @pytest.mark.parametrize("norma, standard, so2_ref", [
         ("colombia", "D1886_Colombia", "Decreto 1886 de 2015, Art. 39"),
-        ("mexico", "NOM023_Mexico", "NOM-010-STPS-2014, Tabla I.1, fila 317"),
+        ("mexico", "NOM023_Mexico", "NOM-010-STPS-2014, Table I.1, row 317"),
     ])
     def test_lmp_colombia_y_mexico_so2_sin_twa(self, capsys, norma, standard, so2_ref):
         exit_code = cli.main(["lmp", "--norma", norma, "--gas", "SO2", "--json"])

@@ -41,7 +41,7 @@ TEST_F(BlastingFlowTest, TypicalBlasting) {
     // Barrido: ANFO → 25 m/min (Art. 248) × 12 m² = 300
     EXPECT_NEAR(result.q_for_min_velocity, 300.0, 1e-9);
     EXPECT_DOUBLE_EQ(result.q_blasting, 6667.0);  // ceil(6.666,67)
-    EXPECT_EQ(result.governing_criterion, "dilucion NOx");
+    EXPECT_EQ(result.governing_criterion, "NOx dilution");
     EXPECT_DOUBLE_EQ(result.explosive_kg, 50.0);
     // gas_volume_per_kg solo fija el volumen reportado: 50 × 0,04 = 2 m³
     EXPECT_DOUBLE_EQ(result.total_gas_volume_m3, 2.0);
@@ -95,7 +95,7 @@ TEST_F(BlastingFlowTest, DilutionTimeExceedsMax_ContainsWarning) {
 
     auto result = BlastingFlowCalculator::calculate(params, default_config);
 
-    EXPECT_NE(result.regulation_ref.find("ADVERTENCIA"), std::string::npos);
+    EXPECT_NE(result.regulation_ref.find("WARNING"), std::string::npos);
 }
 
 // --- Validación: explosivo = 0 kg ---
@@ -167,7 +167,7 @@ TEST_F(BlastingFlowTest, SinVolumenDeGases_ModeloPorContaminante) {
     EXPECT_NEAR(result.q_for_co_dilution, 3840.0, 0.01);
     EXPECT_NEAR(result.q_for_nox_dilution, 8000.0, 0.01);
     EXPECT_DOUBLE_EQ(result.q_blasting, 8000.0);
-    EXPECT_EQ(result.governing_criterion, "dilucion NOx");
+    EXPECT_EQ(result.governing_criterion, "NOx dilution");
     // Sin sección ni longitud no hay criterios de frente que evaluar.
     EXPECT_DOUBLE_EQ(result.q_for_volume_exchange, 0.0);
     EXPECT_DOUBLE_EQ(result.q_for_min_velocity, 0.0);

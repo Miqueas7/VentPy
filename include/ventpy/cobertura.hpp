@@ -82,14 +82,14 @@ public:
     ) {
         (void)velocity_limits(params, config);  // valida params frente a la norma
         validation::require_positive(q_required_m3min,
-            "q_required_m3min [m3/min] - Caudal requerido de la zona");
+            "q_required_m3min [m3/min] - Required airflow of the zone");
 
         const bool has_direct = measurement.q_measured_m3min.has_value();
         const bool has_stations = !measurement.stations.empty();
         if (has_direct == has_stations) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: ZoneMeasurement debe tener "
-                "exactamente una fuente (q_measured_m3min O stations).");
+                "Domain error [VentPy]: ZoneMeasurement must have "
+                "exactly one source (q_measured_m3min OR stations).");
         }
 
         ZoneCoverageResult r;
@@ -98,7 +98,7 @@ public:
 
         if (has_direct) {
             validation::require_non_negative(*measurement.q_measured_m3min,
-                "q_measured_m3min [m3/min] - Caudal medido");
+                "q_measured_m3min [m3/min] - Measured airflow");
             r.q_measured_m3min = *measurement.q_measured_m3min;
         } else {
             for (const AirflowStation& s : measurement.stations) {
@@ -138,21 +138,21 @@ public:
         (void)velocity_limits(params, config);  // valida params frente a la norma
         if (zones.empty()) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: analyze_survey requiere al menos "
-                "una zona (levantamiento vacio).");
+                "Domain error [VentPy]: analyze_survey requires at least "
+                "one zone (empty survey).");
         }
         std::set<std::string> names;
         for (const ZoneSurvey& z : zones) {
             if (z.input.zone_type == ZoneType::GeneralMine) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: ZoneType::GeneralMine no es "
-                    "valido dentro del levantamiento (el total de mina lo "
-                    "calcula el analisis; evita doble conteo).");
+                    "Domain error [VentPy]: ZoneType::GeneralMine is not "
+                    "valid inside the survey (the mine total is "
+                    "computed by the analysis; this avoids double counting).");
             }
             if (!names.insert(z.zone_name).second) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: nombre de zona duplicado en "
-                    "el levantamiento: '" + z.zone_name + "'.");
+                    "Domain error [VentPy]: duplicate zone name in "
+                    "the survey: '" + z.zone_name + "'.");
             }
         }
 
@@ -163,9 +163,9 @@ public:
             VentilationDemandResult demand = governor.calculateTotalDemand(z.input);
             if (demand.q_total_m3min <= 0.0) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: la zona '" + z.zone_name +
-                    "' no genera requerimiento de ventilacion (q_total = 0) - revisar "
-                    "su VentilationInput (trabajadores/flota/voladura).");
+                    "Domain error [VentPy]: zone '" + z.zone_name +
+                    "' generates no airflow demand (q_total = 0) - check "
+                    "its VentilationInput (workers/fleet/blasting).");
             }
             ZoneCoverageResult zr = compare_zone(
                 demand.q_total_m3min, z.measurement, params, config);
@@ -177,29 +177,29 @@ public:
 
             if (!zr.compliant) {
                 std::ostringstream oss;
-                oss << "Zona '" << z.zone_name << "': DEFICIT de "
-                    << zr.deficit_m3min << " m3/min (cobertura "
+                oss << "Zone '" << z.zone_name << "': DEFICIT of "
+                    << zr.deficit_m3min << " m3/min (coverage "
                     << (zr.coverage_ratio * 100.0) << "%) - "
                     << regulation_reference(
                            RegulatoryTopic::CoverageZone, config);
                 r.warnings.push_back(oss.str());
             } else if (zr.near_deficit_warning) {
                 std::ostringstream oss;
-                oss << "Zona '" << z.zone_name << "': cobertura justa ("
+                oss << "Zone '" << z.zone_name << "': marginal coverage ("
                     << (zr.coverage_ratio * 100.0)
-                    << "%) por debajo del margen ingenieril";
+                    << "%) below the engineering margin";
                 r.warnings.push_back(oss.str());
             }
             if (zr.overventilated) {
                 std::ostringstream oss;
-                oss << "Zona '" << z.zone_name << "': sobre-ventilada ("
+                oss << "Zone '" << z.zone_name << "': over-ventilated ("
                     << (zr.coverage_ratio * 100.0)
-                    << "%) - posible desperdicio de energia";
+                    << "%) - possible energy waste";
                 r.warnings.push_back(oss.str());
             }
             for (const StationResult& sr : zr.stations) {
                 if (!sr.velocity_ok) {
-                    r.warnings.push_back("Zona '" + z.zone_name + "', " + sr.warning);
+                    r.warnings.push_back("Zone '" + z.zone_name + "', " + sr.warning);
                 }
             }
             r.zones.push_back(std::move(zr));
@@ -255,9 +255,9 @@ public:
         }
         if (!(v_min < v_max)) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: la velocidad minima efectiva debe "
-                "ser menor que la maxima efectiva (revisar min_velocity_mpm y "
-                "max_velocity_mpm frente a los limites de la norma).");
+                "Domain error [VentPy]: the effective minimum velocity must "
+                "be lower than the effective maximum (check min_velocity_mpm and "
+                "max_velocity_mpm against the limits of the standard).");
         }
         return {v_min, v_max};
     }
@@ -266,15 +266,15 @@ private:
     /// Valida umbrales del análisis (frontera).
     static void validate_params(const CoverageParams& p) {
         validation::require_non_negative(p.warning_margin,
-            "warning_margin - Margen de advertencia de cobertura");
+            "warning_margin - Coverage warning margin");
         if (!(p.overventilation_factor > 1.0)) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: overventilation_factor debe ser > 1.");
+                "Domain error [VentPy]: overventilation_factor must be > 1.");
         }
         validation::require_non_negative(p.min_velocity_mpm,
-            "min_velocity_mpm [m/min] - Velocidad minima (0 = la de la norma)");
+            "min_velocity_mpm [m/min] - Minimum velocity (0 = that of the standard)");
         validation::require_non_negative(p.max_velocity_mpm,
-            "max_velocity_mpm [m/min] - Velocidad maxima (0 = la de la norma)");
+            "max_velocity_mpm [m/min] - Maximum velocity (0 = that of the standard)");
     }
 
     /// Evalúa una estación: caudal Q = A × v × 60 y velocidad frente a los
@@ -286,9 +286,9 @@ private:
         const RegulatoryConfig& config
     ) {
         validation::require_positive(s.area_m2,
-            "area_m2 [m2] - Seccion de la estacion de aforo");
+            "area_m2 [m2] - Cross-sectional area of the measuring station");
         validation::require_non_negative(s.velocity_mps,
-            "velocity_mps [m/s] - Velocidad medida en la estacion");
+            "velocity_mps [m/s] - Velocity measured at the station");
 
         StationResult r;
         r.station_id = s.station_id;
@@ -308,13 +308,13 @@ private:
                         (r.velocity_mpm <= max_effective + VEL_TOL_MPM);
         if (!r.velocity_ok) {
             std::ostringstream oss;
-            oss << "Estacion '" << s.station_id << "': velocidad "
-                << r.velocity_mpm << " m/min fuera de rango [" << min_effective
+            oss << "Station '" << s.station_id << "': velocity "
+                << r.velocity_mpm << " m/min outside the range [" << min_effective
                 << ", ";
             if (std::isfinite(max_effective)) {
                 oss << max_effective;
             } else {
-                oss << "sin maximo";
+                oss << "no maximum";
             }
             oss << "] ("
                 << regulation_reference(
@@ -323,12 +323,12 @@ private:
             if (params.anfo_or_blasting_agents &&
                 config.standard() == RegulatoryStandard::DS024_Peru &&
                 r.velocity_mpm < min_effective) {
-                oss << "; minimo 25 m/min con ANFO u otros agentes de voladura";
+                oss << "; minimum 25 m/min with ANFO or other blasting agents";
             }
             if (!min_air_velocity_mpm(config.standard(), true) &&
                 params.min_velocity_mpm <= 0.0 &&
                 r.velocity_mpm < min_effective) {
-                oss << "; minimo de 15 m/min por criterio de ingenieria";
+                oss << "; minimum of 15 m/min as an engineering criterion";
             }
             oss << ")";
             r.warning = oss.str();

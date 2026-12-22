@@ -29,7 +29,7 @@ class TestTablaFriccion:
         assert len(tabla) == 12
         for entry in tabla:
             assert entry.k > 0.0
-            assert "Tabla 5.1" in entry.biblio_ref
+            assert "Table 5.1" in entry.biblio_ref
             assert "McPherson" in entry.biblio_ref
 
     def test_friction_factor_for_valores_conocidos(self):
@@ -200,7 +200,7 @@ class TestDuctoEconomico:
         eco = ventpy.DuctSizingCalculator.calculate_full(p, atm, eco_base())
         assert eco.feasible is True
         assert eco.selected_diameter_m == pytest.approx(1.22)
-        assert "economico" in eco.selection_criterion
+        assert "economic" in eco.selection_criterion
 
     def test_validaciones_economicas_lanzan(self):
         p = duct_base_params()
@@ -327,7 +327,7 @@ class TestFanOperatingPoint:
 
         assert r.converged is True
         assert r.stall_ok is False
-        assert any("ZONA DE STALL" in w for w in r.warnings)
+        assert any("STALL ZONE: the operating point" in w for w in r.warnings)
 
 
 def curva_red():

@@ -172,7 +172,7 @@ public:
     ) {
         // --- Validación de dominio ---
         validation::require_positive_int(num_workers, "num_workers");
-        validation::require_non_negative(altitude_masl, "altitude_masl [msnm]");
+        validation::require_non_negative(altitude_masl, "altitude_masl [m a.s.l.]");
 
         PersonnelFlowResult result;
         result.num_workers = num_workers;
@@ -187,7 +187,7 @@ public:
         result.min_velocity_check_mps = 0.0;
         result.regulation_ref =
             regulation_reference(RegulatoryTopic::PersonnelFlow, config) +
-            " [Gobernante: normativo]";
+            " [Governing: regulatory]";
         return result;
     }
 
@@ -293,28 +293,28 @@ private:
             if (altitude >= config.altitude_threshold_3()) {
                 oss << " + " << altitude_scale << " (>="
                     << static_cast<int>(config.altitude_threshold_3())
-                    << " msnm)";
+                    << " m a.s.l.)";
             } else if (altitude >= config.altitude_threshold_2()) {
                 oss << " + " << altitude_scale << " (>="
                     << static_cast<int>(config.altitude_threshold_2())
-                    << " msnm)";
+                    << " m a.s.l.)";
             } else if (altitude >= config.altitude_threshold_1()) {
                 oss << " + " << altitude_scale << " (>="
                     << static_cast<int>(config.altitude_threshold_1())
-                    << " msnm)";
+                    << " m a.s.l.)";
             }
         }
 
         // Indicar criterio gobernante
         double max_q = std::max({q_norm, q_o2, q_co2, q_vel});
         if (max_q == q_vel) {
-            oss << " [Gobernante: velocidad minima]";
+            oss << " [Governing: minimum velocity]";
         } else if (max_q == q_o2) {
-            oss << " [Gobernante: consumo O2]";
+            oss << " [Governing: oxygen consumption]";
         } else if (max_q == q_co2) {
-            oss << " [Gobernante: dilucion CO2]";
+            oss << " [Governing: CO2 dilution]";
         } else {
-            oss << " [Gobernante: normativo]";
+            oss << " [Governing: regulatory]";
         }
 
         return oss.str();

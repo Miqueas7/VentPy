@@ -122,7 +122,7 @@ TEST(DuctoEconomico, EligeCostoTotalMinimoNoElMenorDiametro) {
     auto eco = DuctSizingCalculator::calculate_full(p, atm, eco_base());
     EXPECT_TRUE(eco.feasible);
     EXPECT_DOUBLE_EQ(eco.selected_diameter_m, 1.22);   // costo total mínimo
-    EXPECT_NE(eco.selection_criterion.find("economico"), std::string::npos);
+    EXPECT_NE(eco.selection_criterion.find("economic"), std::string::npos);
 
     // Desglose auditable (verificado con calculo independiente)
     const auto& o107 = eco.options[6];

@@ -88,7 +88,7 @@ class TestEscala:
         else:
             # falla honesta: residual y advertencia presentes
             assert r.max_residual_m3min > 0.0
-            assert any("NO CONVERGIO" in w for w in r.warnings)
+            assert any("DID NOT CONVERGE" in w for w in r.warnings)
         assert seg < 60.0, f"demasiado lento: {seg:.2f} s"
 
     @pytest.mark.slow
@@ -100,7 +100,7 @@ class TestEscala:
             ok, nodo, bal = _kirchhoff_ok(r)
             assert ok, f"Kirchhoff roto en {nodo}: {bal}"
         else:
-            assert any("NO CONVERGIO" in w for w in r.warnings)
+            assert any("DID NOT CONVERGE" in w for w in r.warnings)
         assert seg < 120.0, f"demasiado lento: {seg:.2f} s"
 
 
@@ -128,7 +128,7 @@ class TestCondicionamiento:
             ancha = next(b for b in r.branches if b.branch_id == "ANCHA")
             assert abs(ancha.q_m3min) > abs(fina.q_m3min)
         else:
-            assert any("NO CONVERGIO" in w for w in r.warnings)
+            assert any("DID NOT CONVERGE" in w for w in r.warnings)
 
     @pytest.mark.parametrize("tolerancia", [0.6, 0.06, 0.006, 0.0006])
     def test_red_sin_ventilador_tiende_a_caudal_nulo(self, tolerancia):

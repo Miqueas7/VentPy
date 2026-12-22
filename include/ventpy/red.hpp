@@ -46,8 +46,8 @@ public:
 
         NetworkSolveResult result;
         result.biblio_ref =
-            "McPherson (2009), Cap. 7, sec. 7.3.2 'The Hardy Cross Technique' "
-            "(pp. 7-13 a 7-19); Kirchhoff sec. 7.2.1";
+            "McPherson (2009), Ch. 7, sec. 7.3.2 'The Hardy Cross Technique' "
+            "(pp. 7-13 to 7-19); Kirchhoff sec. 7.2.1";
 
         // --- Resistencia por ramal (XOR ya validado) ---
         for (const NetworkBranch& b : network.branches) {
@@ -74,9 +74,9 @@ public:
                            result.node_count + 1;
         if (meshes < 1) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: la red no tiene mallas (B - N + 1 = "
-                + std::to_string(meshes) + "). Modela la red CERRADA: el nodo "
-                "'superficie' debe cerrar el circuito de admision/retorno.");
+                "Domain error [VentPy]: the network has no meshes (B - N + 1 = "
+                + std::to_string(meshes) + "). Model the network as CLOSED: the "
+                "'surface' node must close the intake/return circuit.");
         }
         result.mesh_count = meshes;
 
@@ -173,8 +173,8 @@ public:
             if (!progressed) {
                 // no debería ocurrir en red conexa; defensa explícita
                 throw std::logic_error(
-                    "[VentPy] NetworkSolver: fallo interno inicializando "
-                    "continuidad (reportar como bug).");
+                    "[VentPy] NetworkSolver: internal failure initializing "
+                    "continuity (report as a bug).");
             }
         }
 
@@ -214,14 +214,14 @@ public:
         result.max_residual_m3min = max_dq * 60.0;
         if (nan_detected) {
             result.warnings.push_back(
-                "NO CONVERGIO: la iteracion produjo un valor no finito "
-                "(revisar resistencias y presiones de la red). Resultados NO "
-                "confiables.");
+                "DID NOT CONVERGE: the iteration produced a non-finite value "
+                "(check the network resistances and pressures). Results are NOT "
+                "reliable.");
         } else if (!result.converged) {
             std::ostringstream oss;
-            oss << "NO CONVERGIO en " << iter << " iteraciones (residual "
-                << result.max_residual_m3min << " m3/min > tolerancia "
-                << params.tolerance_m3min << "). Resultados NO confiables.";
+            oss << "DID NOT CONVERGE in " << iter << " iterations (residual "
+                << result.max_residual_m3min << " m3/min > tolerance "
+                << params.tolerance_m3min << "). Results are NOT reliable.";
             result.warnings.push_back(oss.str());
         }
 
@@ -242,7 +242,7 @@ public:
                 if (std::abs(result.branches[i].q_m3min) > 0.0) {
                     if (const auto fuera = airway_velocity_out_of_range(v_mpm, config)) {
                         std::ostringstream oss;
-                        oss << "Ramal '" << src.branch_id << "': velocidad "
+                        oss << "Branch '" << src.branch_id << "': velocity "
                             << v_mpm << " m/min " << *fuera;
                         result.branches[i].warnings.push_back(oss.str());
                         result.warnings.push_back(result.branches[i].warnings.back());
@@ -258,27 +258,27 @@ private:
     static void validate(const NetworkDefinition& n, const SolverParams& p) {
         if (n.branches.empty()) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: la red no tiene ramales.");
+                "Domain error [VentPy]: the network has no branches.");
         }
         validation::require_positive(p.tolerance_m3min,
-            "tolerance_m3min [m3/min] - Tolerancia de convergencia");
+            "tolerance_m3min [m3/min] - Convergence tolerance");
         validation::require_positive_int(p.max_iterations,
-            "max_iterations - Iteraciones maximas");
+            "max_iterations - Maximum iterations");
         std::set<std::string> ids;
         for (const NetworkBranch& b : n.branches) {
             if (b.branch_id.empty() || b.from_node.empty() || b.to_node.empty()) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: branch_id/from_node/to_node "
-                    "no pueden ser vacios.");
+                    "Domain error [VentPy]: branch_id/from_node/to_node "
+                    "must not be empty.");
             }
             if (!ids.insert(b.branch_id).second) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: branch_id duplicado: '" +
+                    "Domain error [VentPy]: duplicate branch_id: '" +
                     b.branch_id + "'.");
             }
             if (b.from_node == b.to_node) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: self-loop no soportado (ramal '" +
+                    "Domain error [VentPy]: self-loop not supported (branch '" +
                     b.branch_id + "').");
             }
             // La finitud se comprueba ANTES del XOR: un infinito satisface
@@ -287,22 +287,22 @@ private:
             // convergencia los daria por buenos).
             if (!std::isfinite(b.r_manual)) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: ramal '" + b.branch_id +
-                    "': r_manual debe ser un numero finito (recibido NaN o "
-                    "infinito).");
+                    "Domain error [VentPy]: branch '" + b.branch_id +
+                    "': r_manual must be a finite number (received NaN or "
+                    "infinity).");
             }
             const bool has_airway = b.airway.has_value();
             const bool has_manual = b.r_manual > 0.0;
             if (has_airway == has_manual) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: ramal '" + b.branch_id +
-                    "': la resistencia debe tener exactamente una fuente "
-                    "(airway O r_manual > 0).");
+                    "Domain error [VentPy]: branch '" + b.branch_id +
+                    "': the resistance must have exactly one source "
+                    "(airway OR r_manual > 0).");
             }
             validation::require_non_negative(b.fan_pressure_pa,
-                "fan_pressure_pa [Pa] - Presion de ventilador");
+                "fan_pressure_pa [Pa] - Fan pressure");
             validation::require_non_negative(b.q_initial_m3min,
-                "q_initial_m3min [m3/min] - Caudal inicial");
+                "q_initial_m3min [m3/min] - Initial airflow");
         }
     }
 
@@ -327,9 +327,9 @@ private:
         }
         if (visited.size() != nodes.size()) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: la red no es conexa (" +
-                std::to_string(visited.size()) + " de " +
-                std::to_string(nodes.size()) + " nodos alcanzables).");
+                "Domain error [VentPy]: the network is not connected (" +
+                std::to_string(visited.size()) + " of " +
+                std::to_string(nodes.size()) + " nodes reachable).");
         }
     }
 };

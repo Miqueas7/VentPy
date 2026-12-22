@@ -141,7 +141,7 @@ public:
 
         result.q_leakage = base_flow * factor;
         result.q_at_fan = base_flow + result.q_leakage;
-        result.notes = "Factor de fugas simplificado";
+        result.notes = "Simplified leakage factor";
 
         return result;
     }
@@ -222,16 +222,16 @@ private:
         std::ostringstream oss;
 
         if (result.total_leakage_factor > 0.30) {
-            oss << "ADVERTENCIA: Fugas elevadas (>"
+            oss << "WARNING: High leakage (>"
                 << static_cast<int>(result.total_leakage_factor * 100)
-                << "%). Revisar estado del sistema de ductos. ";
+                << "%). Check the condition of the duct system. ";
         }
 
         if (result.total_leakage_factor >= 0.80) {
-            oss << "CRITICO: Sistema de ductos muy deteriorado. ";
+            oss << "CRITICAL: Duct system severely deteriorated. ";
         }
 
-        oss << "Q_ventilador = " << safety_ceil(result.q_at_fan) << " m3/min";
+        oss << "Q_fan = " << safety_ceil(result.q_at_fan) << " m3/min";
 
         return oss.str();
     }

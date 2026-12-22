@@ -35,7 +35,7 @@ public:
         const DuctSizingParams& p, const AtmosphericParams& atm
     ) {
         DuctSizingResult r = evaluate_options(p, atm, nullptr);
-        r.selection_criterion = "tecnico: menor diametro comercial viable";
+        r.selection_criterion = "technical: smallest feasible commercial diameter";
         for (const DuctOptionResult& o : r.options) {
             if (o.rejection_reason.empty()) {
                 r.selected_diameter_m = o.diameter_m;
@@ -45,8 +45,8 @@ public:
         }
         if (!r.feasible) {
             r.warnings.push_back(
-                "Ningun diametro comercial cumple las restricciones "
-                "(revisar velocidad maxima, presion disponible o lista de diametros)");
+                "No commercial diameter meets the constraints "
+                "(check maximum velocity, available pressure or the list of diameters)");
         }
         return r;
     }
@@ -63,16 +63,16 @@ public:
         const EconomicParams& eco
     ) {
         validation::require_positive(eco.energy_cost_per_kwh,
-            "energy_cost_per_kwh [USD/kWh] - Tarifa de energia");
+            "energy_cost_per_kwh [USD/kWh] - Energy tariff");
         validation::require_positive(eco.duct_cost_per_m_per_m_diam,
-            "duct_cost_per_m_per_m_diam [USD/(m*m)] - Costo de ducto");
+            "duct_cost_per_m_per_m_diam [USD/(m*m)] - Duct cost");
         validation::require_positive(eco.operating_hours,
-            "operating_hours [h] - Horas de operacion");
+            "operating_hours [h] - Operating hours");
         validation::require_in_range(eco.fan_efficiency, 1e-9, 1.0,
             "fan_efficiency");
 
         DuctSizingResult r = evaluate_options(p, atm, &eco);
-        r.selection_criterion = "economico: costo total minimo entre viables";
+        r.selection_criterion = "economic: minimum total cost among feasible options";
         const double q_m3s = p.q_m3min / 60.0;
         double best_cost = 0.0;
         for (DuctOptionResult& o : r.options) {
@@ -89,8 +89,8 @@ public:
         }
         if (!r.feasible) {
             r.warnings.push_back(
-                "Ningun diametro comercial cumple las restricciones "
-                "(revisar velocidad maxima, presion disponible o lista de diametros)");
+                "No commercial diameter meets the constraints "
+                "(check maximum velocity, available pressure or the list of diameters)");
         }
         return r;
     }
@@ -101,12 +101,12 @@ private:
         const DuctSizingParams& p, const AtmosphericParams& atm,
         const EconomicParams* eco
     ) {
-        validation::require_positive(p.q_m3min,  "q_m3min [m3/min] - Caudal del ducto");
-        validation::require_positive(p.length_m, "length_m [m] - Longitud del ducto");
+        validation::require_positive(p.q_m3min,  "q_m3min [m3/min] - Duct airflow");
+        validation::require_positive(p.length_m, "length_m [m] - Duct length");
         validation::require_non_negative(p.max_velocity_mps,
-            "max_velocity_mps [m/s] - Velocidad maxima de ducto (0 = default)");
+            "max_velocity_mps [m/s] - Maximum duct velocity (0 = default)");
         validation::require_non_negative(p.available_pressure_pa,
-            "available_pressure_pa [Pa] - Presion disponible (0 = sin restriccion)");
+            "available_pressure_pa [Pa] - Available pressure (0 = no constraint)");
         // Tolerancia FP absoluta en fronteras: evita falsos rechazos por
         // artefactos de punto flotante en los limites de velocidad/presion
         constexpr double V_TOL = 1e-9;   // [m/s]
@@ -117,12 +117,12 @@ private:
             ? std::vector<double>{0.30, 0.40, 0.50, 0.60, 0.76, 0.91, 1.07, 1.22}
             : p.diameters_m;
         for (double d : diams)
-            validation::require_positive(d, "diameters_m [m] - Diametro comercial");
+            validation::require_positive(d, "diameters_m [m] - Commercial diameter");
         std::sort(diams.begin(), diams.end());
 
         DuctSizingResult r;
-        r.biblio_ref = "Fisica: McPherson (2009) Cap. 5 (Atkinson); defaults "
-                       "ingenieriles del proyecto (NO normativos)";
+        r.biblio_ref = "Physics: McPherson (2009) Ch. 5 (Atkinson); project engineering "
+                       "defaults (NOT regulatory)";
         const double q_m3s = p.q_m3min / 60.0;
 
         for (double d : diams) {
@@ -147,11 +147,11 @@ private:
                             o.pressure_drop_pa <= p.available_pressure_pa + P_TOL;
             if (!o.velocity_ok) {
                 std::ostringstream oss;
-                oss << "velocidad " << o.velocity_mps << " m/s > maximo " << vmax;
+                oss << "velocity " << o.velocity_mps << " m/s > maximum " << vmax;
                 o.rejection_reason = oss.str();
             } else if (!o.pressure_ok) {
                 std::ostringstream oss;
-                oss << "caida " << o.pressure_drop_pa << " Pa > disponible "
+                oss << "pressure drop " << o.pressure_drop_pa << " Pa > available "
                     << p.available_pressure_pa;
                 o.rejection_reason = oss.str();
             }

@@ -266,7 +266,7 @@ TEST_F(GovernorPolvoTermico, WarningsPrefijadasSubenAlGovernor) {
 
     bool aviso = false;
     for (const auto& w : result.warnings) {
-        if (w.find("Q_polvo: ") != std::string::npos &&
+        if (w.find("Q_Dust: ") != std::string::npos &&
             w.find("Anexo 15") != std::string::npos) {
             aviso = true;
         }
@@ -316,7 +316,7 @@ TEST_F(GovernorPolvoTermico, TermicoGobiernaE2E) {
     EXPECT_NE(result.thermal->regulation_ref.find("252"), std::string::npos);
     // Sin advertencia de estudio geotermico (VRT 34 <= target+10 = 38).
     for (const auto& w : result.thermal->warnings)
-        EXPECT_EQ(w.find("estudio"), std::string::npos);
+        EXPECT_EQ(w.find("study"), std::string::npos);
 }
 
 // GeneralMine: sumatoria de los factores. 10 trabajadores, atmospheric
@@ -471,7 +471,7 @@ VentilationInput frente_con_voladura() {
 
 bool hay_aviso(const VentilationDemandResult& r, const std::string& texto) {
     for (const auto& w : r.warnings)
-        if (w.find("maximo") != std::string::npos &&
+        if (w.find("maximum") != std::string::npos &&
             w.find(texto) != std::string::npos) return true;
     return false;
 }
@@ -534,7 +534,7 @@ TEST(GovernorSimultaneidad, PorDefectoRespetaLaNorma) {
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_diesel_m3min, 300.0);
     for (const auto& w : r.warnings)
-        EXPECT_EQ(w.find("simultaneidad"), std::string::npos) << w;
+        EXPECT_EQ(w.find("Simultaneity factor"), std::string::npos) << w;
 }
 
 TEST(GovernorSimultaneidad, MenorQueUnoAdvierteQueQuedaBajoLaNorma) {
@@ -543,7 +543,7 @@ TEST(GovernorSimultaneidad, MenorQueUnoAdvierteQueQuedaBajoLaNorma) {
     EXPECT_DOUBLE_EQ(r.q_diesel_m3min, 255.0);  // 300 × 0,85
     bool aviso = false;
     for (const auto& w : r.warnings)
-        aviso = aviso || (w.find("simultaneidad 0.85") != std::string::npos &&
+        aviso = aviso || (w.find("Simultaneity factor 0.85") != std::string::npos &&
                           w.find("Anexo 38") != std::string::npos);
     EXPECT_TRUE(aviso);
 }
@@ -585,7 +585,7 @@ TEST(GovernorAnexo38Madera, LosCuatroTramos) {
         const auto r = g.calculateTotalDemand(vi);
         EXPECT_DOUBLE_EQ(r.q_timber_m3min, q_ma) << pct;
         EXPECT_DOUBLE_EQ(r.q_governing_m3min, 30.0 + q_ma) << pct;
-        EXPECT_FALSE(tiene(r, "no incluye Q_Ma")) << pct;
+        EXPECT_FALSE(tiene(r, "does not include Q_Ma")) << pct;
     }
 }
 
@@ -609,7 +609,7 @@ TEST(GovernorAnexo38Madera, SinDatosAdvierteYValeCero) {
     VentilationInput vi = mina_peru_10();
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_timber_m3min, 0.0);
-    EXPECT_TRUE(tiene(r, "Anexo 38 lit. b: el total no incluye Q_Ma"));
+    EXPECT_TRUE(tiene(r, "Anexo 38 lit. b: the total does not include Q_Ma"));
 }
 
 TEST(GovernorAnexo38Madera, Validaciones) {
@@ -638,7 +638,7 @@ TEST(GovernorAnexo38Temperatura, QTeEntraEnElTotal) {
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 720.0);
     EXPECT_DOUBLE_EQ(r.q_governing_m3min, 960.0);
     EXPECT_DOUBLE_EQ(r.q_total_m3min, 1104.0);  // ceil(960 × 1,15)
-    EXPECT_FALSE(tiene(r, "no incluye Q_Te"));
+    EXPECT_FALSE(tiene(r, "does not include Q_Te"));
 }
 
 TEST(GovernorAnexo38Temperatura, SinNivelesAdvierte) {
@@ -647,7 +647,7 @@ TEST(GovernorAnexo38Temperatura, SinNivelesAdvierte) {
     vi.hot_levels.reset();
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 0.0);
-    EXPECT_TRUE(tiene(r, "Anexo 38 lit. c: el total no incluye Q_Te"));
+    EXPECT_TRUE(tiene(r, "Anexo 38 lit. c: the total does not include Q_Te"));
     VentilationInput negativo = mina_peru_10();
     negativo.hot_levels = -1;
     EXPECT_THROW((void)g.calculateTotalDemand(negativo), std::invalid_argument);
@@ -697,7 +697,7 @@ TEST(GovernorAnexo38Temperatura, OtrasNormasLosIgnoran) {
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_timber_m3min, 0.0);
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 0.0);
-    EXPECT_TRUE(tiene(r, "se ignoran"));
+    EXPECT_TRUE(tiene(r, "ignored"));
 }
 
 // ============================================================================
@@ -733,11 +733,11 @@ TEST(GovernorVelocidadMinima, AdvertenciaCitaLaNormaOElCriterio) {
 
     const auto cl = VentilationGovernor{RegulatoryConfig::chile()}.calculateTotalDemand(vi);
     EXPECT_FALSE(cl.velocity_ok);
-    EXPECT_TRUE(tiene(cl, "< minimo 15 m/min (DS 132, Art. 138 inc. 3"));
+    EXPECT_TRUE(tiene(cl, "< minimum 15 m/min (DS 132, Art. 138 inc. 3"));
 
     const auto co = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
     EXPECT_FALSE(co.velocity_ok);
-    EXPECT_TRUE(tiene(co, "< minimo 12 m/min (criterio de ingenieria"));
+    EXPECT_TRUE(tiene(co, "< minimum 12 m/min (engineering criterion"));
 }
 
 // Decreto 1886, Art. 56 par. 2: en tajos de carbón el máximo es 4,5 m/s.
@@ -757,9 +757,9 @@ TEST(GovernorCarbon, ColombiaTajoDeCarbonTopa270) {
     const double v = r.velocity_at_face_mps * 60.0;
     ASSERT_GT(v, 270.0);
     ASSERT_LT(v, 360.0);
-    EXPECT_TRUE(hay_aviso(r, "maximo 270"));
+    EXPECT_TRUE(hay_aviso(r, "maximum 270"));
     bool nota = false;
-    for (const auto& w : r.warnings) nota = nota || w.find("carbon") != std::string::npos;
+    for (const auto& w : r.warnings) nota = nota || w.find("coal") != std::string::npos;
     EXPECT_TRUE(nota);
 }
 
@@ -787,6 +787,6 @@ TEST(GovernorAvisos, DieselAvisaNO2ConPrefijo) {
     EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 639.0);
     bool aviso = false;
     for (const auto& w : result.warnings)
-        aviso = aviso || w.rfind("Q_Eq: Diluir el NO2", 0) == 0;
+        aviso = aviso || w.rfind("Q_Eq: Diluting exhaust NO2", 0) == 0;
     EXPECT_TRUE(aviso);
 }

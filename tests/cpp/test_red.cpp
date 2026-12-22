@@ -192,7 +192,7 @@ TEST(RedHardyCross, NoConvergenciaEsAuditable) {
     EXPECT_GT(r.max_residual_m3min, sp.tolerance_m3min);
     bool warned = false;
     for (const auto& w : r.warnings)
-        if (w.find("NO CONVERGIO") != std::string::npos) warned = true;
+        if (w.find("DID NOT CONVERGE") != std::string::npos) warned = true;
     EXPECT_TRUE(warned);
 }
 

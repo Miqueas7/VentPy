@@ -72,29 +72,29 @@ public:
         const RegulatoryConfig& config
     ) {
         validation::require_non_negative(p.heat_from_equipment_kw,
-            "heat_from_equipment_kw [kW] - Calor de equipos");
+            "heat_from_equipment_kw [kW] - Heat from equipment");
         validation::require_non_negative(p.heat_from_oxidation_kw,
-            "heat_from_oxidation_kw [kW] - Calor de oxidacion mineral");
+            "heat_from_oxidation_kw [kW] - Heat from mineral oxidation");
         validation::require_non_negative(p.depth_below_surface_m,
-            "depth_below_surface_m [m] - Profundidad");
+            "depth_below_surface_m [m] - Depth");
         validation::require_non_negative(p.geothermal_gradient_c_per_100m,
-            "geothermal_gradient_c_per_100m [C/100m] - Gradiente geotermico");
+            "geothermal_gradient_c_per_100m [C/100m] - Geothermal gradient");
         validation::require_non_negative(p.auto_compression_c_per_100m,
-            "auto_compression_c_per_100m [C/100m] - Autocompresion");
+            "auto_compression_c_per_100m [C/100m] - Autocompression");
         validation::require_positive(p.target_effective_temp_c,
-            "target_effective_temp_c [C] - Temperatura objetivo");
+            "target_effective_temp_c [C] - Target temperature");
         validation::require_in_range(p.target_effective_temp_c, 0.0,
             constants::TARGET_TEMP_MAX_C,
-            "target_effective_temp_c [C] - Temperatura objetivo");
+            "target_effective_temp_c [C] - Target temperature");
         validation::require_in_range(p.virgin_rock_temp_c,
             constants::ROCK_TEMP_MIN_C, constants::ROCK_TEMP_MAX_C,
-            "virgin_rock_temp_c [C] - Temperatura virgen de roca");
+            "virgin_rock_temp_c [C] - Virgin rock temperature");
         // se valida aquí porque la temperatura de entrada se usa antes que la densidad
         validation::require_in_range(atm.dry_bulb_temp_c,
             constants::AIR_TEMP_MIN_C, constants::AIR_TEMP_MAX_C,
-            "dry_bulb_temp_c [C] - Temperatura del aire de ingreso");
+            "dry_bulb_temp_c [C] - Intake air temperature");
         validation::require_non_negative(p.face_area_m2,
-            "face_area_m2 [m2] - Seccion de la labor");
+            "face_area_m2 [m2] - Cross-section of the working");
 
         ThermalFlowResult r;
 
@@ -118,10 +118,10 @@ public:
             p.geothermal_gradient_c_per_100m * p.depth_below_surface_m / 100.0;
         if (vrt_at_depth > p.target_effective_temp_c + 10.0) {
             std::ostringstream oss;
-            oss << "Temperatura virgen de roca proyectada a la profundidad ("
-                << vrt_at_depth << " C) supera el objetivo + 10 C ("
+            oss << "Virgin rock temperature projected at depth ("
+                << vrt_at_depth << " C) exceeds the target + 10 C ("
                 << (p.target_effective_temp_c + 10.0)
-                << " C): se recomienda estudio geotermico detallado";
+                << " C): a detailed geothermal study is recommended";
             r.warnings.push_back(oss.str());
         }
 
@@ -150,12 +150,12 @@ public:
                     RegulatoryTopic::ThermalInfeasibleNoFloor, config);
             }
             std::ostringstream oss;
-            oss << "INFACTIBLE por autocompresion: temperatura de entrada ("
-                << inlet_temp_bottom << " C) deja un ΔT disponible ("
+            oss << "INFEASIBLE due to autocompression: inlet temperature ("
+                << inlet_temp_bottom << " C) leaves an available ΔT ("
                 << r.delta_t_available
-                << " C) demasiado bajo (<= 0.5 C) — se requiere "
-                   "refrigeracion mecanica; la ventilacion sola no puede "
-                   "alcanzar el objetivo de " << p.target_effective_temp_c
+                << " C) that is too low (<= 0.5 C) — mechanical "
+                   "refrigeration is required; ventilation alone cannot "
+                   "reach the target of " << p.target_effective_temp_c
                 << " C";
             r.warnings.push_back(oss.str());
 
@@ -164,12 +164,12 @@ public:
             // balance térmico es factible o no.
             if (inlet_temp_bottom > 29.0) {
                 std::ostringstream oss2;
-                oss2 << "Temperatura de entrada (" << inlet_temp_bottom
-                    << " C) supera 29 C: remitir a evaluacion de estres "
-                       "termico WBGT ("
+                oss2 << "Inlet temperature (" << inlet_temp_bottom
+                    << " C) exceeds 29 C: refer to a WBGT heat stress "
+                       "assessment ("
                     << regulation_reference(
                            RegulatoryTopic::ThermalStressReferral, config)
-                    << "; no calculado por este calculador)";
+                    << "; not computed by this calculator)";
                 r.warnings.push_back(oss2.str());
             }
             return r;
@@ -214,12 +214,12 @@ public:
 
         if (inlet_temp_bottom > 29.0) {
             std::ostringstream oss;
-            oss << "Temperatura de entrada (" << inlet_temp_bottom
-                << " C) supera 29 C: remitir a evaluacion de estres termico "
-                   "WBGT ("
+            oss << "Inlet temperature (" << inlet_temp_bottom
+                << " C) exceeds 29 C: refer to a WBGT heat stress "
+                   "assessment ("
                 << regulation_reference(
                        RegulatoryTopic::ThermalStressReferral, config)
-                << "; no calculado por este calculador)";
+                << "; not computed by this calculator)";
             r.warnings.push_back(oss.str());
         }
 

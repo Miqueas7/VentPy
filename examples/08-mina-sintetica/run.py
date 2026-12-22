@@ -158,7 +158,7 @@ for nombre, std in ventpy.RegulatoryStandard.__members__.items():
         "q_personnel": r.q_personnel_m3min, "q_diesel": r.q_diesel_m3min,
         "q_total": r.q_total_m3min,
         "q_no2_check": r.diesel.q_for_nox_dilution,
-        "no2_warning": any(w.startswith("Q_Eq: Diluir el NO2") for w in r.warnings)}
+        "no2_warning": any(w.startswith("Q_Eq: Diluting exhaust NO2") for w in r.warnings)}
 
 # --- Resultados ----------------------------------------------------------------------
 print(f"Demanda total (Anexo 38): {demanda.q_total_m3min:.0f} m3/min "

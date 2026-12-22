@@ -74,15 +74,15 @@ public:
     ) {
         // --- Validaciones críticas ---
         validation::require_positive(params.explosive_kg,
-            "explosive_kg [kg] - Cantidad de explosivo por disparo");
+            "explosive_kg [kg] - Explosive quantity per blast");
         validation::require_positive(params.dilution_time_min,
-            "dilution_time_min [min] - Tiempo de dilucion (CRITICO: division por cero)");
+            "dilution_time_min [min] - Dilution time (CRITICAL: division by zero)");
         validation::require_positive(params.face_area_m2,
-            "face_area_m2 [m2] - Seccion del frente");
+            "face_area_m2 [m2] - Face cross-section");
         validation::require_positive(params.face_length_m,
-            "face_length_m [m] - Longitud de la labor");
+            "face_length_m [m] - Length of the working");
         validation::require_non_negative(params.gas_volume_per_kg,
-            "gas_volume_per_kg [m3/kg] - Volumen de gases por kg (0 = estimar)");
+            "gas_volume_per_kg [m3/kg] - Gas volume per kg (0 = estimate)");
 
         return by_contaminant(
             params,
@@ -108,11 +108,11 @@ public:
         const RegulatoryConfig& config
     ) {
         validation::require_positive(params.explosive_kg,
-            "explosive_kg [kg] - Cantidad de explosivo por disparo");
+            "explosive_kg [kg] - Explosive quantity per blast");
         validation::require_positive(params.dilution_time_min,
-            "dilution_time_min [min] - Tiempo de dilucion");
+            "dilution_time_min [min] - Dilution time");
         validation::require_non_negative(params.gas_volume_per_kg,
-            "gas_volume_per_kg [m3/kg] - Volumen de gases por kg (0 = estimar)");
+            "gas_volume_per_kg [m3/kg] - Gas volume per kg (0 = estimate)");
         return by_contaminant(params, 1.0, config);
     }
 
@@ -130,9 +130,9 @@ public:
         const BlastingParams& params
     ) {
         validation::require_positive(params.face_area_m2,
-            "face_area_m2 [m2] - Area promedio de labores (A del Anexo 38)");
+            "face_area_m2 [m2] - Average area of workings (A in Anexo 38)");
         validation::require_positive_int(params.blasting_levels,
-            "blasting_levels - Niveles en voladura (N del Anexo 38)");
+            "blasting_levels - Levels being blasted (N in Anexo 38)");
 
         const double v_mpm = *min_air_velocity_mpm(
             RegulatoryStandard::DS024_Peru, false,
@@ -148,7 +148,7 @@ public:
         result.regulation_ref =
             "DS 024-2016-EM, Anexo 38 num. 2 lit. e (Q_Ex = A x V x N; V = " +
             std::to_string(static_cast<int>(v_mpm)) +
-            " m/min del Art. 248)";
+            " m/min from Art. 248)";
         return result;
     }
 
@@ -166,9 +166,9 @@ private:
         const RegulatoryConfig& config
     ) {
         validation::require_non_negative(params.target_co_ppm,
-            "target_co_ppm [ppm] - Objetivo CO (0 = TWA de la norma)");
+            "target_co_ppm [ppm] - CO target (0 = the standard's TWA)");
         validation::require_non_negative(params.target_nox_ppm,
-            "target_nox_ppm [ppm] - Objetivo NOx (0 = TWA de la norma)");
+            "target_nox_ppm [ppm] - NOx target (0 = the standard's TWA)");
 
         BlastingFlowResult result;
         result.explosive_type = params.explosive_type;
@@ -330,10 +330,10 @@ private:
     ) {
         double max_q = std::max({q_co, q_nox, q_vol, q_vel});
 
-        if (max_q == q_co) return "dilucion CO";
-        if (max_q == q_nox) return "dilucion NOx";
-        if (max_q == q_vol) return "recambio volumetrico";
-        return "velocidad minima";
+        if (max_q == q_co) return "CO dilution";
+        if (max_q == q_nox) return "NOx dilution";
+        if (max_q == q_vol) return "volumetric air change";
+        return "minimum velocity";
     }
 
     /**
@@ -350,14 +350,14 @@ private:
         // Advertencia si el tiempo excede el tope configurado. Ninguna norma
         // implementada fija tiempo de dilución: la etiqueta lo declara.
         if (params.dilution_time_min > config.max_dilution_time()) {
-            oss << " [ADVERTENCIA: t=" << params.dilution_time_min
+            oss << " [WARNING: t=" << params.dilution_time_min
                 << "min > " << config.max_dilution_time() << "min ("
                 << regulation_reference(
                        RegulatoryTopic::BlastingDilutionTimeLimit, config)
                 << ")]";
         }
 
-        oss << " [Gobernante: " << result.governing_criterion << "]";
+        oss << " [Governing: " << result.governing_criterion << "]";
 
         return oss.str();
     }

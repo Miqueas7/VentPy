@@ -139,7 +139,7 @@ TEST(DieselNormaYAvisoNO2, PeruRigeLaNormaSinAviso) {
     EXPECT_NEAR(r.q_for_nox_dilution, 594.40, 0.05);
     EXPECT_DOUBLE_EQ(r.q_diesel, 900.0);
     EXPECT_TRUE(r.warnings.empty());
-    EXPECT_EQ(r.regulation_ref.find("dilucion"), std::string::npos);
+    EXPECT_EQ(r.regulation_ref.find("dilution"), std::string::npos);
 }
 
 TEST(DieselNormaYAvisoNO2, MexicoRigeLaNormaYAvisaNO2) {
@@ -186,6 +186,6 @@ TEST_F(DieselFlowTest, AltitudeCorrectionDeclaredAsEngineering) {
     const auto r = DieselFlowCalculator::calculate_full(
         fleet, atm, 1.0, RegulatoryConfig::mexico());
     EXPECT_NE(r.regulation_ref.find(
-                  "correccion por altitud a 2500 msnm (criterio de ingenieria)"),
+                  "altitude correction at 2500 m a.s.l. (engineering criterion)"),
               std::string::npos) << r.regulation_ref;
 }

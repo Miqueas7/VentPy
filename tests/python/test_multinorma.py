@@ -79,7 +79,7 @@ class TestLmp:
 
     @pytest.mark.parametrize("standard, marca", [
         (ventpy.RegulatoryStandard.D1886_Colombia, "Decreto 1886 de 2015, Art. 39"),
-        (ventpy.RegulatoryStandard.NOM023_Mexico, "NOM-010-STPS-2014, Tabla I.1"),
+        (ventpy.RegulatoryStandard.NOM023_Mexico, "NOM-010-STPS-2014, Table I.1"),
     ])
     def test_colombia_y_mexico_misma_tabla_de_gases(self, standard, marca):
         valores = {
@@ -109,7 +109,7 @@ class TestLmp:
         assert ch4.twa_8h == 1000.0 and ch4.ceiling is None
         o2 = ventpy.lmp_for(mex, ventpy.GasType.O2)
         assert o2.floor_min == 19.5 and o2.ceiling is None
-        assert "Criterio de ingenieria" in o2.regulation_ref
+        assert "Engineering criterion" in o2.regulation_ref
 
 
 class TestAnexo38:
@@ -139,7 +139,7 @@ class TestAnexo38:
         inp = self._mina()
         inp.zone_type = ventpy.ZoneType.DevelopmentFace
         r = gov.calculate_total_demand(inp)
-        assert any("maximo" in w and "Art. 248" in w for w in r.warnings)
+        assert any("maximum" in w and "Art. 248" in w for w in r.warnings)
 
 
 class TestCorreccionesNormativas:
@@ -164,7 +164,7 @@ class TestCorreccionesNormativas:
         vi.simultaneity_factor = 0.85
         r = gov.calculate_total_demand(vi)
         assert r.q_diesel_m3min == 255.0
-        assert any("simultaneidad 0.85" in w for w in r.warnings)
+        assert any("Simultaneity factor 0.85" in w for w in r.warnings)
 
     @pytest.mark.parametrize("pct, q_ma", [
         (10.0, 0.0), (30.0, 60.0), (50.0, 100.0), (80.0, 125.0)])
@@ -191,11 +191,11 @@ class TestCorreccionesNormativas:
         gov = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru())
         r = gov.calculate_total_demand(vi)
         assert r.q_temperature_m3min == 720.0
-        assert any("no incluye Q_Ma" in w for w in r.warnings)
+        assert any("does not include Q_Ma" in w for w in r.warnings)
         vi.hot_levels = None
         r = gov.calculate_total_demand(vi)
         assert r.q_temperature_m3min == 0.0
-        assert any("no incluye Q_Te" in w for w in r.warnings)
+        assert any("does not include Q_Te" in w for w in r.warnings)
 
     def test_objetivo_de_dilucion_de_la_norma(self):
         b = ventpy.BlastingParams()
@@ -251,4 +251,4 @@ class TestFueraDelPresetBase:
         inp.num_workers = 1200
         inp.coal_mine = True
         r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.colombia()).calculate_total_demand(inp)
-        assert any("maximo 270" in w for w in r.warnings)
+        assert any("maximum 270" in w for w in r.warnings)

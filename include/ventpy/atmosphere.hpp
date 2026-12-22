@@ -50,7 +50,7 @@ public:
     ) {
         validation::require_positive(pressure_kpa, "barometric_pressure_kpa");
         validation::require_in_range(temperature_c, constants::AIR_TEMP_MIN_C,
-            constants::AIR_TEMP_MAX_C, "temperatura del aire [C]");
+            constants::AIR_TEMP_MAX_C, "air temperature [C]");
 
         double pressure_pa = pressure_kpa * 1000.0;
         double temp_k = temperature_c + 273.15;
@@ -270,12 +270,12 @@ public:
 
         // Nota informativa
         if (params.altitude_masl > 4000.0) {
-            result.notes = "ALTITUD EXTREMA: Considerar efectos fisiologicos "
-                           "adicionales y posible necesidad de oxigeno suplementario.";
+            result.notes = "EXTREME ALTITUDE: consider additional physiological effects "
+                           "and the possible need for supplemental oxygen.";
         } else if (params.altitude_masl > 3000.0) {
-            result.notes = "Altitud elevada: Correcciones significativas aplicadas.";
+            result.notes = "High altitude: significant corrections applied.";
         } else {
-            result.notes = "Altitud moderada.";
+            result.notes = "Moderate altitude.";
         }
 
         return result;

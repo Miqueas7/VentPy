@@ -1,5 +1,5 @@
 {
- "demanda|01-demanda-peru/input.json|peru": {
+ "demand|01-demanda-peru/input.json|peru": {
   "exit": 0,
   "values": [
    240.0,
@@ -40,7 +40,7 @@
    ]
   ]
  },
- "demanda|01-demanda-peru/input.json|chile": {
+ "demand|01-demanda-peru/input.json|chile": {
   "exit": 0,
   "values": [
    180.0,
@@ -81,7 +81,7 @@
    ]
   ]
  },
- "demanda|01-demanda-peru/input.json|colombia": {
+ "demand|01-demanda-peru/input.json|colombia": {
   "exit": 0,
   "values": [
    180.0,
@@ -133,7 +133,7 @@
    ]
   ]
  },
- "demanda|01-demanda-peru/input.json|mexico": {
+ "demand|01-demanda-peru/input.json|mexico": {
   "exit": 0,
   "values": [
    183.0,
@@ -185,7 +185,7 @@
    ]
   ]
  },
- "demanda|02-preset-chile/input.json|peru": {
+ "demand|02-preset-chile/input.json|peru": {
   "exit": 0,
   "values": [
    240.0,
@@ -226,7 +226,7 @@
    ]
   ]
  },
- "demanda|02-preset-chile/input.json|chile": {
+ "demand|02-preset-chile/input.json|chile": {
   "exit": 0,
   "values": [
    180.0,
@@ -267,7 +267,7 @@
    ]
   ]
  },
- "demanda|02-preset-chile/input.json|colombia": {
+ "demand|02-preset-chile/input.json|colombia": {
   "exit": 0,
   "values": [
    180.0,
@@ -319,7 +319,7 @@
    ]
   ]
  },
- "demanda|02-preset-chile/input.json|mexico": {
+ "demand|02-preset-chile/input.json|mexico": {
   "exit": 0,
   "values": [
    183.0,
@@ -371,7 +371,7 @@
    ]
   ]
  },
- "cobertura|03-cobertura-levantamiento/input.json|peru": {
+ "coverage|03-cobertura-levantamiento/input.json|peru": {
   "exit": 2,
   "values": [
    552.0,
@@ -472,7 +472,7 @@
    ]
   ]
  },
- "cobertura|03-cobertura-levantamiento/input.json|chile": {
+ "coverage|03-cobertura-levantamiento/input.json|chile": {
   "exit": 0,
   "values": [
    414.0,
@@ -558,7 +558,7 @@
    ]
   ]
  },
- "cobertura|03-cobertura-levantamiento/input.json|colombia": {
+ "coverage|03-cobertura-levantamiento/input.json|colombia": {
   "exit": 0,
   "values": [
    414.0,
@@ -646,7 +646,7 @@
    ]
   ]
  },
- "cobertura|03-cobertura-levantamiento/input.json|mexico": {
+ "coverage|03-cobertura-levantamiento/input.json|mexico": {
   "exit": 0,
   "values": [
    414.0,
@@ -740,7 +740,7 @@
    ]
   ]
  },
- "ventilador|04-red-ventilador/input.json|peru": {
+ "fan|04-red-ventilador/input.json|peru": {
   "exit": 0,
   "values": [
    2797.4402293280987,
@@ -863,7 +863,7 @@
    ]
   ]
  },
- "ventilador|04-red-ventilador/input.json|chile": {
+ "fan|04-red-ventilador/input.json|chile": {
   "exit": 0,
   "values": [
    2797.4402293280987,
@@ -986,7 +986,7 @@
    ]
   ]
  },
- "ventilador|04-red-ventilador/input.json|colombia": {
+ "fan|04-red-ventilador/input.json|colombia": {
   "exit": 0,
   "values": [
    2797.4402293280987,
@@ -1109,7 +1109,7 @@
    ]
   ]
  },
- "ventilador|04-red-ventilador/input.json|mexico": {
+ "fan|04-red-ventilador/input.json|mexico": {
   "exit": 0,
   "values": [
    2797.4402293280987,
@@ -1232,7 +1232,7 @@
    ]
   ]
  },
- "lmp|None|peru": {
+ "gas-limits|None|peru": {
   "exit": 0,
   "values": [
    25.0,
@@ -1451,7 +1451,7 @@
    ]
   ]
  },
- "lmp|None|chile": {
+ "gas-limits|None|chile": {
   "exit": 0,
   "values": [
    44.0,
@@ -1658,7 +1658,7 @@
    ]
   ]
  },
- "lmp|None|colombia": {
+ "gas-limits|None|colombia": {
   "exit": 0,
   "values": [
    25.0,
@@ -1851,7 +1851,7 @@
    ]
   ]
  },
- "lmp|None|mexico": {
+ "gas-limits|None|mexico": {
   "exit": 0,
   "values": [
    25.0,

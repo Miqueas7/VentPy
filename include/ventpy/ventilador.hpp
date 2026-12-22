@@ -41,14 +41,14 @@ public:
     ) {
         validate_curve(curve);
         validation::require_positive(air_density_kg_m3,
-            "air_density_kg_m3 [kg/m3] - Densidad del aire");
+            "air_density_kg_m3 [kg/m3] - Air density");
         const auto& pts = curve.points;
         if (q_m3min < pts.front().q_m3min || q_m3min > pts.back().q_m3min) {
             std::ostringstream oss;
-            oss << "Error de dominio [VentPy]: q_m3min = " << q_m3min
-                << " fuera del rango del catalogo [" << pts.front().q_m3min
-                << ", " << pts.back().q_m3min << "] del ventilador '"
-                << curve.fan_id << "' (no se extrapola).";
+            oss << "Domain error [VentPy]: q_m3min = " << q_m3min
+                << " outside the catalog range [" << pts.front().q_m3min
+                << ", " << pts.back().q_m3min << "] of fan '"
+                << curve.fan_id << "' (no extrapolation).";
             throw std::invalid_argument(oss.str());
         }
         const double factor = air_density_kg_m3 / curve.rated_density_kg_m3;
@@ -61,7 +61,7 @@ public:
                 return p_cat * factor;   // McPherson ec. 10.28
             }
         }
-        throw std::logic_error("[VentPy] pressure_at: inalcanzable");
+        throw std::logic_error("[VentPy] pressure_at: unreachable");
     }
 
     /**
@@ -74,7 +74,7 @@ public:
     ) {
         validate_curve(curve);
         validation::require_positive(r_system_ns2m8,
-            "r_system_ns2m8 [Ns2/m8] - Resistencia del sistema");
+            "r_system_ns2m8 [Ns2/m8] - System resistance");
         validate_params(params);
 
         FanOperatingResult r;
@@ -92,10 +92,10 @@ public:
         const double f_lo = f(q_lo), f_hi = f(q_hi);
         if (!(f_lo > 0.0 && f_hi < 0.0)) {
             r.warnings.push_back(f_lo < 0.0
-                ? "Sin interseccion en catalogo: sistema demasiado resistivo "
-                  "(el punto de operacion caeria ANTES del primer punto de la curva)"
-                : "Sin interseccion en catalogo: sistema poco resistivo "
-                  "(el punto de operacion caeria MAS ALLA del ultimo punto)");
+                ? "No intersection within the catalog: system resistance too high "
+                  "(the operating point would fall BEFORE the first point of the curve)"
+                : "No intersection within the catalog: system resistance too low "
+                  "(the operating point would fall BEYOND the last point)");
             assess_stall(r, curve, params);   // pico informativo igual
             return r;                          // converged=false, in_curve_range=false
         }
@@ -138,8 +138,8 @@ public:
                 fan_idx = static_cast<int>(i);
         if (fan_idx < 0) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: fan_branch_id '" + fan_branch_id +
-                "' no existe en la red.");
+                "Domain error [VentPy]: fan_branch_id '" + fan_branch_id +
+                "' does not exist in the network.");
         }
 
         FanOperatingResult r;
@@ -151,8 +151,8 @@ public:
         NetworkDefinition net = network;
         if (net.branches[fan_idx].fan_pressure_pa > 0.0) {
             r.warnings.push_back(
-                "El fan_pressure_pa declarado en el ramal '" + fan_branch_id +
-                "' se ignora: lo gobierna la curva del ventilador.");
+                "The fan_pressure_pa declared on branch '" + fan_branch_id +
+                "' is ignored: the fan curve governs it.");
         }
 
         const double q_lo = curve.points.front().q_m3min;
@@ -202,20 +202,20 @@ public:
         if (last_net.converged &&
             last_net.branches[fan_idx].q_m3min < 0.0) {
             r.warnings.push_back(
-                "FLUJO INVERTIDO en el ramal del ventilador '" + fan_branch_id +
-                "': la red fuerza flujo contra el sentido del ventilador - el punto "
-                "de operacion NO es fisicamente valido (curva no aplica a flujo inverso).");
+                "REVERSED FLOW in the fan branch '" + fan_branch_id +
+                "': the network forces flow against the fan direction - the operating "
+                "point is NOT physically valid (the curve does not apply to reverse flow).");
             r.converged = false;
         }
         r.in_curve_range = r.converged && q_raw >= q_lo && q_raw <= q_hi;
         if (!r.converged) {
             r.warnings.push_back(
-                "NO CONVERGIO el punto fijo ventilador-red (o la red interna "
-                "no balanceo). Resultados NO confiables.");
+                "The fan-network fixed point DID NOT CONVERGE (or the inner network "
+                "did not balance). Results are NOT reliable.");
         } else if (!r.in_curve_range) {
             r.warnings.push_back(
-                "El punto de operacion quedo FUERA del rango del catalogo "
-                "(se uso clamp estabilizador): revisar seleccion del ventilador.");
+                "The operating point fell OUTSIDE the catalog range "
+                "(a stabilizing clamp was used): check the fan selection.");
         }
         assess_stall(r, curve, params);
         return r;
@@ -223,8 +223,8 @@ public:
 
 private:
     static constexpr const char* BIBLIO =
-        "McPherson (2009), Cap. 10 'Fans': ec. 10.28 (fan laws, densidad); "
-        "caracteristica de stall sec. 10.1";
+        "McPherson (2009), Ch. 10 'Fans': eq. 10.28 (fan laws, density); "
+        "stall characteristic sec. 10.1";
 
     // [Pa] ingenieril: cierre real curva-red (evita convergencia espuria por
     // sub-relajacion extrema). El solo-Δq puede caer bajo tolerancia mientras
@@ -233,11 +233,11 @@ private:
 
     static void validate_params(const FanOperatingParams& p) {
         validation::require_non_negative(p.stall_margin,
-            "stall_margin - Margen de stall en caudal");
+            "stall_margin - Stall margin in airflow");
         validation::require_in_range(p.under_relaxation, 1e-9, 1.0,
             "under_relaxation");
         validation::require_positive_int(p.max_iterations,
-            "max_iterations - Iteraciones del punto fijo");
+            "max_iterations - Fixed-point iterations");
     }
 
     /// Pico del catálogo y semántica de stall. El índice del pico no depende
@@ -259,8 +259,8 @@ private:
                     (r.q_m3min - r.q_peak_m3min) / r.q_peak_m3min;
             }
             r.warnings.push_back(
-                "Curva monotona decreciente en catalogo: sin zona de stall "
-                "observable (pico en el primer punto)");
+                "Monotonically decreasing curve within the catalog: no observable "
+                "stall zone (peak at the first point)");
             return;
         }
         if (!r.converged) return;   // sin punto de operación no hay veredicto
@@ -268,16 +268,16 @@ private:
         r.stall_ok = r.q_m3min >= r.q_peak_m3min * (1.0 + params.stall_margin);
         if (r.q_m3min <= r.q_peak_m3min) {
             std::ostringstream oss;
-            oss << "ZONA DE STALL: el punto de operacion (" << r.q_m3min
-                << " m3/min) esta en o a la izquierda del pico ("
-                << r.q_peak_m3min << " m3/min) - operacion inestable "
-                << "(McPherson Cap. 10, sec. 10.1)";
+            oss << "STALL ZONE: the operating point (" << r.q_m3min
+                << " m3/min) is at or to the left of the peak ("
+                << r.q_peak_m3min << " m3/min) - unstable operation "
+                << "(McPherson Ch. 10, sec. 10.1)";
             r.warnings.push_back(oss.str());
         } else if (!r.stall_ok) {
             std::ostringstream oss;
-            oss << "Margen de stall insuficiente: "
+            oss << "Insufficient stall margin: "
                 << (r.stall_margin_actual * 100.0) << "% < "
-                << (params.stall_margin * 100.0) << "% requerido";
+                << (params.stall_margin * 100.0) << "% required";
             r.warnings.push_back(oss.str());
         }
     }
@@ -285,20 +285,20 @@ private:
     static void validate_curve(const FanCurve& c) {
         if (c.points.size() < 2) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: FanCurve requiere al menos 2 "
-                "puntos de catalogo.");
+                "Domain error [VentPy]: FanCurve requires at least 2 "
+                "catalog points.");
         }
         validation::require_positive(c.rated_density_kg_m3,
-            "rated_density_kg_m3 [kg/m3] - Densidad de referencia de la curva");
+            "rated_density_kg_m3 [kg/m3] - Reference density of the curve");
         for (size_t i = 0; i < c.points.size(); ++i) {
             validation::require_non_negative(c.points[i].pressure_pa,
-                "pressure_pa [Pa] - Presion del punto de catalogo");
+                "pressure_pa [Pa] - Pressure of the catalog point");
             validation::require_positive(c.points[i].q_m3min,
-                "q_m3min [m3/min] - Caudal del punto de catalogo");
+                "q_m3min [m3/min] - Airflow of the catalog point");
             if (i > 0 && !(c.points[i].q_m3min > c.points[i - 1].q_m3min)) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: los puntos de FanCurve deben "
-                    "ser estrictamente crecientes en caudal.");
+                    "Domain error [VentPy]: FanCurve points must "
+                    "be strictly increasing in airflow.");
             }
         }
     }

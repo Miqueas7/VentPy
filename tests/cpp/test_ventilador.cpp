@@ -125,7 +125,7 @@ TEST(FanOperacion, ZonaDeStallDetectada) {
     EXPECT_FALSE(r.stall_ok);
     bool fuerte = false;
     for (const auto& w : r.warnings)
-        if (w.find("ZONA DE STALL") != std::string::npos) fuerte = true;
+        if (w.find("STALL ZONE: the operating point") != std::string::npos) fuerte = true;
     EXPECT_TRUE(fuerte);
 }
 
@@ -208,7 +208,7 @@ TEST(FanEnRed, FanPressureDeclaradoSeIgnoraConAdvertencia) {
     EXPECT_NEAR(r.q_m3min, 2797.440074748137, 1.0);   // mismo equilibrio
     bool aviso = false;
     for (const auto& w : r.warnings)
-        if (w.find("ignora") != std::string::npos) aviso = true;
+        if (w.find("is ignored") != std::string::npos) aviso = true;
     EXPECT_TRUE(aviso);
 }
 
@@ -265,7 +265,7 @@ TEST(FanEnRed, OmegaExtremoNoConvergeEspurio) {
     EXPECT_EQ(r.iterations, params_usados.max_iterations);
     bool no_convergio = false;
     for (const auto& w : r.warnings)
-        if (w.find("NO CONVERGIO") != std::string::npos) no_convergio = true;
+        if (w.find("DID NOT CONVERGE") != std::string::npos) no_convergio = true;
     EXPECT_TRUE(no_convergio);
 }
 
@@ -283,6 +283,6 @@ TEST(FanEnRed, FlujoInvertidoAdvierteYNoConverge) {
     EXPECT_FALSE(r.converged);
     bool aviso = false;
     for (const auto& w : r.warnings)
-        if (w.find("FLUJO INVERTIDO") != std::string::npos) aviso = true;
+        if (w.find("REVERSED FLOW") != std::string::npos) aviso = true;
     EXPECT_TRUE(aviso);
 }
