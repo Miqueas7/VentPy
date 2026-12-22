@@ -1,7 +1,8 @@
-"""Gráficos de VentPy para informes y cursos (requiere matplotlib y numpy).
+"""VentPy charts for reports and courses (requires matplotlib and numpy).
 
-Cada gráfico llama a las funciones de la librería y dibuja lo que devuelven.
-Uso: ``from ventpy import visualization as viz``.
+Each chart calls the library functions and draws what they return. Chart texts
+are in English by default; ``lang`` takes the two-letter ISO code for Spanish.
+Usage: ``from ventpy import visualization as viz``.
 """
 
 from . import _base, cobertura, criterios, demanda, red, ventilador

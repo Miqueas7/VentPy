@@ -130,7 +130,7 @@ class TestDieselFlow:
         r = ventpy.VentilationGovernor(cfg).calculate_total_demand(entrada)
         assert r.diesel.q_diesel == 639.0
         assert r.diesel.q_for_nox_dilution == pytest.approx(8916.0, abs=0.5)
-        assert any(w.startswith("Q_Eq: Diluir el NO2") for w in r.warnings)
+        assert any(w.startswith("Q_Eq: Diluting exhaust NO2") for w in r.warnings)
         assert r.diesel.warnings and "0.2 ppm" in r.diesel.warnings[0]
 
     def test_fraccion_no2_por_equipo(self):
@@ -187,7 +187,7 @@ class TestBlastingFlow:
         # 50 kg * 10 L/kg / (3e-6 * 30 min) / 1000 * 1.2 = 6666.67 -> 6667
         assert result.target_nox_ppm == 3.0
         assert result.q_blasting == 6667.0
-        assert result.governing_criterion == "dilucion NOx"
+        assert result.governing_criterion == "NOx dilution"
         # gas_volume_per_kg only sets the reported gas volume: 50 * 0.04
         assert result.total_gas_volume_m3 == 2.0
 
@@ -200,7 +200,7 @@ class TestBlastingFlow:
         result = ventpy.calculate_blasting_flow(params, default_config)
 
         assert result.q_blasting == 8000.0
-        assert result.governing_criterion == "dilucion NOx"
+        assert result.governing_criterion == "NOx dilution"
 
     def test_zero_dilution_time_raises(self, default_config):
         params = ventpy.BlastingParams()
@@ -579,10 +579,15 @@ class TestVisualization:
         """Test getting display labels."""
         from ventpy import visualization as viz
 
-        labels = viz.get_flow_labels()
+        labels = viz.get_flow_labels(lang='es')
         assert 'Personal' in labels['personnel']
         assert 'Diésel' in labels['diesel']
         assert 'Voladura' in labels['blasting']
+
+        english = viz.get_flow_labels()
+        assert 'Personnel' in english['personnel']
+        assert 'Diesel' in english['diesel']
+        assert 'Blasting' in english['blasting']
 
     def test_style_class(self):
         """Test VentPyStyle configuration."""

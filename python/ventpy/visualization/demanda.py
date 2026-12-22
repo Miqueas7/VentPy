@@ -53,6 +53,7 @@ from ._base import (
     np,
     plt,
 )
+from ._i18n import t
 
 
 # =============================================================================
@@ -60,7 +61,7 @@ from ._base import (
 # =============================================================================
 
 def _standard_name(result) -> str:
-    """Nombre de la norma del resultado; vacío si el resultado no la trae (un dict)."""
+    """Name of the result's standard; empty if the result does not carry it (a dict)."""
     standard = getattr(result, 'standard', None)
     return RegulatoryConfig.for_standard(standard).standard_name if standard is not None else ""
 
@@ -108,20 +109,13 @@ def extract_flow_data(result) -> Dict[str, float]:
     return data
 
 
-def get_flow_labels() -> Dict[str, str]:
-    """Get display labels for flow components."""
-    return {
-        'personnel': 'Personal (Q_Per)',
-        'diesel': 'Diésel (Q_Eq)',
-        'blasting': 'Voladura (Q_Exp)',
-        'dust': 'Polvo (Q_Dust)',
-        'thermal': 'Térmico (Q_Th)',
-        'timber': 'Madera (Q_Ma)',
-        'temperature': 'Temperatura (Q_Te)',
-        'leakage': 'Fugas (Q_Fug)',
-        'governing': 'Gobernante',
-        'total': 'Total',
-    }
+_FLOW_COMPONENTS = ('personnel', 'diesel', 'blasting', 'dust', 'thermal', 'timber',
+                    'temperature', 'leakage', 'governing', 'total')
+
+
+def get_flow_labels(*, lang: str = "en") -> Dict[str, str]:
+    """Get display labels for flow components, in the language ``lang``."""
+    return {c: t(f"flow.{c}", lang) for c in _FLOW_COMPONENTS}
 
 
 # =============================================================================
@@ -130,26 +124,29 @@ def get_flow_labels() -> Dict[str, str]:
 
 def plot_flow_comparison(
     result,
-    title: str = "Comparación de caudales de ventilación",
+    title: Optional[str] = None,
     unit: str = "m³/min",
     show_total: bool = True,
     show_leakage: bool = True,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
     """
     Create a bar chart comparing ventilation flow components.
     
     Args:
         result: VentilationDemandResult or dict with flow values
-        title: Chart title
+        title: Chart title (default: the standard title in ``lang``)
         unit: Unit label (m3/min, CFM, etc.)
         show_total: Whether to show total flow bar
         show_leakage: Whether to show leakage bar
         style: VentPyStyle configuration
         figsize: Figure size (width, height)
         ax: Existing axes to plot on (optional)
+        lang: Language of the chart texts: English (default) or Spanish, as a two-letter ISO code
         
     Returns:
         Tuple of (figure, axes)
@@ -157,7 +154,9 @@ def plot_flow_comparison(
     _check_matplotlib()
     
     data = extract_flow_data(result)
-    labels_map = get_flow_labels()
+    labels_map = get_flow_labels(lang=lang)
+    if title is None:
+        title = t("comparison.title", lang)
     
     # Select which components to show
     components = ['personnel', 'diesel', 'blasting', 'dust', 'thermal']
@@ -207,9 +206,9 @@ def plot_flow_comparison(
     # Formatting
     ax.set_xticks(x_pos)
     ax.set_xticklabels(labels, rotation=30, ha='right', fontsize=style.tick_fontsize)
-    ax.set_ylabel(f'Caudal [{unit}]', fontsize=style.label_fontsize)
+    ax.set_ylabel(t("axis.airflow_unit", lang, unit=unit), fontsize=style.label_fontsize)
     ax.set_title(title, fontsize=style.title_fontsize, fontweight='bold')
-    ax.grid(axis='y', linestyle='--', alpha=0.7, color=style.grid_color)
+    ax.yaxis.grid(True, linestyle='--', alpha=0.7, color=style.grid_color)
     ax.set_axisbelow(True)
     
     # desde 0, con aire arriba para la etiqueta de la barra más alta
@@ -221,20 +220,23 @@ def plot_flow_comparison(
 
 def plot_flow_breakdown(
     result,
-    title: str = "Distribución de la demanda de ventilación",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (8, 8),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
     """
     Create a pie chart showing the distribution of ventilation demand.
     
     Args:
         result: VentilationDemandResult or dict
-        title: Chart title
+        title: Chart title (default: the standard title in ``lang``)
         style: VentPyStyle configuration
         figsize: Figure size
         ax: Existing axes (optional)
+        lang: Language of the chart texts: English (default) or Spanish, as a two-letter ISO code
         
     Returns:
         Tuple of (figure, axes)
@@ -242,7 +244,9 @@ def plot_flow_breakdown(
     _check_matplotlib()
     
     data = extract_flow_data(result)
-    labels_map = get_flow_labels()
+    labels_map = get_flow_labels(lang=lang)
+    if title is None:
+        title = t("breakdown.title", lang)
     
     # Only include main demand components (not leakage/total)
     components = ['personnel', 'diesel', 'blasting', 'dust', 'thermal']
@@ -254,7 +258,7 @@ def plot_flow_breakdown(
     if not non_zero:
         warnings.warn("No positive flow values to display")
         fig, ax = plt.subplots(figsize=figsize)
-        ax.text(0.5, 0.5, 'Sin datos', ha='center', va='center', fontsize=14)
+        ax.text(0.5, 0.5, t("no_data", lang), ha='center', va='center', fontsize=14)
         return fig, ax
     
     components, values = zip(*non_zero)
@@ -297,9 +301,11 @@ def plot_flow_breakdown(
 def plot_altitude_corrections(
     altitude_range: Tuple[float, float] = (0, 5000),
     num_points: int = 50,
-    title: str = "Factores de corrección por altitud",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (12, 8),
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
     """
     Plot altitude correction factors for ventilation calculations.
@@ -308,20 +314,23 @@ def plot_altitude_corrections(
     - Atmospheric pressure ratio
     - Air density ratio
     - Volume correction factor
-    - Diesel de-rating factor
+    - Diesel derating factor
     
     Args:
         altitude_range: (min, max) altitude in masl
         num_points: Number of data points
-        title: Chart title
+        title: Chart title (default: the standard title in ``lang``)
         style: VentPyStyle configuration
         figsize: Figure size
+        lang: Language of the chart texts: English (default) or Spanish, as a two-letter ISO code
         
     Returns:
         Tuple of (figure, axes)
     """
     _check_matplotlib()
     _check_numpy()
+    if title is None:
+        title = t("altitude.title", lang)
     
     # Generate altitude points
     altitudes = np.linspace(altitude_range[0], altitude_range[1], num_points)
@@ -342,7 +351,6 @@ def plot_altitude_corrections(
     
     # Define altitude zones for background
     zone_limits = [0, 2000, 3000, 4000, 4500, altitude_range[1]]
-    zone_labels = ['Baja', 'Moderada', 'Elevada', 'Alta', 'Extrema']
     
     def add_altitude_zones(ax, y_range):
         """Add colored altitude zone backgrounds."""
@@ -356,11 +364,11 @@ def plot_altitude_corrections(
     # Plot 1: Pressure and Density Ratios
     ax1 = axes[0, 0]
     add_altitude_zones(ax1, (0.4, 1.0))
-    ax1.plot(altitudes, pressure_ratio, 'b-', linewidth=2, label='Presión P/P₀')
-    ax1.plot(altitudes, density_ratio, 'g--', linewidth=2, label='Densidad ρ/ρ₀')
-    ax1.set_xlabel('Altitud [msnm]', fontsize=style.label_fontsize)
-    ax1.set_ylabel('Relación [-]', fontsize=style.label_fontsize)
-    ax1.set_title('Presión y densidad relativas', fontsize=style.label_fontsize)
+    ax1.plot(altitudes, pressure_ratio, 'b-', linewidth=2, label=t("altitude.pressure", lang))
+    ax1.plot(altitudes, density_ratio, 'g--', linewidth=2, label=t("altitude.density", lang))
+    ax1.set_xlabel(t("axis.altitude", lang), fontsize=style.label_fontsize)
+    ax1.set_ylabel(t("altitude.ratio", lang), fontsize=style.label_fontsize)
+    ax1.set_title(t("altitude.relative_title", lang), fontsize=style.label_fontsize)
     ax1.legend(fontsize=style.legend_fontsize)
     ax1.grid(True, linestyle='--', alpha=0.5)
     ax1.set_xlim(altitude_range)
@@ -370,15 +378,15 @@ def plot_altitude_corrections(
     add_altitude_zones(ax2, (1.0, 2.0))
     ax2.plot(altitudes, volume_factor, 'r-', linewidth=2)
     ax2.fill_between(altitudes, 1.0, volume_factor, alpha=0.3, color='red')
-    ax2.set_xlabel('Altitud [msnm]', fontsize=style.label_fontsize)
-    ax2.set_ylabel('Factor [-]', fontsize=style.label_fontsize)
-    ax2.set_title('Factor de corrección volumétrica', fontsize=style.label_fontsize)
+    ax2.set_xlabel(t("axis.altitude", lang), fontsize=style.label_fontsize)
+    ax2.set_ylabel(t("altitude.factor", lang), fontsize=style.label_fontsize)
+    ax2.set_title(t("altitude.volume_title", lang), fontsize=style.label_fontsize)
     ax2.grid(True, linestyle='--', alpha=0.5)
     ax2.set_xlim(altitude_range)
     ax2.axhline(y=1.0, color='k', linestyle=':', alpha=0.5)
     if altitude_range[0] <= 4000 <= altitude_range[1]:
         f4000 = calculate_volume_correction_factor(4000.0)
-        ax2.annotate(f'{f4000:.2f}× a 4000 m', xy=(4000, f4000),
+        ax2.annotate(t("altitude.at_4000", lang, factor=f4000), xy=(4000, f4000),
                      xytext=(altitude_range[0] + 0.3 * (4000 - altitude_range[0]),
                              1.0 + 0.8 * (f4000 - 1.0)),
                      fontsize=10, arrowprops=dict(arrowstyle='->', color='black'))
@@ -387,12 +395,12 @@ def plot_altitude_corrections(
     ax3 = axes[1, 0]
     add_altitude_zones(ax3, (0.5, 1.0))
     ax3.plot(altitudes, derate_turbo * 100, color='purple', linewidth=2,
-             label='Turboalimentado')
+             label=t("altitude.turbo", lang))
     ax3.plot(altitudes, derate_natural * 100, color='purple', linestyle='--', linewidth=2,
-             label='Aspiración natural')
-    ax3.set_xlabel('Altitud [msnm]', fontsize=style.label_fontsize)
-    ax3.set_ylabel('Potencia disponible [%]', fontsize=style.label_fontsize)
-    ax3.set_title('Pérdida de potencia del motor diésel', fontsize=style.label_fontsize)
+             label=t("altitude.natural", lang))
+    ax3.set_xlabel(t("axis.altitude", lang), fontsize=style.label_fontsize)
+    ax3.set_ylabel(t("altitude.power", lang), fontsize=style.label_fontsize)
+    ax3.set_title(t("altitude.derate_title", lang), fontsize=style.label_fontsize)
     ax3.legend(fontsize=style.legend_fontsize)
     ax3.grid(True, linestyle='--', alpha=0.5)
     ax3.set_xlim(altitude_range)
@@ -402,9 +410,9 @@ def plot_altitude_corrections(
     ax4 = axes[1, 1]
     add_altitude_zones(ax4, (10, 22))
     ax4.plot(altitudes, o2_kpa, 'teal', linewidth=2)
-    ax4.set_xlabel('Altitud [msnm]', fontsize=style.label_fontsize)
-    ax4.set_ylabel('Presión parcial de O₂ [kPa]', fontsize=style.label_fontsize)
-    ax4.set_title('Disponibilidad de oxígeno', fontsize=style.label_fontsize)
+    ax4.set_xlabel(t("axis.altitude", lang), fontsize=style.label_fontsize)
+    ax4.set_ylabel(t("altitude.o2", lang), fontsize=style.label_fontsize)
+    ax4.set_title(t("altitude.o2_title", lang), fontsize=style.label_fontsize)
     ax4.grid(True, linestyle='--', alpha=0.5)
     ax4.set_xlim(altitude_range)
 
@@ -417,9 +425,11 @@ def plot_altitude_corrections(
 
 def create_dashboard(
     result,
-    title: str = "Resumen de ventilación",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (14, 10),
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, List[Any]]:
     """
     Create a comprehensive dashboard with multiple charts.
@@ -432,14 +442,17 @@ def create_dashboard(
     
     Args:
         result: VentilationDemandResult
-        title: Dashboard title
+        title: Dashboard title (default: the standard title in ``lang``)
         style: VentPyStyle configuration
         figsize: Figure size
+        lang: Language of the chart texts: English (default) or Spanish, as a two-letter ISO code
         
     Returns:
         Tuple of (figure, list of axes)
     """
     _check_matplotlib()
+    if title is None:
+        title = t("dashboard.title", lang)
     
     data = extract_flow_data(result)
     
@@ -457,42 +470,42 @@ def create_dashboard(
     ax_info = fig.add_subplot(2, 3, (5, 6))
     
     # 1. Bar chart
-    plot_flow_comparison(result, title="", style=style, ax=ax_bar)
-    ax_bar.set_title("Comparación de caudales", fontsize=style.label_fontsize, fontweight='bold')
+    plot_flow_comparison(result, title="", style=style, ax=ax_bar, lang=lang)
+    ax_bar.set_title(t("dashboard.bar_title", lang), fontsize=style.label_fontsize, fontweight='bold')
     
     # 2. Pie chart
-    plot_flow_breakdown(result, title="", style=style, ax=ax_pie)
-    ax_pie.set_title("Distribución (%)", fontsize=style.label_fontsize, fontweight='bold')
+    plot_flow_breakdown(result, title="", style=style, ax=ax_pie, lang=lang)
+    ax_pie.set_title(t("dashboard.pie_title", lang), fontsize=style.label_fontsize, fontweight='bold')
     
     # 3. Key Metrics Panel
     ax_metrics.set_facecolor(style.axes_facecolor)
     ax_metrics.axis('off')
     
     metrics_text = [
-        ("CAUDAL TOTAL", f"{data['total']:.1f} m³/min"),
+        (t("dashboard.total", lang), f"{data['total']:.1f} m³/min"),
         ("", f"{data['total'] * 35.3147:.0f} CFM"),
         ("", ""),
-        ("Gobernante", f"{data['governing']:.1f} m³/min"),
-        ("Fugas", f"{data['leakage']:.1f} m³/min"),
+        (t("flow.governing", lang), f"{data['governing']:.1f} m³/min"),
+        (t("leakage", lang), f"{data['leakage']:.1f} m³/min"),
     ]
     
     # Add governing factor if available
     if hasattr(result, 'governing_factor'):
         gf = getattr(result, 'governing_factor', 'N/A')
-        metrics_text.append(("Factor", str(gf)))
+        metrics_text.append((t("dashboard.factor", lang), str(gf)))
     
     y_pos = 0.95
-    for label, value in metrics_text:
+    for i, (label, value) in enumerate(metrics_text):
         if label:
             ax_metrics.text(0.1, y_pos, label + ":", fontsize=11, fontweight='bold',
                           transform=ax_metrics.transAxes, va='top')
         if value:
             ax_metrics.text(0.9, y_pos, value, fontsize=11,
                           transform=ax_metrics.transAxes, va='top', ha='right',
-                          color=style.colors['total'] if 'TOTAL' in label else style.text_color)
+                          color=style.colors['total'] if i == 0 else style.text_color)
         y_pos -= 0.12
     
-    ax_metrics.set_title("Métricas clave",fontsize=style.label_fontsize, 
+    ax_metrics.set_title(t("dashboard.metrics_title", lang), fontsize=style.label_fontsize, 
                         fontweight='bold', pad=10)
     
     # 4. Info Panel (warnings, notes)
@@ -504,7 +517,7 @@ def create_dashboard(
     # Get warnings if available
     warnings_list = getattr(result, 'warnings', []) if hasattr(result, 'warnings') else []
     if warnings_list:
-        info_lines.append("ADVERTENCIAS:")
+        info_lines.append(t("dashboard.warnings", lang))
         for w in warnings_list[:5]:  # Limit to 5
             info_lines.append(f"  ! {w}")
         info_lines.append("")
@@ -512,19 +525,19 @@ def create_dashboard(
     # Get notes if available
     notes = getattr(result, 'notes', '') if hasattr(result, 'notes') else ''
     if notes:
-        info_lines.append(f"Notas: {notes}")
+        info_lines.append(t("dashboard.notes", lang, notes=notes))
     
     # Regulatory reference
     norma = _standard_name(result)
     if norma:
         info_lines.append("")
-        info_lines.append(f"Normativa: {norma}")
+        info_lines.append(t("dashboard.standard", lang, name=norma))
     
-    info_text = '\n'.join(info_lines) if info_lines else "Sin advertencias"
+    info_text = '\n'.join(info_lines) if info_lines else t("dashboard.no_warnings", lang)
     ax_info.text(0.02, 0.95, info_text, fontsize=10, transform=ax_info.transAxes,
                 va='top', family='monospace',
                 bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
-    ax_info.set_title("Información y advertencias", fontsize=style.label_fontsize,
+    ax_info.set_title(t("dashboard.info_title", lang), fontsize=style.label_fontsize,
                      fontweight='bold', pad=10)
     
     plt.tight_layout()
@@ -539,29 +552,34 @@ def create_dashboard(
 
 def generate_html_report(
     result,
-    title: str = "Reporte de ventilación",
+    title: Optional[str] = None,
     include_charts: bool = True,
     style: VentPyStyle = DEFAULT_STYLE,
+    *,
+    lang: str = "en",
 ) -> str:
     """
     Generate an HTML report from ventilation calculation results.
     
     Args:
         result: VentilationDemandResult
-        title: Report title
+        title: Report title (default: the standard title in ``lang``)
         include_charts: Whether to embed charts as base64 images
         style: VentPyStyle configuration
+        lang: Language of the report texts: English (default) or Spanish, as a two-letter ISO code
         
     Returns:
         HTML string
     """
     data = extract_flow_data(result)
-    labels = get_flow_labels()
+    labels = get_flow_labels(lang=lang)
+    if title is None:
+        title = t("report.title", lang)
     
     # Start HTML
     html_parts = [
         "<!DOCTYPE html>",
-        "<html lang='es'>",
+        f"<html lang='{lang}'>",
         "<head>",
         "  <meta charset='UTF-8'>",
         f"  <title>{title}</title>",
@@ -591,19 +609,20 @@ def generate_html_report(
     
     # Key metrics section
     html_parts.extend([
-        "  <h2>Resultados principales</h2>",
+        f"  <h2>{t('report.results', lang)}</h2>",
         "  <div style='text-align: center;'>",
-        f"    <div class='metric-box'><div class='metric-value'>{data['total']:.1f}</div><div class='metric-label'>Caudal total (m³/min)</div></div>",
-        f"    <div class='metric-box'><div class='metric-value'>{data['total'] * 35.3147:.0f}</div><div class='metric-label'>Caudal total (CFM)</div></div>",
-        f"    <div class='metric-box'><div class='metric-value'>{data['governing']:.1f}</div><div class='metric-label'>Caudal gobernante (m³/min)</div></div>",
+        f"    <div class='metric-box'><div class='metric-value'>{data['total']:.1f}</div><div class='metric-label'>{t('report.total_m3min', lang)}</div></div>",
+        f"    <div class='metric-box'><div class='metric-value'>{data['total'] * 35.3147:.0f}</div><div class='metric-label'>{t('report.total_cfm', lang)}</div></div>",
+        f"    <div class='metric-box'><div class='metric-value'>{data['governing']:.1f}</div><div class='metric-label'>{t('report.governing_m3min', lang)}</div></div>",
         "  </div>",
     ])
     
     # Detailed breakdown table
     html_parts.extend([
-        "  <h2>Desglose de Caudales</h2>",
+        f"  <h2>{t('report.breakdown', lang)}</h2>",
         "  <table>",
-        "    <tr><th>Componente</th><th>Caudal (m³/min)</th><th>Caudal (CFM)</th><th>% del Gobernante</th></tr>",
+        f"    <tr><th>{t('report.component', lang)}</th><th>{t('report.airflow_m3min', lang)}</th>"
+        f"<th>{t('report.airflow_cfm', lang)}</th><th>{t('report.pct_governing', lang)}</th></tr>",
     ])
     
     governing = data['governing'] if data['governing'] > 0 else 1.0
@@ -616,54 +635,54 @@ def generate_html_report(
             )
     
     html_parts.extend([
-        f"    <tr style='font-weight: bold; background: #E8F5E9;'><td>Gobernante</td><td>{data['governing']:.2f}</td><td>{data['governing'] * 35.3147:.0f}</td><td>100%</td></tr>",
-        f"    <tr><td>Fugas</td><td>{data['leakage']:.2f}</td><td>{data['leakage'] * 35.3147:.0f}</td><td>-</td></tr>",
-        f"    <tr style='font-weight: bold; background: #1B4332; color: white;'><td>TOTAL</td><td>{data['total']:.2f}</td><td>{data['total'] * 35.3147:.0f}</td><td>-</td></tr>",
+        f"    <tr style='font-weight: bold; background: #E8F5E9;'><td>{labels['governing']}</td><td>{data['governing']:.2f}</td><td>{data['governing'] * 35.3147:.0f}</td><td>100%</td></tr>",
+        f"    <tr><td>{t('leakage', lang)}</td><td>{data['leakage']:.2f}</td><td>{data['leakage'] * 35.3147:.0f}</td><td>-</td></tr>",
+        f"    <tr style='font-weight: bold; background: #1B4332; color: white;'><td>{t('report.total_row', lang)}</td><td>{data['total']:.2f}</td><td>{data['total'] * 35.3147:.0f}</td><td>-</td></tr>",
         "  </table>",
     ])
     
     # Warnings
     warnings_list = getattr(result, 'warnings', []) if hasattr(result, 'warnings') else []
     if warnings_list:
-        html_parts.append("  <h2>Advertencias</h2>")
+        html_parts.append(f"  <h2>{t('report.warnings', lang)}</h2>")
         for w in warnings_list:
             html_parts.append(f"  <div class='warning'>{w}</div>")
     
     # Charts (if matplotlib available and requested)
     if include_charts and HAS_MATPLOTLIB:
-        html_parts.append("  <h2>Gráficos</h2>")
+        html_parts.append(f"  <h2>{t('report.charts', lang)}</h2>")
         
         # Generate bar chart
         try:
-            fig_bar, _ = plot_flow_comparison(result, style=style)
+            fig_bar, _ = plot_flow_comparison(result, style=style, lang=lang)
             buf = io.BytesIO()
             fig_bar.savefig(buf, format='png', dpi=100, bbox_inches='tight')
             buf.seek(0)
             import base64
             img_data = base64.b64encode(buf.read()).decode('utf-8')
             plt.close(fig_bar)
-            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='Gráfico de barras'></div>")
+            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='{t('report.bar_alt', lang)}'></div>")
         except Exception as e:
-            html_parts.append(f"  <p>Error al generar el gráfico: {e}</p>")
+            html_parts.append(f"  <p>{t('report.chart_error', lang, error=e)}</p>")
         
         # Generate pie chart
         try:
-            fig_pie, _ = plot_flow_breakdown(result, style=style, figsize=(6, 6))
+            fig_pie, _ = plot_flow_breakdown(result, style=style, figsize=(6, 6), lang=lang)
             buf = io.BytesIO()
             fig_pie.savefig(buf, format='png', dpi=100, bbox_inches='tight')
             buf.seek(0)
             img_data = base64.b64encode(buf.read()).decode('utf-8')
             plt.close(fig_pie)
-            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='Gráfico circular'></div>")
+            html_parts.append(f"  <div class='chart-container'><img src='data:image/png;base64,{img_data}' alt='{t('report.pie_alt', lang)}'></div>")
         except Exception as e:
-            html_parts.append(f"  <p>Error al generar el gráfico: {e}</p>")
+            html_parts.append(f"  <p>{t('report.chart_error', lang, error=e)}</p>")
     
     # Footer
     html_parts.extend([
         "  <div class='footer'>",
-        *([f"    <p><strong>Normativa:</strong> {_standard_name(result)}</p>"]
+        *([f"    <p><strong>{t('report.standard', lang)}</strong> {_standard_name(result)}</p>"]
           if _standard_name(result) else []),
-        "    <p>Generado con VentPy: cálculo de ventilación de minas subterráneas</p>",
+        f"    <p>{t('report.footer', lang)}</p>",
         "  </div>",
         "</div>",
         "</body>",
@@ -676,8 +695,10 @@ def generate_html_report(
 def save_report(
     result,
     filepath: str,
-    title: str = "Reporte de ventilación",
+    title: Optional[str] = None,
     include_charts: bool = True,
+    *,
+    lang: str = "en",
 ) -> None:
     """
     Save an HTML report to a file.
@@ -685,10 +706,11 @@ def save_report(
     Args:
         result: VentilationDemandResult
         filepath: Output file path (should end in .html)
-        title: Report title
+        title: Report title (default: the standard title in ``lang``)
         include_charts: Whether to embed charts
+        lang: Language of the report texts: English (default) or Spanish, as a two-letter ISO code
     """
-    html = generate_html_report(result, title=title, include_charts=include_charts)
+    html = generate_html_report(result, title=title, include_charts=include_charts, lang=lang)
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write(html)
 
@@ -698,7 +720,7 @@ def save_report(
 # =============================================================================
 
 def quick_bar(result, **kwargs) -> Tuple[Any, Any]:
-    """Quick bar chart with sensible defaults."""
+    """Quick bar chart with sensible defaults (``lang`` and the rest go through)."""
     return plot_flow_comparison(result, **kwargs)
 
 
@@ -721,14 +743,18 @@ def plot_personnel_flow_vs_altitude(
     standards: Sequence[Any] = ALL_STANDARDS,
     altitude_range: Tuple[float, float] = (0.0, 5000.0),
     num_points: int = 201,
-    title: str = "Caudal por persona según la altitud",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Caudal por persona (m³/min) contra altitud, una línea escalonada por norma."""
+    """Airflow per person (m³/min) against altitude, one stepped line per standard."""
     _check_matplotlib()
     _check_numpy()
+    if title is None:
+        title = t("personnel.title", lang)
     fig, ax = _axes(ax, figsize, style)
     altitudes = np.linspace(altitude_range[0], altitude_range[1], num_points)
     citas = []
@@ -736,9 +762,9 @@ def plot_personnel_flow_vs_altitude(
         cfg = RegulatoryConfig.for_standard(s)
         y = [calculate_personnel_flow(1, float(a), cfg).flow_per_person_base for a in altitudes]
         ax.plot(altitudes, y, drawstyle='steps-post', linewidth=2,
-                color=style.standard_colors.get(s), label=standard_label(s))
+                color=style.standard_colors.get(s), label=standard_label(s, lang=lang))
         citas.append(cfg.standard_name)
-    _style_axes(ax, style, title, 'Altitud [msnm]', 'Caudal por persona [m³/min]')
+    _style_axes(ax, style, title, t("axis.altitude", lang), t("personnel.axis", lang))
     ax.set_ylim(bottom=0)
     ax.legend(fontsize=style.legend_fontsize)
     _cite(fig, " · ".join(citas), style)
@@ -749,20 +775,24 @@ def plot_diesel_flow(
     hp_range: Tuple[float, float] = (50.0, 1000.0),
     num_points: int = 40,
     standards: Sequence[Any] = ALL_STANDARDS,
-    title: str = "Caudal diésel según la potencia",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
     altitude_masl: Optional[float] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Caudal para diluir los gases de un equipo diésel (disponibilidad y uso 1) contra su potencia.
+    """Airflow to dilute the exhaust of a diesel unit (availability and utilization 1) against its power.
 
-    Con ``altitude_masl`` agrega, en línea discontinua, el caudal por el factor normativo
-    corregido por altitud que aplica ``VentilationGovernor`` (``diesel.hp_factor_corrected``)
-    y anota en el título el factor de derrateo del motor a esa altitud.
+    With ``altitude_masl`` it adds, as a dashed line, the airflow from the regulatory factor
+    corrected for altitude that ``VentilationGovernor`` applies (``diesel.hp_factor_corrected``)
+    and notes in the legend title the engine derating factor at that altitude.
     """
     _check_matplotlib()
     _check_numpy()
+    if title is None:
+        title = t("diesel.title", lang)
     fig, ax = _axes(ax, figsize, style)
     potencias = np.linspace(hp_range[0], hp_range[1], num_points)
     citas = []
@@ -777,7 +807,7 @@ def plot_diesel_flow(
             y.append(r.q_diesel)
             ref = r.regulation_ref
         ax.plot(potencias, y, linewidth=2, color=style.standard_colors.get(s),
-                label=standard_label(s))
+                label=standard_label(s, lang=lang))
         if altitude_masl is not None:
             entrada = VentilationInput()
             entrada.zone_type = ZoneType.GeneralMine
@@ -790,18 +820,19 @@ def plot_diesel_flow(
             # el factor no depende de la potencia: Q = HP × factor corregido
             ax.plot(potencias, potencias * d.hp_factor_corrected, linewidth=2, linestyle='--',
                     color=style.standard_colors.get(s),
-                    label=f"{standard_label(s)} a {altitude_masl:g} msnm")
+                    label=t("diesel.at_altitude", lang, label=standard_label(s, lang=lang),
+                            altitude=altitude_masl))
             derrateo = d.altitude_derate_factor
-        citas.append(f"{standard_label(s)}: {ref}")
-    _style_axes(ax, style, title, 'Potencia del equipo [HP]', 'Caudal [m³/min]')
+        citas.append(f"{standard_label(s, lang=lang)}: {ref}")
+    _style_axes(ax, style, title, t("diesel.power_axis", lang), t("axis.airflow", lang))
     ax.set_ylim(bottom=0)
     if derrateo is None:
         ax.legend(fontsize=style.legend_fontsize)
     else:
-        citas.append(f"Corrección por altitud a {altitude_masl:g} msnm: criterio de ingeniería")
-        factor = f"{derrateo:.2f}".replace(".", ",")
+        citas.append(t("diesel.altitude_cite", lang, altitude=altitude_masl))
+        factor = f"{derrateo:.2f}".replace(".", t("decimal_sep", lang))
         ax.legend(fontsize=style.legend_fontsize, ncol=2, title_fontsize=style.legend_fontsize,
-                  title=f"A {altitude_masl:g} msnm el motor rinde {factor} de su potencia")
+                  title=t("diesel.derate", lang, altitude=altitude_masl, factor=factor))
     _cite(fig, " · ".join(citas), style)
     return fig, ax
 
@@ -811,21 +842,25 @@ def plot_demand_sensitivity(
     base: Dict[str, float],
     config: Any,
     variation: float = 0.2,
-    title: str = "Sensibilidad del caudal total",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Tornado: cuánto cambia ``q_total_m3min`` al bajar y subir cada parámetro.
+    """Tornado: how much ``q_total_m3min`` changes when each parameter goes down and up.
 
-    ``build_input`` recibe un dict con los valores (los de ``base`` con uno cambiado)
-    y devuelve el ``VentilationInput``; cada barra es un cálculo del Governor.
+    ``build_input`` takes a dict with the values (those of ``base`` with one changed)
+    and returns the ``VentilationInput``; each bar is one Governor calculation.
     """
     _check_matplotlib()
     if not 0 < variation < 1:
-        raise ValueError("variation debe estar entre 0 y 1 (por ejemplo 0.2 = ±20 %)")
+        raise ValueError("variation must be between 0 and 1 (for example 0.2 = ±20 %)")
     if not base:
-        raise ValueError("base no tiene parámetros que variar")
+        raise ValueError("base has no parameters to vary")
+    if title is None:
+        title = t("sensitivity.title", lang)
     governor = VentilationGovernor(config)
 
     def q_total(valores):
@@ -849,9 +884,9 @@ def plot_demand_sensitivity(
     ax.axvline(q0, color=style.text_color, linewidth=1)
     ax.set_yticks(range(len(filas)))
     ax.set_yticklabels([f[1] for f in filas])
-    _style_axes(ax, style, title, 'Caudal total [m³/min]', '')
+    _style_axes(ax, style, title, t("sensitivity.axis", lang), '')
     ax.legend(fontsize=style.legend_fontsize)
-    _cite(fig, f"Caudal base {q0:.1f} m³/min · {config.standard_name}", style)
+    _cite(fig, f"{t('sensitivity.base', lang, q=q0)} · {config.standard_name}", style)
     return fig, ax
 
 

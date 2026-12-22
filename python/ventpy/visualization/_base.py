@@ -1,4 +1,4 @@
-"""Estilo y utilidades comunes de los gráficos de VentPy."""
+"""Shared style and helpers for VentPy charts."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .._ventpy_core import RegulatoryStandard
+from ._i18n import t
 
 # Optional imports with graceful fallback
 try:
@@ -108,16 +109,16 @@ ALL_STANDARDS: Tuple[Any, ...] = (
 )
 
 _STANDARD_LABELS = {
-    RegulatoryStandard.DS024_Peru: "Perú",
-    RegulatoryStandard.DS132_Chile: "Chile",
-    RegulatoryStandard.D1886_Colombia: "Colombia",
-    RegulatoryStandard.NOM023_Mexico: "México",
+    RegulatoryStandard.DS024_Peru: "std.peru",
+    RegulatoryStandard.DS132_Chile: "std.chile",
+    RegulatoryStandard.D1886_Colombia: "std.colombia",
+    RegulatoryStandard.NOM023_Mexico: "std.mexico",
 }
 
 
-def standard_label(standard) -> str:
-    """Nombre corto del país de una norma (para leyendas)."""
-    return _STANDARD_LABELS[standard]
+def standard_label(standard, *, lang: str = "en") -> str:
+    """Short country name of a standard (for legends)."""
+    return t(_STANDARD_LABELS[standard], lang)
 
 
 # =============================================================================
@@ -143,7 +144,7 @@ def _check_numpy():
 
 
 def _axes(ax, figsize, style: VentPyStyle):
-    """Devuelve (fig, ax): usa el ax recibido o crea una figura nueva con el estilo."""
+    """Return (fig, ax): the given ax, or a new figure with the style."""
     if ax is not None:
         return ax.figure, ax
     fig, ax = plt.subplots(figsize=figsize, facecolor=style.figure_facecolor,
@@ -153,7 +154,7 @@ def _axes(ax, figsize, style: VentPyStyle):
 
 
 def _style_axes(ax, style: VentPyStyle, title: str, xlabel: str, ylabel: str) -> None:
-    """Título, etiquetas y rejilla con el estilo de VentPy."""
+    """Title, labels and grid in the VentPy style."""
     ax.set_title(title, fontsize=style.title_fontsize, fontweight='bold',
                  color=style.text_color)
     ax.set_xlabel(xlabel, fontsize=style.label_fontsize)
@@ -164,10 +165,10 @@ def _style_axes(ax, style: VentPyStyle, title: str, xlabel: str, ylabel: str) ->
 
 
 def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
-    """Cita normativa o bibliográfica al pie, sin tapar los ejes.
+    """Regulatory or bibliographic citation in the footer, clear of the axes.
 
-    Quita las notas entre corchetes de la librería ([Gobernante: …], [ADVERTENCIA: …]):
-    son diagnóstico del cálculo, no parte de la cita.
+    Drops the library's bracketed notes ([Governing: …], [WARNING: …]): they are
+    calculation diagnostics, not part of the citation.
     """
     text = re.sub(r"\s*\[[^\]]*\]", "", text or "").strip()
     if not text:
@@ -187,7 +188,7 @@ def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
 
 
 def _fit_cite(fig) -> None:
-    """Reparte la cita en líneas según el ancho actual y le reserva espacio abajo."""
+    """Wrap the citation to the current width and reserve room for it at the bottom."""
     cita = getattr(fig, '_ventpy_cita', None)
     if cita is None:
         return
@@ -203,11 +204,11 @@ def _fit_cite(fig) -> None:
         fig.subplots_adjust(bottom=max(fig.subplotpars.bottom, frac + 0.08))
 
 
-def _no_data(ax, message: str = "Sin datos") -> None:
-    """Marca un gráfico vacío con un texto y un aviso, sin lanzar excepción."""
-    ax.text(0.5, 0.5, message, ha='center', va='center', fontsize=12,
+def _no_data(ax, lang: str, key: str = "no_data") -> None:
+    """Mark an empty chart with a text (in ``lang``) and a warning, without raising."""
+    ax.text(0.5, 0.5, t(key, lang), ha='center', va='center', fontsize=12,
             transform=ax.transAxes, color='#757575')
-    warnings.warn(message, UserWarning, stacklevel=3)
+    warnings.warn(t(key, "en"), UserWarning, stacklevel=3)
 
 
 def show():
@@ -218,17 +219,17 @@ def show():
 
 def savefig(filepath: str, fig=None, width_cm: Optional[float] = None, dpi: int = 300,
             **kwargs) -> None:
-    """Guarda una figura para informes.
+    """Save a figure for reports.
 
-    Sin ``fig`` guarda la figura actual. Con ``width_cm`` (por ejemplo 16 para una
-    página A4 de Word) la reescala a ese ancho exacto conservando la proporción; sin
-    ``width_cm`` recorta los bordes en blanco (``bbox_inches='tight'``).
+    Without ``fig`` it saves the current figure. With ``width_cm`` (for example 16 for
+    an A4 Word page) it rescales the figure to that exact width, keeping the aspect
+    ratio; without ``width_cm`` it trims the blank margins (``bbox_inches='tight'``).
     """
     _check_matplotlib()
     fig = fig if fig is not None else plt.gcf()
     if width_cm is not None:
         if width_cm <= 0:
-            raise ValueError("width_cm debe ser positivo")
+            raise ValueError("width_cm must be positive")
         w, h = fig.get_size_inches()
         ancho = width_cm / 2.54
         fig.set_size_inches(ancho, ancho * h / w)

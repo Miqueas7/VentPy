@@ -1,4 +1,4 @@
-"""Gráficos de resistencia y red: curvas del sistema, pérdidas, esquema de red y perfil de presión."""
+"""Resistance and network charts: system curves, losses, network diagram and pressure profile."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from ._base import (
     np,
     plt,
 )
+from ._i18n import CIRCLE, TEXTS, t
 
 _GRIS = '#9E9E9E'
 
@@ -28,19 +29,23 @@ def plot_system_curves(
     fan_curve: Optional[Any] = None,
     air_density_kg_m3: Optional[float] = None,
     num_points: int = 100,
-    title: str = "Curvas del sistema",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Curvas P = R·(Q/60)² de varias resistencias (Ns²/m⁸), con la curva de un ventilador opcional."""
+    """Curves P = R·(Q/60)² for several resistances (Ns²/m⁸), with an optional fan curve."""
     _check_matplotlib()
     _check_numpy()
     if q_max_m3min <= 0:
-        raise ValueError("q_max_m3min debe ser positivo")
+        raise ValueError("q_max_m3min must be positive")
     malas = [k for k, r in resistances.items() if r <= 0]
     if malas:
-        raise ValueError(f"resistencias no positivas: {malas}")
+        raise ValueError(f"non-positive resistances: {malas}")
+    if title is None:
+        title = t("system.title", lang)
     fig, ax = _axes(ax, figsize, style)
     qs = np.linspace(0, q_max_m3min, num_points)
     for etiqueta, r in resistances.items():
@@ -51,8 +56,8 @@ def plot_system_curves(
         qf = np.linspace(min(cat), max(cat), num_points)
         ax.plot(qf, [FanCalculator.pressure_at(fan_curve, float(q), rho) for q in qf],
                 color=style.colors['total'], linewidth=2.5,
-                label=f"Ventilador {fan_curve.fan_id} ({rho:.3f} kg/m³)")
-    _style_axes(ax, style, title, 'Caudal [m³/min]', 'Presión [Pa]')
+                label=t("system.fan", lang, fan_id=fan_curve.fan_id, density=rho))
+    _style_axes(ax, style, title, t("axis.airflow", lang), t("axis.pressure", lang))
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
     ax.legend(fontsize=style.legend_fontsize)
@@ -62,70 +67,75 @@ def plot_system_curves(
 def plot_pressure_losses(
     results: Any,
     top: Optional[int] = None,
-    title: str = "Caída de presión por ramal",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Dónde se va la presión.
+    """Where the pressure goes.
 
-    Con un ``NetworkSolveResult``: Pareto de |ΔP| por ramal y % acumulado. Con una secuencia
-    de ``AirwayResistanceResult``: barras apiladas de fricción y choque por labor (ΔP repartida
-    según r_friction / r_total y r_shock / r_total).
+    With a ``NetworkSolveResult``: Pareto of |ΔP| per branch and cumulative %. With a sequence
+    of ``AirwayResistanceResult``: stacked friction and shock bars per working (ΔP split
+    by r_friction / r_total and r_shock / r_total).
     """
     _check_matplotlib()
+    if title is None:
+        title = t("losses.title", lang)
     fig, ax = _axes(ax, figsize, style)
     if hasattr(results, 'branches'):
         filas = sorted(((abs(b.pressure_drop_pa), b.branch_id) for b in results.branches),
                        reverse=True)[:top]
         if not filas:
-            _no_data(ax)
+            _no_data(ax, lang)
             return fig, ax
         xs = list(range(len(filas)))
         ax.bar(xs, [f[0] for f in filas], color=style.colors['personnel'],
-               edgecolor=style.bar_edgecolor, label='Caída de presión')
+               edgecolor=style.bar_edgecolor, label=t("pressure_drop", lang))
         ax.set_xticks(xs)
         ax.set_xticklabels([f[1] for f in filas], rotation=30, ha='right')
         total = sum(abs(b.pressure_drop_pa) for b in results.branches)
         acumulado = np.cumsum([f[0] for f in filas]) / total * 100
         ax2 = ax.twinx()
-        ax2.plot(xs, acumulado, 'o-', color=style.colors['dust'], label='% acumulado')
+        ax2.plot(xs, acumulado, marker=CIRCLE, linestyle='-', color=style.colors['dust'],
+                 label=t("losses.cumulative", lang))
         ax2.set_ylim(0, 105)
-        ax2.set_ylabel('% acumulado', fontsize=style.label_fontsize)
+        ax2.set_ylabel(t("losses.cumulative", lang), fontsize=style.label_fontsize)
         _cite(fig, results.biblio_ref, style)
     else:
         rs = list(results)
         if not rs:
-            _no_data(ax)
+            _no_data(ax, lang)
             return fig, ax
         xs = list(range(len(rs)))
         friccion = [r.pressure_drop_pa * r.r_friction / r.r_total for r in rs]
         choque = [r.pressure_drop_pa * r.r_shock / r.r_total for r in rs]
         ax.bar(xs, friccion, color=style.colors['personnel'], edgecolor=style.bar_edgecolor,
-               label='Fricción')
+               label=t("losses.friction", lang))
         ax.bar(xs, choque, bottom=friccion, color=style.colors['blasting'],
-               edgecolor=style.bar_edgecolor, label='Choque')
+               edgecolor=style.bar_edgecolor, label=t("losses.shock", lang))
         ax.set_xticks(xs)
         ax.set_xticklabels([r.airway_id for r in rs], rotation=30, ha='right')
         ax.legend(fontsize=style.legend_fontsize)
-    _style_axes(ax, style, title, '', 'Caída de presión [Pa]')
+    _style_axes(ax, style, title, '', t("axis.pressure_drop", lang))
     return fig, ax
 
 
-_SALIDA = "\0salida"   # copia del nodo raíz donde llega el aire de retorno
+_SALIDA = "\0exit"   # copia del nodo raíz donde llega el aire de retorno
 
 
 def _sentido(b) -> Tuple[str, str]:
-    """(origen, destino) en el sentido real del flujo."""
+    """(from, to) in the actual flow direction."""
     return (b.from_node, b.to_node) if b.q_m3min >= 0 else (b.to_node, b.from_node)
 
 
 def _ubicar(result, root: str) -> Tuple[Dict[str, Tuple[float, float]], str]:
-    """Columnas por el camino más largo desde la raíz siguiendo el flujo.
+    """Columns by the longest path from the root following the flow.
 
-    El aire que vuelve a la raíz llega a una copia suya a la derecha. Dentro de cada
-    columna, los nodos se ordenan por la altura media de sus predecesores.
-    Devuelve las posiciones y la raíz usada.
+    Air returning to the root arrives at a copy of it on the right. Within each
+    column, nodes are sorted by the mean height of their predecessors.
+    Returns the positions and the root used.
     """
     flechas = [_sentido(b) for b in result.branches]
     nodos = list(dict.fromkeys(n for f in flechas for n in f))
@@ -161,7 +171,7 @@ def _ubicar(result, root: str) -> Tuple[Dict[str, Tuple[float, float]], str]:
 
 
 def _tapa_un_nodo(pos, a: str, z: str, holgura: float = 0.2) -> bool:
-    """¿El tramo recto a→z pasa encima de otro nodo?"""
+    """Does the straight segment a→z pass over another node?"""
     (x1, y1), (x2, y2) = pos[a], pos[z]
     largo2 = (x2 - x1) ** 2 + (y2 - y1) ** 2
     if largo2 == 0:
@@ -178,9 +188,9 @@ def _tapa_un_nodo(pos, a: str, z: str, holgura: float = 0.2) -> bool:
 
 
 _COLOR_BY = {
-    'velocity': ('Velocidad [m/min]', lambda b: b.velocity_mps * 60 if b.velocity_mps > 0 else None),
-    'q': ('Caudal [m³/min]', lambda b: abs(b.q_m3min)),
-    'pressure': ('Caída de presión [Pa]', lambda b: abs(b.pressure_drop_pa)),
+    'velocity': ('axis.velocity_mpm', lambda b: b.velocity_mps * 60 if b.velocity_mps > 0 else None),
+    'q': ('axis.airflow', lambda b: abs(b.q_m3min)),
+    'pressure': ('axis.pressure_drop', lambda b: abs(b.pressure_drop_pa)),
 }
 
 
@@ -188,23 +198,28 @@ def plot_network(
     result: Any,
     coordinates: Optional[Dict[str, Tuple[float, float]]] = None,
     color_by: str = "velocity",
-    root: str = "superficie",
-    title: str = "Red de ventilación",
+    root: Optional[str] = None,
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (12, 8),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Esquema de la red resuelta.
+    """Diagram of the solved network.
 
-    El ancho de cada ramal sigue su caudal y la flecha va en el sentido del flujo. El color
-    sigue ``color_by`` (``velocity``, ``q`` o ``pressure``); un ramal sin área (velocidad
-    desconocida) va en gris. Un ramal con avisos va punteado y con su nombre en rojo.
-    Sin ``coordinates``, los nodos van en columnas siguiendo el flujo desde ``root`` y el
-    aire que vuelve a ``root`` llega a una copia suya a la derecha.
+    The width of each branch follows its airflow and the arrow points in the flow direction.
+    The color follows ``color_by`` (``velocity``, ``q`` or ``pressure``); a branch without an
+    area (unknown velocity) is grey. A branch with warnings is dashed, with its name in red.
+    Without ``coordinates``, nodes go in columns following the flow from ``root``, and air
+    returning to ``root`` arrives at a copy of it on the right. Without ``root``, the node
+    named "surface" or "superficie" is used, or else the start of the first branch.
     """
     _check_matplotlib()
     if color_by not in _COLOR_BY:
-        raise ValueError(f"color_by debe ser uno de {sorted(_COLOR_BY)}")
+        raise ValueError(f"color_by must be one of {sorted(_COLOR_BY)}")
+    if title is None:
+        title = t("network.title", lang)
     from matplotlib import colormaps
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import Normalize
@@ -213,14 +228,18 @@ def plot_network(
     ramales = list(result.branches)
     fig, ax = _axes(ax, figsize, style)
     if not ramales:
-        _no_data(ax)
+        _no_data(ax, lang)
         return fig, ax
     nodos = {n for b in ramales for n in (b.from_node, b.to_node)}
+    if root is None:
+        # el nodo de superficie se reconoce con su nombre en cualquiera de los dos idiomas
+        nombres = [textos["network.root"] for textos in TEXTS.values()]
+        root = next((n for n in nombres if n in nodos), nombres[0])
     raiz = None
     if coordinates is not None:
         faltan = sorted(n for n in nodos if n not in coordinates)
         if faltan:
-            raise ValueError("faltan coordenadas de los nodos " +
+            raise ValueError("missing coordinates for nodes " +
                              ", ".join(f"'{n}'" for n in faltan))
         pos = {n: tuple(coordinates[n]) for n in nodos}
     else:
@@ -231,6 +250,7 @@ def plot_network(
         return a, (_SALIDA if z == raiz and _SALIDA in pos else z)
 
     etiqueta, valor = _COLOR_BY[color_by]
+    etiqueta = t(etiqueta, lang)
     valores = {b.branch_id: valor(b) for b in ramales}
     conocidos = [v for v in valores.values() if v is not None]
     norma = Normalize(min(conocidos), max(conocidos)) if conocidos else Normalize(0, 1)
@@ -292,7 +312,7 @@ def plot_network(
     if conocidos:
         fig.colorbar(ScalarMappable(norm=norma, cmap=mapa), ax=ax, label=etiqueta)
     if not result.converged:
-        title += " — la red no convergió"
+        title += t("network.not_converged", lang)
     ax.set_title(title, fontsize=style.title_fontsize, fontweight='bold')
     _cite(fig, result.biblio_ref, style)
     return fig, ax
@@ -301,34 +321,38 @@ def plot_network(
 def plot_pressure_profile(
     result: Any,
     path: Sequence[str],
-    title: str = "Perfil de presión",
+    title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
 ) -> Tuple[Any, Any]:
-    """Presión acumulada a lo largo de un recorrido de nodos (0 en el primero).
+    """Cumulative pressure along a path of nodes (0 at the first one).
 
-    Cada tramo resta su caída en el sentido del recorrido y suma la presión de su ventilador.
-    Entre dos nodos con varios ramales se toma el de mayor caudal.
+    Each segment subtracts its drop in the path direction and adds its fan pressure.
+    Between two nodes with several branches, the one with the largest airflow is taken.
     """
     _check_matplotlib()
     if len(path) < 2:
-        raise ValueError("el recorrido necesita al menos dos nodos")
+        raise ValueError("the path needs at least two nodes")
+    if title is None:
+        title = t("profile.title", lang)
     acumulado = [0.0]
     for a, z in zip(path[:-1], path[1:]):
         candidatos = [b for b in result.branches if {b.from_node, b.to_node} == {a, z}]
         if not candidatos:
-            raise ValueError(f"no hay ramal entre '{a}' y '{z}'")
+            raise ValueError(f"no branch between '{a}' and '{z}'")
         b = max(candidatos, key=lambda c: abs(c.q_m3min))
         signo = 1.0 if (b.from_node, b.to_node) == (a, z) else -1.0
         acumulado.append(acumulado[-1] + signo * (b.fan_pressure_pa - b.pressure_drop_pa))
     fig, ax = _axes(ax, figsize, style)
     xs = list(range(len(path)))
-    ax.plot(xs, acumulado, 'o-', color=style.colors['total'], linewidth=2)
+    ax.plot(xs, acumulado, marker=CIRCLE, linestyle='-', color=style.colors['total'], linewidth=2)
     ax.axhline(0, color=style.text_color, linewidth=0.8, linestyle=':')
     ax.set_xticks(xs)
     ax.set_xticklabels(list(path))
-    _style_axes(ax, style, title, 'Nodo del recorrido', 'Presión relativa [Pa]')
+    _style_axes(ax, style, title, t("profile.node_axis", lang), t("profile.pressure_axis", lang))
     _cite(fig, result.biblio_ref, style)
     return fig, ax
 

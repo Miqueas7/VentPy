@@ -53,7 +53,7 @@ def test_savefig_width_cm_conserva_proporcion(viz, tmp_path):
 
 
 def test_standard_label(viz):
-    assert [viz.standard_label(s) for s in viz.ALL_STANDARDS] == [
+    assert [viz.standard_label(s, lang="es") for s in viz.ALL_STANDARDS] == [
         "Perú", "Chile", "Colombia", "México"]
     assert viz.ALL_STANDARDS[0] == RegulatoryStandard.DS024_Peru
 
@@ -79,10 +79,10 @@ def test_extract_incluye_anexo_38(viz):
     datos = viz.extract_flow_data(r)
     assert datos["timber"] == r.q_timber_m3min > 0
     assert datos["temperature"] == r.q_temperature_m3min
-    etiquetas = viz.get_flow_labels()
+    etiquetas = viz.get_flow_labels(lang="es")
     assert etiquetas["timber"] == "Madera (Q_Ma)"
     assert etiquetas["diesel"] == "Diésel (Q_Eq)"
-    fig, ax = viz.plot_flow_comparison(r)
+    fig, ax = viz.plot_flow_comparison(r, lang="es")
     assert "Madera (Q_Ma)" in [t.get_text() for t in ax.get_xticklabels()]
 
 
@@ -91,7 +91,7 @@ def _linea(ax, etiqueta):
 
 
 def test_altitud_usa_la_libreria(viz):
-    fig, axes = viz.plot_altitude_corrections(num_points=51)
+    fig, axes = viz.plot_altitude_corrections(num_points=51, lang="es")
     turbo = _linea(axes[1, 0], "Turboalimentado")
     i = list(turbo.get_xdata()).index(4000.0)
     assert turbo.get_ydata()[i] == pytest.approx(
@@ -109,16 +109,20 @@ def test_html_nombra_la_norma_del_resultado(viz):
     chile = ventpy.RegulatoryConfig.chile()
     r = ventpy.VentilationGovernor(chile).calculate_total_demand(_entrada_base())
     html = viz.generate_html_report(r, include_charts=False)
-    assert f"<strong>Normativa:</strong> {chile.standard_name}" in html
-    assert "Normativa:</strong> DS 024" not in html
+    assert f"<strong>Standard:</strong> {chile.standard_name}" in html
+    assert "Standard:</strong> DS 024" not in html
+    assert f"<strong>Normativa:</strong> {chile.standard_name}" in viz.generate_html_report(
+        r, include_charts=False, lang="es")
     fig, axes = viz.create_dashboard(r)
     textos = " ".join(t.get_text() for t in axes[3].texts)
-    assert f"Normativa: {chile.standard_name}" in textos
-    assert "Normativa: DS 024" not in textos
+    assert f"Standard: {chile.standard_name}" in textos
+    assert "Standard: DS 024" not in textos
+    fig, axes = viz.create_dashboard(r, lang="es")
+    assert f"Normativa: {chile.standard_name}" in " ".join(t.get_text() for t in axes[3].texts)
 
 
 def test_personal_por_altitud_sigue_escalones(viz):
-    fig, ax = viz.plot_personnel_flow_vs_altitude()
+    fig, ax = viz.plot_personnel_flow_vs_altitude(lang="es")
     assert len(ax.get_lines()) == 4
     peru = _linea(ax, "Perú")
     x, y = list(peru.get_xdata()), list(peru.get_ydata())
@@ -205,7 +209,7 @@ def test_voladura_restaura_params_y_coincide(viz):
     cfg = ventpy.RegulatoryConfig.peru()
     bp = _voladura()
     bp.dilution_time_min = 45.0
-    fig, ax = viz.plot_blasting_flow_vs_time(bp, cfg)
+    fig, ax = viz.plot_blasting_flow_vs_time(bp, cfg, lang="es")
     assert bp.dilution_time_min == 45.0
     linea = _linea(ax, "Q voladura")
     x = list(linea.get_xdata())
@@ -219,7 +223,7 @@ def test_voladura_omite_punto_invalido(viz):
     with pytest.warns(UserWarning):
         fig, ax = viz.plot_blasting_flow_vs_time(bp, ventpy.RegulatoryConfig.peru(),
                                                  times_min=[0.0, 30.0])
-    assert list(_linea(ax, "Q voladura").get_xdata()) == [30.0]
+    assert list(_linea(ax, "Q blasting").get_xdata()) == [30.0]
     assert bp.dilution_time_min == 30.0
 
 
@@ -232,7 +236,7 @@ def _polvo():
 
 def test_polvo_silice_por_norma(viz):
     dp = _polvo()
-    fig, (ax_ef, ax_si) = viz.plot_dust_flow(dp, ventpy.RegulatoryConfig.peru())
+    fig, (ax_ef, ax_si) = viz.plot_dust_flow(dp, ventpy.RegulatoryConfig.peru(), lang="es")
     assert dp.silica_content_percent == 5.0 and dp.suppression_efficiency == 0.7
     assert len(ax_si.get_lines()) == 4
     peru = _linea(ax_si, "Perú")
@@ -270,7 +274,7 @@ def test_termico_x_es_temperatura_de_ingreso(viz):
 def test_fugas_restaura_y_ventilador_mayor_que_frente(viz):
     vi = _entrada_base()
     vi.leakage_factor = 0.15
-    fig, ax = viz.plot_leakage(vi, ventpy.RegulatoryConfig.peru())
+    fig, ax = viz.plot_leakage(vi, ventpy.RegulatoryConfig.peru(), lang="es")
     assert vi.leakage_factor == 0.15
     ventilador = _linea(ax, "Q en el ventilador").get_ydata()
     frente = _linea(ax, "Q requerido").get_ydata()
@@ -284,18 +288,37 @@ def test_gases_alturas_y_unidades(viz):
     assert len(axes) == len(unidades)
     co_peru = ventpy.lmp_for(RegulatoryStandard.DS024_Peru, ventpy.GasType.CO).twa_8h
     alturas = [c.patches[0].get_height() for c in axes[0].containers
-               if c.get_label() == "Perú:CO"]
+               if c.get_label() == "Peru:CO"]
     assert alturas == [co_peru]
     with pytest.raises(ValueError):
         viz.plot_gas_limits(limit="xx")
 
 
-def test_termico_no_alcanzable_no_se_dibuja_como_cero(viz):
+def _avisos_del_nucleo_en_ingles(viz, monkeypatch):
+    """El gráfico reconoce el aviso del núcleo por su texto en inglés. El binario con que
+    corren estas pruebas puede emitirlo aún en español, así que se le entrega una copia del
+    resultado con el aviso ya en inglés."""
+    import types
+    real = viz.criterios.calculate_thermal_flow
+
+    def simulado(params, atm, config):
+        r = real(params, atm, config)
+        return types.SimpleNamespace(
+            inlet_temp_c=r.inlet_temp_c, q_thermal=r.q_thermal, regulation_ref=r.regulation_ref,
+            warnings=[w.replace("INFACTIBLE", "INFEASIBLE") for w in r.warnings])
+
+    monkeypatch.setattr(viz.criterios, "calculate_thermal_flow", simulado)
+
+
+def test_termico_no_alcanzable_no_se_dibuja_como_cero(viz, monkeypatch):
+    _avisos_del_nucleo_en_ingles(viz, monkeypatch)
     cfg = ventpy.RegulatoryConfig.peru()
     atm = ventpy.AtmosphericParams()
     atm.altitude_masl = 3000.0
     fig, ax = viz.plot_thermal_flow_vs_temperature(_termico(), atm, cfg)
     assert 0.0 not in list(ax.get_lines()[0].get_ydata())
+    assert any(p.get_label() == "Not achievable by ventilation" for p in ax.patches)
+    fig, ax = viz.plot_thermal_flow_vs_temperature(_termico(), atm, cfg, lang="es")
     assert any(p.get_label() == "No alcanzable por ventilación" for p in ax.patches)
 
 
@@ -331,7 +354,7 @@ def _atm(altitud):
 def test_ventilador_punto_y_curva_de_sitio(viz):
     curva = _curva_pico()
     r = ventpy.FanCalculator.operating_point(curva, 0.5, _atm(4000.0))
-    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5)
+    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5, lang="es")
     punto = _linea(ax, "Punto de operación")
     assert (punto.get_xdata()[0], punto.get_ydata()[0]) == (r.q_m3min, r.pressure_pa)
     sitio = _linea(ax, f"Curva a {r.air_density_kg_m3:.3f} kg/m³")
@@ -344,7 +367,7 @@ def test_ventilador_punto_y_curva_de_sitio(viz):
 
 
 def test_ventilador_altitud_baja_la_presion(viz):
-    fig, ax = viz.plot_fan_altitude(_curva_pico(), altitudes_masl=(0, 4000))
+    fig, ax = viz.plot_fan_altitude(_curva_pico(), altitudes_masl=(0, 4000), lang="es")
     baja, alta = _linea(ax, "0 msnm").get_ydata(), _linea(ax, "4000 msnm").get_ydata()
     assert all(a < b for a, b in zip(alta, baja))
 
@@ -378,7 +401,7 @@ def test_ducto_marca_elegido_y_rechazados(viz):
 def test_ducto_tecnico_sin_costos(viz):
     p, _ = _ducto()
     r = ventpy.DuctSizingCalculator.calculate(p, ventpy.AtmosphericParams())
-    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r)
+    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r, lang="es")
     assert "Selección técnica: sin costos" in [t.get_text() for t in ax_cost.texts]
     velocidad = ax_hyd.get_lines()[0]
     assert list(velocidad.get_ydata()) == [op.velocity_mps for op in r.options]
@@ -427,7 +450,7 @@ def test_estaciones_franja_de_la_norma(viz):
     chile = ventpy.RegulatoryConfig.chile()
     r = ventpy.CoverageCalculator.analyze_survey(
         [_zona("Tajo", velocidades=[25.0, 10.0, 200.0])], chile)
-    fig, ax = viz.plot_station_velocities(r, chile)
+    fig, ax = viz.plot_station_velocities(r, chile, lang="es")
     franja = next(p for p in ax.patches if p.get_label().startswith("Rango"))
     y0, y1 = franja.get_y(), franja.get_y() + franja.get_height()
     assert (y0, y1) == ventpy.CoverageCalculator.velocity_limits(ventpy.CoverageParams(), chile)
@@ -445,7 +468,7 @@ def test_estaciones_mexico_sin_maximo(viz):
 
 def test_balance_porcentaje_y_validaciones(viz):
     fig, (ax_q, ax_pct) = viz.plot_balance_by_year(
-        [2027, 2028, 2029], [100, 200, 300], [101, 190, 330], target_range=(100, 105))
+        [2027, 2028, 2029], [100, 200, 300], [101, 190, 330], target_range=(100, 105), lang="es")
     cobertura = _linea(ax_pct, "Cobertura")
     assert list(cobertura.get_ydata()) == pytest.approx([101.0, 95.0, 110.0])
     with pytest.raises(ValueError):
@@ -504,7 +527,7 @@ def test_curvas_sistema_formula(viz):
 
 def test_perdidas_pareto_ordenado(viz):
     r = _red_dos_mallas()
-    fig, ax = viz.plot_pressure_losses(r)
+    fig, ax = viz.plot_pressure_losses(r, lang="es")
     alturas = [b.get_height() for b in ax.containers[0]]
     assert alturas == sorted(alturas, reverse=True)
     assert sorted(alturas) == sorted(abs(b.pressure_drop_pa) for b in r.branches)
@@ -549,8 +572,9 @@ def test_red_sin_area_va_en_gris_y_no_convergida(viz):
     sp = ventpy.SolverParams()
     sp.max_iterations = 1
     r = ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams(), sp)
+    assert "no convergió" in viz.plot_network(r, lang="es")[1].get_title()
     fig, ax = viz.plot_network(r)
-    assert "no convergió" in ax.get_title()
+    assert "did not converge" in ax.get_title()
     p1 = next(p for p in ax.patches if p.get_gid() == "P1")
     assert p1.get_edgecolor() == to_rgba("#9E9E9E")
 
@@ -601,9 +625,10 @@ def test_ventilador_fuera_de_la_curva_no_revienta(viz):
     curva = _curva_pico()
     r = ventpy.FanCalculator.operating_point(curva, 50.0, _atm(4000.0))
     assert r.q_m3min == 0 and not r.in_curve_range
+    assert "fuera de la curva" in viz.plot_fan_operating_point(curva, r, lang="es")[1].get_title()
     fig, ax = viz.plot_fan_operating_point(curva, r)
-    assert "fuera de la curva" in ax.get_title()
-    assert not any(l.get_label().startswith("Sistema") for l in ax.get_lines())
+    assert "outside the curve" in ax.get_title()
+    assert not any(l.get_label().startswith("System") for l in ax.get_lines())
 
 
 def test_ducto_sin_opcion_viable_avisa(viz):
@@ -611,8 +636,9 @@ def test_ducto_sin_opcion_viable_avisa(viz):
     p.max_velocity_mps = 0.5
     r = ventpy.DuctSizingCalculator.calculate(p, ventpy.AtmosphericParams())
     assert not r.feasible
-    with pytest.warns(UserWarning, match="Sin opción viable"):
-        fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r)
+    # el aviso de Python va en inglés; el texto dibujado, en el idioma pedido
+    with pytest.warns(UserWarning, match="No feasible option"):
+        fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r, lang="es")
     textos = [t.get_text() for t in ax_cost.texts]
     assert "Sin opción viable" in textos
     assert "Selección técnica: sin costos" not in textos
@@ -630,7 +656,7 @@ def test_dos_graficos_en_una_figura_juntan_sus_citas(viz):
 
 def test_polvo_omite_eficiencia_invalida(viz):
     dp = _polvo()
-    with pytest.warns(UserWarning, match="omitido"):
+    with pytest.warns(UserWarning, match="skipped"):
         fig, (ax_ef, ax_si) = viz.plot_dust_flow(dp, ventpy.RegulatoryConfig.peru(),
                                                  efficiencies=[0.0, 0.5, 1.0])
     assert list(ax_ef.get_lines()[0].get_xdata()) == [0.0, 50.0]
@@ -643,7 +669,8 @@ def test_html_incluye_madera_y_temperatura(viz):
     vi.production_t_per_shift = 100.0
     r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
     assert r.q_timber_m3min > 0
-    assert "Madera (Q_Ma)" in viz.generate_html_report(r)
+    assert "Timber (Q_Ma)" in viz.generate_html_report(r)
+    assert "Madera (Q_Ma)" in viz.generate_html_report(r, lang="es")
 
 
 # --- Antes de la 0.4.0: textos, ancho exacto, barridos vacíos y lo que faltaba ---
@@ -652,13 +679,13 @@ def test_html_incluye_madera_y_temperatura(viz):
 def test_textos_del_reporte_y_dashboard_con_tildes(viz):
     r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
         _entrada_base())
-    html = viz.generate_html_report(r)
+    html = viz.generate_html_report(r, lang="es")
     for bien in ("<h1>Reporte de ventilación</h1>", "Resultados principales", "<h2>Gráficos</h2>",
                  "m³/min"):
         assert bien in html
     for mal in ("Graficos", "grafico", "m3/min", "High-performance"):
         assert mal not in html
-    fig, axes = viz.create_dashboard(r)
+    fig, axes = viz.create_dashboard(r, lang="es")
     assert axes[1].get_title() == "Métricas clave"
     assert not any("m3/min" in t.get_text() for t in axes[1].texts)
 
@@ -686,43 +713,45 @@ def test_savefig_width_cm_no_corta_etiquetas_de_figuras_sin_layout(viz, tmp_path
         assert caja.x0 >= lienzo.x0 - 1 and caja.x1 <= lienzo.x1 + 1, t.get_text()
 
 
-@pytest.mark.filterwarnings("ignore:.*omitido:UserWarning")
+@pytest.mark.filterwarnings("ignore:.*skipped:UserWarning")
 def test_barridos_sin_puntos_validos_dicen_sin_datos(viz):
     cfg = ventpy.RegulatoryConfig.peru()
     bp = _voladura()
     bp.explosive_kg = 0.0
-    with pytest.warns(UserWarning, match="Sin datos"):
+    with pytest.warns(UserWarning, match="No data"):
         fig, ax = viz.plot_blasting_flow_vs_time(bp, cfg, times_min=[10.0, 20.0])
-    assert "Sin datos" in [t.get_text() for t in ax.texts]
-    with pytest.warns(UserWarning, match="Sin datos"):
-        fig, ax = viz.plot_leakage(_entrada_base(), cfg, leakage_factors=[-0.5, 5.0])
+    assert "No data" in [t.get_text() for t in ax.texts]
+    with pytest.warns(UserWarning, match="No data"):
+        fig, ax = viz.plot_leakage(_entrada_base(), cfg, leakage_factors=[-0.5, 5.0], lang="es")
     assert "Sin datos" in [t.get_text() for t in ax.texts]
     tp = _termico()
     tp.depth_below_surface_m = -1.0
-    with pytest.warns(UserWarning, match="Sin datos"):
+    with pytest.warns(UserWarning, match="No data"):
         fig, ax = viz.plot_thermal_flow_vs_temperature(tp, ventpy.AtmosphericParams(), cfg,
                                                        temps_c=[15.0, 20.0])
-    assert "Sin datos" in [t.get_text() for t in ax.texts]
+    assert "No data" in [t.get_text() for t in ax.texts]
 
 
 def test_balance_vacio_da_error_claro(viz):
-    with pytest.raises(ValueError, match="al menos un año"):
+    with pytest.raises(ValueError, match="at least one year"):
         viz.plot_balance_by_year([], [], [])
 
 
-def test_termico_un_solo_punto_no_alcanzable_se_ve(viz):
+def test_termico_un_solo_punto_no_alcanzable_se_ve(viz, monkeypatch):
+    _avisos_del_nucleo_en_ingles(viz, monkeypatch)
     atm = ventpy.AtmosphericParams()
     atm.altitude_masl = 3000.0
     fig, ax = viz.plot_thermal_flow_vs_temperature(_termico(), atm, ventpy.RegulatoryConfig.peru(),
                                                    temps_c=[18.0, 19.0, 20.0])
-    franja = next(p for p in ax.patches if p.get_label() == "No alcanzable por ventilación")
+    franja = next(p for p in ax.patches if p.get_label() == "Not achievable by ventilation")
     fig.canvas.draw()
     assert franja.get_window_extent().width > 1
 
 
 def test_diesel_a_la_altitud_usa_el_factor_corregido_del_governor(viz):
     peru = RegulatoryStandard.DS024_Peru
-    fig, ax = viz.plot_diesel_flow(num_points=3, standards=(peru,), altitude_masl=4500.0)
+    fig, ax = viz.plot_diesel_flow(num_points=3, standards=(peru,), altitude_masl=4500.0,
+                                   lang="es")
     vi = ventpy.VentilationInput()
     vi.zone_type, vi.num_workers, vi.altitude_masl = ventpy.ZoneType.GeneralMine, 1, 4500.0
     f = ventpy.DieselFleet()
@@ -740,7 +769,8 @@ def test_diesel_a_la_altitud_usa_el_factor_corregido_del_governor(viz):
 def test_ducto_dibuja_la_velocidad_maxima(viz):
     p, e = _ducto()
     r = ventpy.DuctSizingCalculator.calculate_full(p, ventpy.AtmosphericParams(), e)
-    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r, max_velocity_mps=p.max_velocity_mps)
+    fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r, max_velocity_mps=p.max_velocity_mps,
+                                                   lang="es")
     limite = _linea(ax_hyd, "Velocidad máxima (25 m/s)")
     assert list(limite.get_ydata()) == [25.0, 25.0]
 
@@ -748,7 +778,312 @@ def test_ducto_dibuja_la_velocidad_maxima(viz):
 def test_ventilador_muestra_el_margen_de_stall(viz):
     curva = _curva_pico()
     r = ventpy.FanCalculator.operating_point(curva, 0.5, _atm(4000.0))
-    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5)
+    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5, lang="es")
     limite = _linea(ax, "Límite de stall (+10 %)")
     assert limite.get_xdata()[0] == pytest.approx(r.q_peak_m3min * 1.10)
     assert any(f"{100 * r.stall_margin_actual:+.0f} %" in t.get_text() for t in ax.texts)
+
+
+# --- Idioma de los gráficos: inglés por defecto, español con lang="es" ----------
+
+
+def _demanda():
+    return ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
+        _entrada_base())
+
+
+def _levantamiento(cfg):
+    return ventpy.CoverageCalculator.analyze_survey([_zona("Z1", velocidades=[25.0, 30.0])], cfg)
+
+
+def _punto_de_operacion():
+    curva = _curva_pico()
+    return curva, ventpy.FanCalculator.operating_point(curva, 0.5, _atm(4000.0))
+
+
+# Cada caso devuelve la figura; **kw lleva solo `lang` (o nada).
+CASOS = {
+    "plot_flow_comparison": lambda viz, **kw: viz.plot_flow_comparison(_demanda(), **kw)[0],
+    "plot_flow_breakdown": lambda viz, **kw: viz.plot_flow_breakdown(_demanda(), **kw)[0],
+    "plot_altitude_corrections": lambda viz, **kw: viz.plot_altitude_corrections(
+        num_points=11, **kw)[0],
+    "create_dashboard": lambda viz, **kw: viz.create_dashboard(_demanda(), **kw)[0],
+    "quick_bar": lambda viz, **kw: viz.quick_bar(_demanda(), **kw)[0],
+    "quick_pie": lambda viz, **kw: viz.quick_pie(_demanda(), **kw)[0],
+    "quick_dashboard": lambda viz, **kw: viz.quick_dashboard(_demanda(), **kw)[0],
+    "plot_personnel_flow_vs_altitude": lambda viz, **kw: viz.plot_personnel_flow_vs_altitude(
+        num_points=11, **kw)[0],
+    "plot_diesel_flow": lambda viz, **kw: viz.plot_diesel_flow(
+        num_points=3, altitude_masl=4500.0, **kw)[0],
+    "plot_demand_sensitivity": lambda viz, **kw: viz.plot_demand_sensitivity(
+        _builder, {"num_workers": 40.0, "face_area_m2": 16.0}, ventpy.RegulatoryConfig.peru(),
+        **kw)[0],
+    "plot_blasting_flow_vs_time": lambda viz, **kw: viz.plot_blasting_flow_vs_time(
+        _voladura(), ventpy.RegulatoryConfig.peru(), **kw)[0],
+    "plot_dust_flow": lambda viz, **kw: viz.plot_dust_flow(
+        _polvo(), ventpy.RegulatoryConfig.peru(), **kw)[0],
+    "plot_thermal_flow_vs_temperature": lambda viz, **kw: viz.plot_thermal_flow_vs_temperature(
+        _termico(), _atm(3000.0), ventpy.RegulatoryConfig.peru(), temps_c=[14.0, 16.0], **kw)[0],
+    "plot_leakage": lambda viz, **kw: viz.plot_leakage(
+        _entrada_base(), ventpy.RegulatoryConfig.peru(), **kw)[0],
+    "plot_gas_limits": lambda viz, **kw: viz.plot_gas_limits(**kw)[0],
+    "plot_coverage": lambda viz, **kw: viz.plot_coverage(
+        _levantamiento(ventpy.RegulatoryConfig.peru()), **kw)[0],
+    "plot_station_velocities": lambda viz, **kw: viz.plot_station_velocities(
+        _levantamiento(ventpy.RegulatoryConfig.chile()), ventpy.RegulatoryConfig.chile(),
+        **kw)[0],
+    "plot_station_velocities_mexico": lambda viz, **kw: viz.plot_station_velocities(
+        _levantamiento(ventpy.RegulatoryConfig.mexico()), ventpy.RegulatoryConfig.mexico(),
+        **kw)[0],
+    "plot_balance_by_year": lambda viz, **kw: viz.plot_balance_by_year(
+        [2027, 2028], [100, 200], [101, 190], target_range=(100, 105), **kw)[0],
+    "plot_system_curves": lambda viz, **kw: viz.plot_system_curves(
+        {"Drift": 0.02}, q_max_m3min=1200.0, fan_curve=_curva_pico(), **kw)[0],
+    "plot_pressure_losses": lambda viz, **kw: viz.plot_pressure_losses(
+        _red_dos_mallas(), **kw)[0],
+    "plot_pressure_losses_labores": lambda viz, **kw: viz.plot_pressure_losses(
+        [ventpy.AtkinsonCalculator.calculate(_galeria(), ventpy.AtmosphericParams(), 3000.0)],
+        **kw)[0],
+    "plot_network": lambda viz, **kw: viz.plot_network(_red_dos_mallas(), **kw)[0],
+    "plot_pressure_profile": lambda viz, **kw: viz.plot_pressure_profile(
+        _red_dos_mallas(), ["S", "A", "B", "S"], **kw)[0],
+    "plot_fan_operating_point": lambda viz, **kw: viz.plot_fan_operating_point(
+        *_punto_de_operacion(), **kw)[0],
+    "plot_fan_altitude": lambda viz, **kw: viz.plot_fan_altitude(
+        _curva_pico(), altitudes_masl=(0, 4000), **kw)[0],
+    "plot_duct_options": lambda viz, **kw: viz.plot_duct_options(
+        ventpy.DuctSizingCalculator.calculate_full(_ducto()[0], ventpy.AtmosphericParams(),
+                                                   _ducto()[1]),
+        max_velocity_mps=25.0, **kw)[0],
+}
+
+# Títulos y etiquetas de ejes tal como salían antes de existir `lang` (capturados del código).
+TITULOS_ES = {'create_dashboard': ['Resumen de ventilación',
+                      'Comparación de caudales',
+                      'Caudal [m³/min]',
+                      'Métricas clave',
+                      'Distribución (%)',
+                      'Información y advertencias'],
+ 'plot_altitude_corrections': ['Factores de corrección por altitud',
+                               'Presión y densidad relativas',
+                               'Altitud [msnm]',
+                               'Relación [-]',
+                               'Factor de corrección volumétrica',
+                               'Altitud [msnm]',
+                               'Factor [-]',
+                               'Pérdida de potencia del motor diésel',
+                               'Altitud [msnm]',
+                               'Potencia disponible [%]',
+                               'Disponibilidad de oxígeno',
+                               'Altitud [msnm]',
+                               'Presión parcial de O₂ [kPa]'],
+ 'plot_balance_by_year': ['Balance de aire por año', 'Caudal [m³/min]', 'Año', 'Cobertura [%]'],
+ 'plot_blasting_flow_vs_time': ['Caudal de voladura según el tiempo de dilución',
+                                'Tiempo de dilución [min]',
+                                'Caudal [m³/min]'],
+ 'plot_coverage': ['Cobertura por zona', 'Caudal [m³/min]'],
+ 'plot_demand_sensitivity': ['Sensibilidad del caudal total', 'Caudal total [m³/min]'],
+ 'plot_diesel_flow': ['Caudal diésel según la potencia',
+                      'Potencia del equipo [HP]',
+                      'Caudal [m³/min]'],
+ 'plot_duct_options': ['Selección de ducto',
+                       'Costo',
+                       'Diámetro [m]',
+                       'Velocidad [m/s]',
+                       'Caída de presión [Pa]'],
+ 'plot_dust_flow': ['Caudal de polvo',
+                    'Según la supresión',
+                    'Eficiencia de supresión [%]',
+                    'Caudal [m³/min]',
+                    'Según el contenido de sílice',
+                    'Sílice cristalina [%]',
+                    'Caudal [m³/min]'],
+ 'plot_fan_altitude': ['Curva del ventilador según la altitud', 'Caudal [m³/min]', 'Presión [Pa]'],
+ 'plot_fan_operating_point': ['Punto de operación del ventilador',
+                              'Caudal [m³/min]',
+                              'Presión [Pa]'],
+ 'plot_flow_breakdown': ['Distribución de la demanda de ventilación'],
+ 'plot_flow_comparison': ['Comparación de caudales de ventilación', 'Caudal [m³/min]'],
+ 'plot_gas_limits': ['Límites de exposición por norma (8 horas)', 'ppm', 'mínimo', '% en volumen'],
+ 'plot_leakage': ['Caudal en el ventilador según las fugas',
+                  'Factor de fugas [%]',
+                  'Caudal [m³/min]'],
+ 'plot_network': ['Red de ventilación'],
+ 'plot_personnel_flow_vs_altitude': ['Caudal por persona según la altitud',
+                                     'Altitud [msnm]',
+                                     'Caudal por persona [m³/min]'],
+ 'plot_pressure_losses': ['Caída de presión por ramal', 'Caída de presión [Pa]', '% acumulado'],
+ 'plot_pressure_losses_labores': ['Caída de presión por ramal', 'Caída de presión [Pa]'],
+ 'plot_pressure_profile': ['Perfil de presión', 'Nodo del recorrido', 'Presión relativa [Pa]'],
+ 'plot_station_velocities': ['Velocidad en estaciones de aforo', 'Velocidad [m/min]'],
+ 'plot_station_velocities_mexico': ['Velocidad en estaciones de aforo', 'Velocidad [m/min]'],
+ 'plot_system_curves': ['Curvas del sistema', 'Caudal [m³/min]', 'Presión [Pa]'],
+ 'plot_thermal_flow_vs_temperature': ['Caudal térmico según la temperatura',
+                                      'Temperatura de ingreso [°C]',
+                                      'Caudal [m³/min]'],
+ 'quick_bar': ['Comparación de caudales de ventilación', 'Caudal [m³/min]'],
+ 'quick_dashboard': ['Resumen de ventilación',
+                     'Comparación de caudales',
+                     'Caudal [m³/min]',
+                     'Métricas clave',
+                     'Distribución (%)',
+                     'Información y advertencias'],
+ 'quick_pie': ['Distribución de la demanda de ventilación']}
+
+
+def _hits(texto):
+    """Restos de español en un texto; el símbolo O₂ no cuenta (su «O» no es la conjunción)."""
+    from test_english_only import spanish_hits
+    return spanish_hits(texto.replace("O₂", ""))
+
+
+def _titulos_y_ejes(fig):
+    """Título general y, por cada eje, su título y sus etiquetas x e y (sin los vacíos)."""
+    textos = [fig.get_suptitle()]
+    for ax in fig.axes:
+        textos += [ax.get_title(), ax.get_xlabel(), ax.get_ylabel()]
+    return [s for s in textos if s]
+
+
+def _leyendas(fig):
+    textos = []
+    for ax in fig.axes:
+        leyenda = ax.get_legend()
+        if leyenda is not None:
+            textos += [leyenda.get_title().get_text()] + [t.get_text() for t in leyenda.get_texts()]
+    return [s for s in textos if s]
+
+
+@pytest.mark.parametrize("nombre", sorted(CASOS))
+def test_lang_es_conserva_titulos_y_ejes(viz, nombre):
+    assert _titulos_y_ejes(CASOS[nombre](viz, lang="es")) == TITULOS_ES[nombre]
+
+
+@pytest.mark.parametrize("nombre", sorted(CASOS))
+def test_por_defecto_los_graficos_salen_en_ingles(viz, nombre):
+    fig = CASOS[nombre](viz)
+    titulos = _titulos_y_ejes(fig)
+    assert titulos
+    assert _hits(" ".join(titulos + _leyendas(fig))) == []
+    assert _titulos_y_ejes(CASOS[nombre](viz, lang="en")) == titulos
+
+
+@pytest.mark.parametrize("nombre", sorted(CASOS))
+def test_lang_desconocido_da_error(viz, nombre):
+    with pytest.raises(ValueError, match="lang must be 'en' or 'es'"):
+        CASOS[nombre](viz, lang="fr")
+
+
+def test_textos_mismas_claves_y_mismos_campos_en_los_dos_idiomas():
+    from string import Formatter
+    from ventpy.visualization._i18n import TEXTS, t
+    assert TEXTS["en"].keys() == TEXTS["es"].keys()
+    assert set(TEXTS) == {"en", "es"}
+
+    def campos(texto):
+        return sorted(c for _, c, _, _ in Formatter().parse(texto) if c)
+
+    for clave in TEXTS["en"]:
+        assert campos(TEXTS["en"][clave]) == campos(TEXTS["es"][clave]), clave
+        assert _hits(TEXTS["en"][clave]) == [], clave
+    assert t("no_data", "es") == "Sin datos" and t("no_data", "en") == "No data"
+    assert t("stations.range", "es", v_min=15, v_max=150.5) == "Rango 15–150.5 m/min"
+    with pytest.raises(ValueError, match="lang must be 'en' or 'es'"):
+        t("no_data", "fr")
+    with pytest.raises(KeyError):
+        t("clave que no existe", "en")
+
+
+def test_etiquetas_de_caudal_y_de_pais_por_idioma(viz):
+    assert viz.get_flow_labels(lang="es") == {
+        'personnel': 'Personal (Q_Per)', 'diesel': 'Diésel (Q_Eq)',
+        'blasting': 'Voladura (Q_Exp)', 'dust': 'Polvo (Q_Dust)', 'thermal': 'Térmico (Q_Th)',
+        'timber': 'Madera (Q_Ma)', 'temperature': 'Temperatura (Q_Te)',
+        'leakage': 'Fugas (Q_Fug)', 'governing': 'Gobernante', 'total': 'Total'}
+    en = viz.get_flow_labels()
+    assert en.keys() == viz.get_flow_labels(lang="es").keys()
+    assert en["timber"] == "Timber (Q_Ma)" and en["leakage"] == "Leakage (Q_Fug)"
+    assert _hits(" ".join(en.values())) == []
+    assert [viz.standard_label(s) for s in viz.ALL_STANDARDS] == [
+        "Peru", "Chile", "Colombia", "Mexico"]
+    for llamada in (viz.get_flow_labels, lambda **kw: viz.standard_label(
+            RegulatoryStandard.DS024_Peru, **kw)):
+        with pytest.raises(ValueError, match="lang must be 'en' or 'es'"):
+            llamada(lang="fr")
+
+
+_CAUDALES = {"q_personnel_m3min": 60.0, "q_governing_m3min": 60.0, "q_leakage_m3min": 9.0,
+             "q_total_m3min": 69.0}
+
+
+def test_reporte_html_por_idioma(viz, tmp_path):
+    en = viz.generate_html_report(_CAUDALES, include_charts=False)
+    assert "<html lang='en'>" in en and "<h1>Ventilation report</h1>" in en
+    assert "<td>Personnel (Q_Per)</td>" in en
+    assert _hits(en) == []
+    es = viz.generate_html_report(_CAUDALES, include_charts=False, lang="es")
+    for texto in ("<html lang='es'>", "<h1>Reporte de ventilación</h1>",
+                  "<h2>Resultados principales</h2>", "<h2>Desglose de Caudales</h2>",
+                  "<th>Componente</th><th>Caudal (m³/min)</th><th>Caudal (CFM)</th>"
+                  "<th>% del Gobernante</th>", "<td>Personal (Q_Per)</td>",
+                  "<p>Generado con VentPy: cálculo de ventilación de minas subterráneas</p>"):
+        assert texto in es, texto
+    con_graficos = viz.generate_html_report(_CAUDALES, lang="es")
+    assert "<h2>Gráficos</h2>" in con_graficos and "alt='Gráfico de barras'" in con_graficos
+    assert "alt='Bar chart'" in viz.generate_html_report(_CAUDALES)
+    viz.save_report(_CAUDALES, str(tmp_path / "r.html"), include_charts=False, lang="es")
+    assert (tmp_path / "r.html").read_text(encoding="utf-8") == es
+    with pytest.raises(ValueError, match="lang must be 'en' or 'es'"):
+        viz.generate_html_report(_CAUDALES, include_charts=False, lang="fr")
+    with pytest.raises(ValueError, match="lang must be 'en' or 'es'"):
+        viz.save_report(_CAUDALES, str(tmp_path / "x.html"), lang="fr")
+
+
+def test_dashboard_panel_de_avisos_por_idioma(viz):
+    import types
+    # Resultado simulado: el aviso llega del núcleo ya en inglés y se muestra tal cual.
+    r = types.SimpleNamespace(q_personnel_m3min=60.0, q_governing_m3min=60.0,
+                              q_leakage_m3min=9.0, q_total_m3min=69.0,
+                              warnings=["Q_Th: INFEASIBLE by ventilation alone"], notes="n1")
+    for lang, esperado in (("en", "WARNINGS:\n  ! Q_Th: INFEASIBLE by ventilation alone\n\n"
+                                  "Notes: n1"),
+                           ("es", "ADVERTENCIAS:\n  ! Q_Th: INFEASIBLE by ventilation alone\n\n"
+                                  "Notas: n1")):
+        fig, axes = viz.create_dashboard(r, lang=lang)
+        assert axes[3].texts[0].get_text() == esperado
+    fig, axes = viz.create_dashboard(_CAUDALES)
+    assert axes[3].texts[0].get_text() == "No warnings"
+    assert "TOTAL AIRFLOW:" in [t.get_text() for t in axes[1].texts]
+
+
+def test_cita_quita_las_notas_en_ingles_del_nucleo(viz):
+    fig = plt.figure()
+    viz._base._cite(fig, "DS 024-2016-EM, Art. 252 [Governing: CO dilution] [WARNING: x]")
+    assert fig._ventpy_cita[0] == "DS 024-2016-EM, Art. 252"
+
+
+def test_textos_con_valores_por_idioma(viz):
+    curva, r = _punto_de_operacion()
+    fig, ax = viz.plot_fan_operating_point(curva, r, r_system_ns2m8=0.5)
+    assert _linea(ax, "Operating point") and _linea(ax, "Stall limit (+10 %)")
+    assert _linea(ax, f"Curve at {r.air_density_kg_m3:.3f} kg/m³")
+    assert any(f"stall margin {100 * r.stall_margin_actual:+.0f} %" in t.get_text()
+               for t in ax.texts)
+    fig, ax = viz.plot_fan_altitude(curva, altitudes_masl=(0, 4000))
+    assert _linea(ax, "4000 m a.s.l.")
+    assert ax.get_legend().get_title().get_text() == "Air at 15 °C"
+    peru = RegulatoryStandard.DS024_Peru
+    fig, ax = viz.plot_diesel_flow(num_points=3, standards=(peru,), altitude_masl=4500.0)
+    assert _linea(ax, "Peru at 4500 m a.s.l.")
+    titulo = ax.get_legend().get_title().get_text()
+    assert titulo.startswith("At 4500 m a.s.l. the engine delivers 0.") and "," not in titulo
+    assert "Altitude correction at 4500 m a.s.l.: engineering criterion" in (
+        fig._ventpy_cita[0])
+    # sin raíz indicada, el esquema reconoce el nodo de superficie en cualquiera de los idiomas
+    for raiz in ("surface", "superficie"):
+        d = ventpy.NetworkDefinition()
+        d.branches = [_ramal("R", "B", raiz, 0.1), _ramal("F", raiz, "A", 0.05, 500.0),
+                      _ramal("P", "A", "B", 0.2)]
+        fig, ax = viz.plot_network(ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams()))
+        xs = sorted(t.get_position()[0] for t in ax.texts if t.get_text() == raiz)
+        assert len(xs) == 2 and xs[0] == 0.0
