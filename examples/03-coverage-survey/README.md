@@ -1,0 +1,81 @@
+# Example 3 - Coverage survey: the mine is covered, one zone is not
+
+## What it calculates
+
+The deficit/coverage analysis of a field ventilation survey
+(`CoverageCalculator.analyze_survey`) with 2 zones of type `DevelopmentFace`
+(10 workers each):
+
+| Zone           | Altitude      | Required   | Measured | Coverage    |
+|----------------|---------------|------------|----------|-------------|
+| Ramp 4200      | 4200 m a.s.l. | 276 m3/min | 350      | 126.8 %     |
+| Face N-02      | 2500 m a.s.l. | 276 m3/min | 210      | 76.1 %      |
+| **Mine total** |               | **552**    | **560**  | **101.4 %** |
+
+Required per zone: the minimum air velocity of DS 024-2016-EM, Art. 248
+(20 m/min) in the default cross-section of 12 m2 gives `Q_Per` = 240 m3/min,
+which exceeds the airflow per person (10 × 6 × correction at 4200 m a.s.l.
+≈ 106; 10 × 4 × correction at 2500 m a.s.l. ≈ 54). With 15 % leakage:
+ceil(240 × 1.15) = 276.
+
+Up to 0.2.1 the minimum was 0.25 m/s (15 m/min), below Art. 248, and each
+zone required 207 m3/min; the airflow measurements of the example (formerly
+270 and 150) were raised to 350 and 210 to keep the same case: the mine is
+covered and one zone is not.
+
+## CLI command
+
+```bash
+ventpy coverage examples/03-coverage-survey/input.json --json
+```
+
+## Expected output (relevant keys) and INTENTIONAL exit code 2
+
+```json
+{
+  "global_compliant": true,
+  "all_zones_compliant": false,
+  "compliant": false,
+  "zones": [
+    {"zone_name": "Ramp 4200", "deficit_m3min": 0.0,  "compliant": true},
+    {"zone_name": "Face N-02", "deficit_m3min": 66.0, "compliant": false}
+  ]
+}
+```
+
+The command above **ends with `exit code 2`**, not 0. This is intentional:
+the CLI uses exit codes to tell an "input error" (1) from a "result
+calculated correctly but not reliable" (2, see
+`python/ventpy/cli.py::_flags_exit`). Here `compliant = false` because,
+although the mine as a whole covers the total required airflow
+(560 >= 552), the zone "Face N-02" on its own is in deficit: a result that a
+shift engineer should NOT be able to overlook by looking only at the
+aggregate. `pytest`/CI runs that call this command must expect `exit == 2`
+for this `input.json`, not `0`.
+
+## Regulatory basis
+
+- **DS 024-2016-EM (mod. DS 023-2017-EM), Art. 252, lit. f**: the mine as a
+  whole must receive an airflow equal to or greater than the required one.
+  This is the criterion of `global_compliant` (Σ measured ≥ Σ required).
+  Here it is met: 560 ≥ 552.
+- **DS 024-2016-EM (mod. DS 023-2017-EM), Art. 252, lit. g**: each
+  individual zone of the survey must be covered. This is the criterion of
+  `all_zones_compliant`. Here it is NOT met: "Face N-02" has a deficit of
+  **66 m3/min** (276 required − 210 measured).
+
+The `compliant` field of the result is the strict conjunction of both
+(lit. f AND lit. g), exactly the criterion that exit code 2 enforces.
+
+## Run it
+
+```bash
+python examples/03-coverage-survey/run.py
+```
+
+The script builds the 2 `ZoneSurvey` objects through the public API
+(`ZoneMeasurement`/`VentilationInput`) and calls
+`CoverageCalculator.analyze_survey` directly, without going through
+`ventpy.cli`. It ends in `assert` with exit 0 (it is a normal Python script,
+not the CLI): the `exit 2` documented above is a behavior of the `coverage`
+subcommand of the CLI, not of this script.

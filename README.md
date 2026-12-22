@@ -63,7 +63,7 @@ Mexico:   23.0 m3/min (1.5 m3/min/person)
 - `RegulatoryConfig.chile()` — `DS 132`, Reglamento de Seguridad Minera (gas limits also draw on `DS 594`).
 - `RegulatoryConfig.colombia()` — `Decreto 1886 de 2015`, Reglamento de Seguridad en las Labores Mineras Subterráneas (as amended by `Decreto 944 de 2022`). A single altitude step at 1,500 masl; 6 m³/min per HP, or 4 when exhaust CO does not exceed 0.08%, in which case you build your own configuration.
 - `RegulatoryConfig.mexico()` — `NOM-023-STPS-2012`, for underground mines other than coal. No altitude scale; gas limits come by reference from `NOM-010-STPS-2014`. Coal mines fall under `NOM-032-STPS-2008`, which this preset does not cover.
-- `RegulatoryConfig.for_standard(standard)` — builds any of the four presets from a `RegulatoryStandard` enum member; used internally by the CLI's `--norma` flag.
+- `RegulatoryConfig.for_standard(standard)` — builds any of the four presets from a `RegulatoryStandard` enum member; used internally by the CLI's `--standard` flag.
 
 Where a standard does not regulate a concept (post-blast dilution time, duct leakage, minimum velocity outside coal mines in Colombia, minimum oxygen in workings in Mexico), the printed citation says so and attributes the value to engineering criteria.
 
@@ -129,20 +129,41 @@ Governing factor = personnel (Q_Per)
 
 Five worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit, a fan coupled to a network, and duct sizing.
 
+## Batch calculation from tables
+
+`ventpy.tables` calculates a whole table in one call: one row per scenario, with the same column names as the JSON input of the CLI. It takes a list of dicts or a pandas DataFrame and returns the same kind of object. pandas is optional.
+
+```python
+import pandas as pd
+from ventpy import tables
+
+scenarios = pd.DataFrame({
+    "scenario": ["Ramp 4200", "Stope 12"],
+    "zone_type": ["Ramp", "Stope"],
+    "num_workers": [6, 12],
+    "altitude_masl": [4200, 4200],
+    "face_area_m2": [16, 20],
+})
+result = tables.demand_table(scenarios, standard="peru")
+print(result[["scenario", "governing_factor", "q_total_m3min"]])
+```
+
+An unknown column or an invalid row stops the run before any calculation, and the error lists the rows by number. `coverage_table` and `network_table` work the same way; see [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
+
 ## Command Line Interface
 
 Installing VentPy also installs the `ventpy` command, a thin presentation layer over the same public API (no calculation logic of its own) with 5 subcommands:
 
-- `ventpy demanda <file.json> [--norma peru|chile|colombia|mexico] [--json]` — total ventilation demand for a zone/face
-- `ventpy lmp [--norma peru|chile|colombia|mexico] [--gas GAS] [--json]` — permissible exposure limits (LMP) for regulated gases
-- `ventpy cobertura <file.json> [--norma peru|chile|colombia|mexico] [--json]` — coverage/deficit analysis of a zone survey
-- `ventpy red <file.json> [--norma peru|chile|colombia|mexico] [--json]` — ventilation network balance (Hardy Cross)
-- `ventpy ventilador <file.json> [--norma peru|chile|colombia|mexico] [--json]` — fan operating point (standalone or coupled to a network)
+- `ventpy demand <file.json> [--standard peru|chile|colombia|mexico] [--json]` — total ventilation demand for a zone/face
+- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--json]` — permissible exposure limits (LMP) for regulated gases
+- `ventpy coverage <file.json> [--standard peru|chile|colombia|mexico] [--json]` — coverage/deficit analysis of a zone survey
+- `ventpy network <file.json> [--standard peru|chile|colombia|mexico] [--json]` — ventilation network balance (Hardy Cross)
+- `ventpy fan <file.json> [--standard peru|chile|colombia|mexico] [--json]` — fan operating point (standalone or coupled to a network)
 
 Exit codes are meaningful: `0` success, `1` invalid input, `2` a calculated-but-unreliable result (a network that did not converge, a zone in deficit, a fan operating point outside its catalog curve). See each subcommand's help (`ventpy <subcommand> -h`).
 
 ```
-$ ventpy lmp --norma peru --gas CO
+$ ventpy gas-limits --standard peru --gas CO
 standard: DS024_Peru
 gas: CO
 unit: PPM
@@ -150,12 +171,12 @@ twa_8h: 25.0
 stel: None
 ceiling: None
 floor_min: None
-regulation_ref: DS 024-2016-EM, Anexo 15, fila 33 (via Art. 246)
+regulation_ref: DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)
 ```
 
 ## Core API
 
-VentPy exposes 87 public names (`ventpy.__all__`). Main entry points:
+VentPy exposes 92 public names (`ventpy.__all__`). Main entry points:
 
 - `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.for_standard(...)`)
 - `VentilationGovernor`, `VentilationInput`
@@ -183,8 +204,8 @@ Utilities:
 
 | | |
 |---|---|
-| ![Ventilation network](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/18_red.png) | ![Fan operating point](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/15_ventilador.png) |
-| ![Coverage by zone](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/12_cobertura.png) | ![Airflow per person by altitude](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-graficos/img/04_personal_altitud.png) |
+| ![Ventilation network](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/18_network.png) | ![Fan operating point](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/15_fan.png) |
+| ![Coverage by zone](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/12_coverage.png) | ![Airflow per person by altitude](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/04_personnel_altitude.png) |
 
 | Family | Functions |
 |---|---|
@@ -207,7 +228,7 @@ fig, ax = viz.plot_flow_comparison(result)
 viz.savefig("demand.png", fig=fig, width_cm=16)   # 16 cm wide, 300 dpi: an A4 page in Word
 ```
 
-[`examples/06-graficos`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-graficos) builds all 21 charts from the cases of examples 1 to 5. Chart rendering requires `matplotlib`, included in the `viz` extra (`pip install ventpy[viz]`).
+[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) builds all 21 charts from the cases of examples 1 to 5. Chart rendering requires `matplotlib`, included in the `viz` extra (`pip install ventpy[viz]`).
 
 ## Contributing
 
@@ -218,7 +239,7 @@ See [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 If VentPy helps your work, please cite it (the metadata is in [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (version 0.4.0) [Computer software]. https://doi.org/10.5281/zenodo.25163537
+> (version 0.5.0) [Computer software]. https://doi.org/10.5281/zenodo.25163537
 
 Each result also carries its governing criterion and regulatory citation; cite that original regulation as well.
 

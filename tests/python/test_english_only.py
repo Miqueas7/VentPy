@@ -109,10 +109,10 @@ EX = ROOT / "examples"
 STANDARDS = ["peru", "chile", "colombia", "mexico"]
 # (subcomando, archivo de entrada o None)
 CLI_CASES = [
-    ("demand", "01-demanda-peru/input.json"),
-    ("demand", "02-preset-chile/input.json"),
-    ("coverage", "03-cobertura-levantamiento/input.json"),
-    ("fan", "04-red-ventilador/input.json"),
+    ("demand", "01-demand-peru/input.json"),
+    ("demand", "02-chile-preset/input.json"),
+    ("coverage", "03-coverage-survey/input.json"),
+    ("fan", "04-network-fan/input.json"),
     ("gas-limits", None),
 ]
 STANDARD_FLAG = "--standard"

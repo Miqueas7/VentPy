@@ -48,4 +48,4 @@ AGENT_NOTES.md
 Thumbs.db
 
 # Salida del ejemplo de graficos (las figuras del README van en img/)
-examples/06-graficos/salida/
+examples/06-charts/output/

@@ -87,7 +87,7 @@ solo se nombra, sin lógica detrás.
 - ✅ **Interfaz de línea de comandos**: `ventpy demanda`, `ventpy lmp`, `ventpy cobertura` y más.
 - ⬜ **Traducir el README** al portugués (ya está en español e inglés). `buena primera tarea`
 - ✅ **Gráficos** (0.4.0): un gráfico por cálculo, esquema de la red incluido; ver
-  [`examples/06-graficos`](examples/06-graficos/).
+  [`examples/06-charts`](examples/06-charts/).
 - ⬜ **Reportar un número que no calce** con tu experiencia de campo (¡con el valor esperado!).
   `buena primera tarea`
 
