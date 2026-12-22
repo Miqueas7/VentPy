@@ -4,6 +4,80 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [0.5.0] — unreleased
+
+From this version the changelog is written in English, like the rest of the
+library. It also carries everything listed under 0.4.0, which was never
+published to PyPI.
+
+### English only
+
+Warnings, error messages, the CLI, docstrings and chart texts are now in
+English. Official regulation names are not translated: `DS 024-2016-EM`,
+`Art. 247`, `Anexo 38`, `Decreto 1886 de 2015`, `NOM-023-STPS-2012` and the
+acronyms LMP, LEO, LPP, VLP and VLE-PPT stay as each country writes them. The
+terms used are listed in [`GLOSSARY_ES_EN.md`](GLOSSARY_ES_EN.md). Numbers and
+cited articles are the same as before: a test compares them against the
+output of the previous version for the four standards.
+
+**What changes for existing users**
+
+| Before | Now | Old name |
+|---|---|---|
+| `ventpy demanda`, `lmp`, `cobertura`, `red`, `ventilador` | `ventpy demand`, `gas-limits`, `coverage`, `network`, `fan` | works with a warning, removed in 0.6 |
+| `--norma` | `--standard` | works with a warning, removed in 0.6 |
+| fan input `"mode": "red"` | `"mode": "network"` | works with a warning, removed in 0.6 |
+| coverage `--json` status `SOBREVENTILADO`, `ADVERTENCIA` | `OVERVENTILATED`, `WARNING` (`OK` and `DEFICIT` unchanged) | **not kept**: update any script that reads it |
+| C++ headers `caudal_*.hpp`, `cobertura.hpp`, `ducto.hpp`, `limites_gases.hpp`, `normativa.hpp`, `red.hpp`, `ventilador.hpp` | `diesel_flow.hpp`, `blasting_flow.hpp`, `leakage_flow.hpp`, `personnel_flow.hpp`, `dust_flow.hpp`, `thermal_flow.hpp`, `coverage.hpp`, `duct.hpp`, `gas_limits.hpp`, `regulations.hpp`, `network.hpp`, `fan.hpp` | forwarding headers with a compiler message, removed in 0.6 |
+| chart texts in Spanish | English by default | pass `lang="es"` to any `plot_*` function |
+| example folders in Spanish | `01-demand-peru` … `08-synthetic-mine` | renamed |
+
+Code that matches the text of a warning or an error must be updated. The
+Python and C++ names of classes, functions and fields do not change: they
+were already in English.
+
+### Batch calculation from tables
+
+New module `ventpy.tables`: one row per scenario, one call for the whole
+table. Each function takes a list of dicts or a pandas DataFrame and returns
+the same kind of object. pandas is optional and is never imported by VentPy.
+
+- `demand_table(scenarios, fleet=None, standard="peru")`
+- `coverage_table(zones, stations=None, standard="peru", params=None, fleet=None)`
+- `network_table(branches, singularities=None, solver=None, atmospheric=None, standard="peru")`
+- `fleet_from_table`, `fan_curve_from_table`, `network_from_table`
+
+Columns use the same names as the JSON input of the CLI, with a dot for
+nested fields (`atmospheric.altitude_masl`). An empty cell means "not given".
+An unknown column or an invalid row stops the run before any calculation, and
+the error lists the rows by number. See
+[`examples/09-tables`](examples/09-tables/).
+
+### Added
+
+- CLI input keys that were only reachable from Python: `blasting_levels`,
+  `silica_cristobalite_or_tridymite`, `coal_mine`, `personnel` and
+  `duct_params`.
+- `ventpy --version`.
+
+### Fixed
+
+- Inputs that gave a wrong demand without an error are now rejected: negative
+  or NaN `num_joints`, `leakage_per_joint` and `leakage_per_100m` (a negative
+  number of joints gave a negative leakage), `safety_factor` below 1 or not
+  finite, `simultaneity_factor` outside (0, 1], and a negative `num_workers`.
+- `barometric_pressure_kpa`: 0 still means "not measured"; any other value
+  must be between 30 and 200 kPa. NaN and negative values used to fall back
+  to the ISA pressure silently.
+- Coverage: a zone that measures exactly the required airflow is compliant.
+  10 m2 at 20 m/min against 200 m3/min was reported with a deficit of 1 m3/min
+  because of floating-point rounding.
+- The coal-mine warning cited Decreto 1886 de 2015 under every standard. It
+  now does so only under the Colombian preset.
+- CLI: a JSON file with a UTF-8 BOM is read; `--standard PERU` is accepted; a
+  repeated key and `true`/`false` in a numeric field are errors; a wrong
+  number type gives a one-line message.
+
 ## [0.4.0] — 2026-12-15
 
 ### Un gráfico por cada cálculo
