@@ -135,6 +135,21 @@ public:
     [[nodiscard]] VentilationDemandResult calculateTotalDemand(
         const VentilationInput& input
     ) const {
+        validation::require_finite(input.safety_factor, "safety_factor");
+        if (input.safety_factor < 1.0) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: parameter 'safety_factor' must be >= 1.");
+        }
+        validation::require_positive(input.simultaneity_factor,
+                                     "simultaneity_factor");
+        validation::require_in_range(input.simultaneity_factor, 0.0, 1.0,
+                                     "simultaneity_factor");
+        if (input.num_workers.value_or(0) < 0 ||
+            (input.personnel && input.personnel->num_workers < 0)) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: parameter 'num_workers' must be >= 0.");
+        }
+
         VentilationDemandResult result;
         result.zone_type = input.zone_type;
         result.standard = config_.standard();
@@ -337,9 +352,13 @@ public:
 
         if (input.coal_mine) {
             result.warnings.push_back(
-                "Coal mine: VentPy applies only the 4.5 m/s maximum in stopes "
-                "(Decreto 1886 de 2015, Art. 56 par. 2); methane, coal minimums "
-                "and other coal rules are not implemented");
+                config_.standard() == RegulatoryStandard::D1886_Colombia
+                    ? "Coal mine: VentPy applies only the 4.5 m/s maximum in "
+                      "stopes (Decreto 1886 de 2015, Art. 56 par. 2); methane, "
+                      "coal minimums and other coal rules are not implemented"
+                    : "Coal mine: VentPy implements no coal-specific rule for "
+                      "this standard; methane and other coal rules are not "
+                      "implemented");
         }
 
         // === 10. Generar advertencias adicionales ===

@@ -73,6 +73,9 @@ public:
         validation::require_non_negative(base_flow, "base_flow [m3/min]");
         validation::require_positive(duct.duct_diameter_m, "duct_diameter_m");
         validation::require_non_negative(duct.duct_length_m, "duct_length_m");
+        validation::require_non_negative(duct.num_joints, "num_joints");
+        validation::require_non_negative(duct.leakage_per_joint, "leakage_per_joint");
+        validation::require_non_negative(duct.leakage_per_100m, "leakage_per_100m");
 
         LeakageFlowResult result;
         result.duct_type = duct.duct_type;

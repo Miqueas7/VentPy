@@ -109,7 +109,9 @@ public:
         }
 
         r.coverage_ratio = r.q_measured_m3min / q_required_m3min;
-        r.compliant = r.q_measured_m3min >= q_required_m3min;
+        // Area x velocity can land a few ulps under the requirement.
+        constexpr double FP_TOL = 1e-9;
+        r.compliant = r.q_measured_m3min >= q_required_m3min - FP_TOL;
         r.deficit_m3min = r.compliant
             ? 0.0
             : safety_ceil(q_required_m3min - r.q_measured_m3min);
