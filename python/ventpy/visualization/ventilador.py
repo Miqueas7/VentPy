@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import textwrap
 from typing import Any, List, Optional, Sequence, Tuple
 
@@ -15,6 +16,7 @@ from ._base import (
     _cite,
     _halo,
     _log_scale,
+    _mix,
     _name_lines,
     _no_data,
     _own,
@@ -26,6 +28,7 @@ from ._base import (
     np,
     plt,
 )
+from ._frame import Frame, thousands
 from ._i18n import CIRCLE, t
 
 
@@ -60,46 +63,218 @@ def plot_fan_operating_point(
     ``stall_margin`` is the margin required above the peak airflow; it must be the same
     ``FanOperatingParams.stall_margin`` used in the calculation (10 % by default). The
     actual margin of the point (``result.stall_margin_actual``) is shown next to it.
+
+    The chart comes in the frame of the style's theme (report: a card and a side panel
+    with the reading of the point; editorial: a ruled sheet with the curves named at
+    their ends). With ``ax`` there is no frame: only the curves, on that axes.
     """
     _check_numpy()
     if title is None:
         title = t("fan.title", lang)
+    if not result.in_curve_range:
+        title += t("fan.off_curve", lang)
+    r = r_system_ns2m8
+    if r is None and result.q_m3min > 0:
+        r = result.pressure_pa / (result.q_m3min / 60) ** 2
+    if ax is not None:
+        return _fan_on_axes(ax, curve, result, r, num_points, title, style, stall_margin, lang)
+
     qs = _caudales(curve, num_points)
-    fig, ax = _axes(ax, figsize, style)
+    q_cat = [p.q_m3min for p in curve.points]
+    sitio, nominal = result.air_density_kg_m3, curve.rated_density_kg_m3
+    p_sitio = _curva(curve, sitio, qs)
+    p_cat = _curva(curve, nominal, qs)
+    con_catalogo = abs(nominal - sitio) > 0.005 * nominal   # si no, las dos curvas coinciden
+    q_op, p_op, q_pico = result.q_m3min, result.pressure_pa, result.q_peak_m3min
+    q_lim = q_pico * (1 + stall_margin)
+    reporte = style.theme == 'report'
+    fuera = not result.in_curve_range
+    estado = (t("fan.off_curve_status", lang) if fuera else
+              t("fan.stable" if result.stall_ok else "fan.in_stall", lang))
+    lectura = t("fan.at", lang, q=thousands(q_op), p=p_op)
+    margen = t("fan.stall_margin", lang, percent=100 * result.stall_margin_actual)
+    resistencia = f"{r:.4g} N·s²/m⁸" if r is not None else ""
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        color_sistema = st.accent if reporte else st.series[0]
+        color_punto = st.alert if not result.stall_ok or fuera else (st.ok if reporte
+                                                                    else st.accent)
+        fondo = st.surface if reporte else st.background
+        tinta_alerta = m.legible(_mix(st.alert, st.text, 0.75), fondo)
+        if reporte:
+            m.box(x, y, w, h)
+            muestras = [(t("fan.site_curve", lang, density=sitio), st.primary, 'line')]
+            if con_catalogo:
+                muestras.append((t("fan.catalog", lang, density=nominal), st.muted, 'dash'))
+            if r is not None:
+                muestras.append((t("fan.system", lang, r=r), color_sistema, 'line'))
+            filas = m.key(x + 0.2, y + h - 0.2, muestras, w - 0.4)
+            eje = m.axes(x + 0.52, y + 0.42, w - 0.52 - 0.2, h - 0.42 - 0.22 - 0.17 * filas)
+        else:
+            eje = m.axes(x + 0.4, y + 0.4, w - 0.4 - 1.3, h - 0.4 - 0.24)
+        x_max = max(qs) * 1.03
+        techo = max(max(p_sitio), max(p_cat) if con_catalogo else 0.0, p_op) * (
+            1.14 if reporte else 1.3)
+        eje.set_xlim(0, x_max)
+        eje.set_ylim(0, techo)
+        m.style_axes(eje, t("axis.airflow", lang), t("axis.pressure", lang))
+
+        # Zona de inestabilidad y su límite
+        if q_pico > 0:
+            if reporte:
+                eje.axvspan(0, q_pico, facecolor=st.alert, alpha=0.13, linewidth=0, zorder=0.5)
+            else:
+                eje.axvspan(0, q_pico, facecolor=_mix(st.alert, fondo, 0.10),
+                            edgecolor=_mix(st.alert, fondo, 0.42), hatch='////', linewidth=0,
+                            zorder=0.5)
+            zona = textwrap.fill(t("fan.stall_zone", lang), 14)
+            if reporte:
+                eje.annotate(zona, (q_pico / 2, 1.0), xycoords=eje.get_xaxis_transform(),
+                             xytext=(0, -6 * k), textcoords='offset points', ha='center',
+                             va='top', fontsize=6.4 * k, color=tinta_alerta, linespacing=1.2,
+                             **m.font('semibold'))
+            else:
+                eje.annotate(zona, (0, 1.0), xycoords=eje.get_xaxis_transform(),
+                             xytext=(7 * k, -7 * k), textcoords='offset points', ha='left',
+                             va='top', fontsize=7.4 * k, color=tinta_alerta, linespacing=1.25,
+                             bbox=dict(facecolor=_mix(st.alert, fondo, 0.10), edgecolor='none',
+                                       pad=3 * k), **m.font(serif=True, italic=True))
+            limite = t("fan.stall_limit", lang, percent=100 * stall_margin)
+            eje.plot([q_lim, q_lim], [0, techo], color=st.alert, linewidth=0.9 * k,
+                     linestyle=(0, (3, 2.5)), label=limite, zorder=2.5)
+            if reporte:
+                eje.annotate(limite, (q_lim, 1.0), xycoords=eje.get_xaxis_transform(),
+                             xytext=(4 * k, -6 * k), textcoords='offset points', ha='left',
+                             va='top', fontsize=5.8 * k, color=tinta_alerta, **m.font())
+            else:
+                eje.annotate(limite, (q_lim, 0.17), xycoords=eje.get_xaxis_transform(),
+                             xytext=(4 * k, 0), textcoords='offset points', ha='left',
+                             va='bottom', rotation=90, fontsize=6.4 * k, color=tinta_alerta,
+                             bbox=dict(facecolor=fondo, edgecolor='none', pad=1.0 * k),
+                             **m.font())
+
+        # Curvas
+        if con_catalogo:
+            eje.plot(qs, p_cat, linestyle=(0, (4, 2)), linewidth=1.2 * k, color=st.muted,
+                     label=t("fan.catalog", lang, density=nominal), zorder=3)
+        if r is not None:  # sin punto válido ni R dada no hay curva del sistema que dibujar
+            q_sis = np.linspace(0, x_max, num_points)
+            eje.plot(q_sis, r * (q_sis / 60) ** 2, color=color_sistema, linewidth=2.0 * k,
+                     label=t("fan.system", lang, r=r), zorder=3.2)
+        eje.plot(qs, p_sitio, color=st.primary, linewidth=2.6 * k,
+                 label=t("fan.site_curve", lang, density=sitio), zorder=3.4)
+        eje.plot(q_cat, _curva(curve, sitio, q_cat), marker=CIRCLE, linestyle='none',
+                 markersize=4 * k, markerfacecolor=fondo, markeredgecolor=st.primary,
+                 markeredgewidth=1.1 * k, zorder=3.5)
+
+        # Punto de operación y su lectura
+        if q_op > 0:
+            guia = dict(color=st.muted, linewidth=0.7 * k, linestyle=(0, (1, 2.2)), zorder=2.8)
+            eje.plot([q_op, q_op], [0, p_op], **guia)
+            eje.plot([0, q_op], [p_op, p_op], **guia)
+            if reporte:
+                eje.plot([q_op], [p_op], marker=CIRCLE, markersize=17 * k, color=color_punto,
+                         alpha=0.2, markeredgewidth=0, linestyle='none', zorder=5)
+            eje.plot([q_op], [p_op], marker=CIRCLE, linestyle='none', markersize=9 * k,
+                     markerfacecolor=color_punto, markeredgecolor=fondo,
+                     markeredgewidth=1.6 * k, zorder=6, label=t("fan.operating_point", lang))
+            if reporte:
+                a_la_izquierda = q_op > 0.5 * x_max
+                m.tag(eje, f"{thousands(q_op)} m³/min  ·  {p_op:.0f} Pa", (q_op, p_op),
+                      color_punto, offset=(-13 if a_la_izquierda else 13, 0),
+                      ha='right' if a_la_izquierda else 'left', size=6.6)
+            else:
+                # en el aire libre de arriba, sin entrar a la zona de stall
+                cx = min(max(q_op, q_lim + 0.26 * x_max), 0.78 * x_max)
+                eje.annotate(t("fan.operating_point", lang), (q_op, p_op),
+                             xytext=(cx, 0.985 * techo), ha='center', va='top',
+                             fontsize=9.2 * k, color=m.legible(color_punto),
+                             **m.font('bold', serif=True),
+                             arrowprops=dict(arrowstyle='-', color=st.text, linewidth=0.6 * k,
+                                             shrinkA=14 * k, shrinkB=6 * k, relpos=(0.5, 0)))
+                eje.annotate(lectura, (cx, 0.985 * techo), xytext=(0, -13 * k),
+                             textcoords='offset points', ha='center', va='top',
+                             fontsize=8.0 * k, color=st.text, **m.font())
+            if q_pico > 0:
+                y_m = 0.062 * techo
+                eje.annotate("", (q_pico, y_m), xytext=(q_op, y_m),
+                             arrowprops=dict(arrowstyle='<|-|>', color=st.text,
+                                             linewidth=0.7 * k, mutation_scale=5.5 * k,
+                                             shrinkA=0, shrinkB=0))
+                eje.annotate(margen, ((q_pico + q_op) / 2, y_m), xytext=(0, 3.5 * k),
+                             textcoords='offset points', ha='center', va='bottom',
+                             fontsize=6.2 * k, color=st.text, zorder=4.5, **m.font(),
+                             bbox=dict(facecolor=fondo, edgecolor='none', pad=1.2 * k))
+
+        if not reporte:
+            # las curvas se nombran a su derecha, donde terminan
+            finales = []
+            if r is not None:
+                q_fin = min(x_max, 60 * math.sqrt(techo / r)) if r > 0 else x_max
+                finales.append((q_fin, r * (q_fin / 60) ** 2, t("fan.system_curve", lang),
+                                m.legible(color_sistema), f"R = {resistencia}"))
+            finales.append((qs[-1], p_sitio[-1], t("fan.fan_curve", lang), st.text,
+                            f"{sitio:.3f} kg/m³"))
+            if con_catalogo:
+                finales.append((qs[-1], p_cat[-1], "", st.muted,
+                                t("fan.catalog", lang, density=nominal)))
+            m.end_labels(eje, finales)
+            return
+
+        # Panel lateral: la lectura del punto y la ficha
+        sx, sy, sw, sh = m.side
+        alto = min(1.28, 0.48 * (sh - 0.1))
+        m.stat(sx, sy + sh - alto, sw, alto, t("fan.operating_point", lang),
+               [(thousands(q_op), "m³/min"), (f"{p_op:.0f}", "Pa")],
+               big=22 * min(1.0, alto / 1.28))
+        ficha = [(t("fan.resistance", lang), resistencia)] if resistencia else []
+        ficha += [(t("fan.peak", lang), f"{thousands(q_pico)} m³/min"),
+                  (t("fan.limit_row", lang), f"{thousands(q_lim)} m³/min"),
+                  (t("fan.margin_row", lang), f"{100 * result.stall_margin_actual:+.0f} %"),
+                  (t("fan.status", lang), (estado, color_punto))]
+        m.table(sx, sy, sw, sh - alto - 0.1, ficha)
+        cx, cy, cw, ch = m.corner
+        m.box(cx + cw - 0.46, cy + ch - 0.46, 0.46, 0.46, st.primary)
+        m.icon('fan', cx + cw - 0.23, cy + ch - 0.23, 0.34, m.ink(st.primary))
+
+    nombre = t("fan.name", lang, fan_id=curve.fan_id) if getattr(curve, 'fan_id', "") else ""
+    bajada = t("fan.subtitle", lang, density=sitio)
+    m = Frame(style, figsize, pintar,
+              eyebrow="  ·  ".join([t("fan.eyebrow", lang)] + ([nombre] if nombre else [])),
+              title=title,
+              subtitle=bajada if reporte or not nombre else f"{nombre}  ·  {bajada}",
+              cite=result.biblio_ref, side=1.62 if reporte else 0.0,
+              corner=0.46 if reporte else 0.0)
+    return m.fig, m.ax
+
+
+def _fan_on_axes(ax, curve, result, r, num_points: int, title: str, style: VentPyStyle,
+                 stall_margin: float, lang: str) -> Tuple[Any, Any]:
+    """The operating point on an axes of the caller: curves and a legend, no frame."""
+    qs = _caudales(curve, num_points)
+    fig = ax.figure
     ax.plot(qs, _curva(curve, curve.rated_density_kg_m3, qs), linestyle=(0, (4, 2)),
             linewidth=1.4, color=style.muted_text_color,
             label=t("fan.catalog", lang, density=curve.rated_density_kg_m3))
     ax.plot(qs, _curva(curve, result.air_density_kg_m3, qs), color=style.colors['total'],
             linewidth=3, label=t("fan.site_curve", lang, density=result.air_density_kg_m3))
-    r = r_system_ns2m8
-    if r is None and result.q_m3min > 0:
-        r = result.pressure_pa / (result.q_m3min / 60) ** 2
     if r is not None:  # sin punto válido ni R dada no hay curva del sistema que dibujar
         q_sis = np.linspace(0, max(qs), num_points)
-        ax.plot(q_sis, r * (q_sis / 60) ** 2, color=style.colors['personnel'], linewidth=1.8,
+        ax.plot(q_sis, r * (q_sis / 60) ** 2, color=style.colors['governing'], linewidth=1.8,
                 label=t("fan.system", lang, r=r))
-    curvas = list(ax.get_lines())
-    propia = _own(ax)
     rojo = style.status_colors['deficit']
     ax.axvspan(0, result.q_peak_m3min, color=rojo, alpha=0.07, linewidth=0,
                label=t("fan.stall_zone", lang))
-    if propia and result.q_peak_m3min > 0:
-        _halo(ax.annotate(textwrap.fill(t("fan.stall_zone", lang), 16),
-                          xy=(result.q_peak_m3min / 2, 1.0),
-                          xycoords=ax.get_xaxis_transform(), xytext=(0, -5),
-                          textcoords='offset points', ha='center', va='top',
-                          fontsize=style.tick_fontsize - 1, color=rojo), style)
     if result.q_peak_m3min > 0:
         _reference(ax, style, result.q_peak_m3min * (1 + stall_margin),
                    t("fan.stall_limit", lang, percent=100 * stall_margin), vertical=True,
-                   color=rojo, note=propia, xy=(result.q_peak_m3min * (1 + stall_margin), 0.0),
-                   xytext=(5, 5), va='bottom')
+                   color=rojo, note=False)
     ax.plot([result.q_m3min], [result.pressure_pa], marker=CIRCLE, linestyle='none',
             markersize=12, color=style.status_colors['ok' if result.stall_ok else 'deficit'],
             markeredgecolor=style.axes_facecolor, markeredgewidth=2, zorder=4,
             label=t("fan.operating_point", lang))
-    if not result.in_curve_range:
-        title += t("fan.off_curve", lang)
     _style_axes(ax, style, title, t("axis.airflow", lang), t("axis.pressure", lang),
                 grid="both")
     # la lectura del punto va bajo el título: junto al punto la cruzarían las curvas
@@ -111,10 +286,7 @@ def plot_fan_operating_point(
                 fontsize=style.tick_fontsize, color=style.muted_text_color)
     ax.set_xlim(0, max(qs))
     ax.set_ylim(bottom=0)
-    if propia:
-        _name_lines(ax, style, lines=curvas)
-    else:
-        ax.legend(fontsize=style.legend_fontsize)
+    ax.legend(fontsize=style.legend_fontsize)
     _cite(fig, result.biblio_ref, style)
     return fig, ax
 

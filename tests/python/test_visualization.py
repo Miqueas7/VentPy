@@ -83,8 +83,13 @@ def test_extract_incluye_anexo_38(viz):
     assert etiquetas["timber"] == "Madera (Q_Ma)"
     assert etiquetas["diesel"] == "Diésel (Q_Eq)"
     fig, ax = viz.plot_flow_comparison(r, lang="es")
-    # barras horizontales: los nombres de los términos van en el eje vertical
-    assert "Madera (Q_Ma)" in [t.get_text() for t in ax.get_yticklabels()]
+    # barras horizontales: una fila por término, con su nombre y su símbolo
+    assert {"Madera", "Q_Ma"} <= set(_textos_de(ax))
+
+
+def _textos_de(*ejes):
+    """Textos dibujados en esos ejes, con los saltos de línea como espacios."""
+    return [t.get_text().replace("\n", " ") for ax in ejes for t in ax.texts]
 
 
 def _linea(ax, etiqueta):
@@ -115,11 +120,11 @@ def test_html_nombra_la_norma_del_resultado(viz):
     assert f"<strong>Normativa:</strong> {chile.standard_name}" in viz.generate_html_report(
         r, include_charts=False, lang="es")
     fig, axes = viz.create_dashboard(r)
-    textos = " ".join(t.get_text() for t in axes[3].texts)
+    textos = " ".join(_textos_de(*axes))
     assert f"Standard: {chile.standard_name}" in textos
     assert "Standard: DS 024" not in textos
     fig, axes = viz.create_dashboard(r, lang="es")
-    assert f"Normativa: {chile.standard_name}" in " ".join(t.get_text() for t in axes[3].texts)
+    assert f"Normativa: {chile.standard_name}" in " ".join(_textos_de(*axes))
 
 
 def test_personal_por_altitud_sigue_escalones(viz):
@@ -627,9 +632,10 @@ def test_ventilador_fuera_de_la_curva_no_revienta(viz):
     curva = _curva_pico()
     r = ventpy.FanCalculator.operating_point(curva, 50.0, _atm(4000.0))
     assert r.q_m3min == 0 and not r.in_curve_range
-    assert "fuera de la curva" in viz.plot_fan_operating_point(curva, r, lang="es")[1].get_title()
+    # con marco, el título es el de la figura
+    assert "fuera de la curva" in viz.plot_fan_operating_point(curva, r, lang="es")[0].get_suptitle()
     fig, ax = viz.plot_fan_operating_point(curva, r)
-    assert "outside the curve" in ax.get_title()
+    assert "outside the curve" in fig.get_suptitle()
     assert not any(l.get_label().startswith("System") for l in ax.get_lines())
 
 
@@ -684,13 +690,13 @@ def test_velocidad_minima_aparece_cuando_gobierna(viz):
     r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
     assert r.governing_factor == "minimum air velocity (Q_Vel)"
     fig, ax = viz.plot_flow_comparison(r)
-    assert "Minimum velocity (Q_Vel)" in [t.get_text() for t in ax.get_yticklabels()]
+    assert {"Minimum velocity", "Q_Vel"} <= set(_textos_de(ax))
     assert "Velocidad mínima (Q_Vel)" in viz.generate_html_report(r, lang="es")
     # sin el término, la barra no aparece
     fig, ax = viz.plot_flow_comparison(
         ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
             _entrada_base()))
-    assert "Minimum velocity (Q_Vel)" not in [t.get_text() for t in ax.get_yticklabels()]
+    assert "Minimum velocity" not in _textos_de(ax) and "Q_Vel" not in _textos_de(ax)
 
 
 def test_el_termino_que_gobierna_se_destaca(viz):
@@ -699,9 +705,10 @@ def test_el_termino_que_gobierna_se_destaca(viz):
     acento, tenue = to_rgba(estilo.colors["governing"]), to_rgba(estilo.muted_color)
 
     def colores(resultado):
+        # cada barra lleva de etiqueta el nombre de su término; las pistas no tienen
         fig, ax = viz.plot_flow_comparison(resultado)
-        nombres = [t.get_text() for t in ax.get_yticklabels()]
-        return dict(zip(nombres, (b.get_facecolor() for b in ax.patches))), ax
+        return {b.get_label(): b.get_facecolor() for b in ax.patches
+                if not b.get_label().startswith("_")}, ax
 
     # gobierna la velocidad mínima: solo esa barra lleva el acento
     vi = ventpy.VentilationInput()
@@ -710,7 +717,9 @@ def test_el_termino_que_gobierna_se_destaca(viz):
     barras, ax = colores(r)
     assert barras["Minimum velocity (Q_Vel)"] == acento
     assert barras["Personnel (Q_Per)"] == tenue
-    assert any(f"Q_Vel = {r.q_governing_m3min:.1f}" in t.get_text() for t in ax.texts)
+    # la marca dice cuánto gobierna y el panel lateral, qué término
+    assert f"governs {r.q_governing_m3min:.1f}" in _textos_de(ax)
+    assert "Q_Vel" in _textos_de(ax.figure.axes[0])
     # y la distribución muestra ese término, no los que no gobiernan
     fig, ax = viz.plot_flow_breakdown(r)
     assert [t.get_text() for t in ax.texts if "Q_" in t.get_text()] == ["Minimum velocity (Q_Vel)"]
@@ -756,8 +765,10 @@ def test_textos_del_reporte_y_dashboard_con_tildes(viz):
     for mal in ("Graficos", "grafico", "m3/min", "High-performance"):
         assert mal not in html
     fig, axes = viz.create_dashboard(r, lang="es")
-    assert axes[1].get_title() == "Métricas clave"
-    assert not any("m3/min" in t.get_text() for t in axes[1].texts)
+    textos = _textos_de(*axes)
+    assert any(s.startswith("RESUMEN DE VENTILACIÓN") for s in textos)
+    assert "VELOCIDAD EN EL FRENTE" in textos or "FACTOR GOBERNANTE" in textos
+    assert "m³/min" in textos and not any("m3/min" in s for s in textos)
 
 
 def test_savefig_width_cm_exacto_con_bbox_por_defecto(viz, tmp_path):
@@ -778,8 +789,8 @@ def test_savefig_width_cm_no_corta_etiquetas_de_figuras_sin_layout(viz, tmp_path
     viz.savefig(str(tmp_path / "c.png"), fig=fig, width_cm=16, dpi=100)
     render = fig.canvas.get_renderer()
     lienzo = fig.bbox
-    nombres = ax.get_yticklabels()   # los nombres largos van ahora a la izquierda
-    assert "Personnel (Q_Per)" in [t.get_text() for t in nombres]
+    nombres = ax.texts               # nombres a la izquierda, valores a la derecha
+    assert "Personnel" in [t.get_text() for t in nombres]
     for t in nombres:
         caja = t.get_window_extent(render)
         assert caja.x0 >= lienzo.x0 - 1 and caja.x1 <= lienzo.x1 + 1, t.get_text()
@@ -931,12 +942,8 @@ CASOS = {
 }
 
 # Títulos y etiquetas de ejes tal como salían antes de existir `lang` (capturados del código).
-TITULOS_ES = {'create_dashboard': ['Resumen de ventilación',
-                      'Comparación de caudales',
-                      'Caudal [m³/min]',
-                      'Métricas clave',
-                      'Distribución (%)',
-                      'Información y advertencias'],
+# Con el marco común, el título va en la figura y los paneles ya no tienen ejes con nombre.
+TITULOS_ES = {'create_dashboard': ['La mina requiere 138 m³/min de aire'],
  'plot_altitude_corrections': ['Factores de corrección por altitud',
                                'Presión y densidad relativas',
                                'Altitud [msnm]',
@@ -976,7 +983,7 @@ TITULOS_ES = {'create_dashboard': ['Resumen de ventilación',
                               'Caudal [m³/min]',
                               'Presión [Pa]'],
  'plot_flow_breakdown': ['Distribución de la demanda de ventilación'],
- 'plot_flow_comparison': ['Comparación de caudales de ventilación', 'Caudal [m³/min]'],
+ 'plot_flow_comparison': ['Comparación de caudales de ventilación'],
  'plot_gas_limits': ['Límites de exposición por norma (8 horas)', 'ppm', 'mínimo', '% en volumen'],
  'plot_leakage': ['Caudal en el ventilador según las fugas',
                   'Factor de fugas [%]',
@@ -994,13 +1001,8 @@ TITULOS_ES = {'create_dashboard': ['Resumen de ventilación',
  'plot_thermal_flow_vs_temperature': ['Caudal térmico según la temperatura',
                                       'Temperatura de ingreso [°C]',
                                       'Caudal [m³/min]'],
- 'quick_bar': ['Comparación de caudales de ventilación', 'Caudal [m³/min]'],
- 'quick_dashboard': ['Resumen de ventilación',
-                     'Comparación de caudales',
-                     'Caudal [m³/min]',
-                     'Métricas clave',
-                     'Distribución (%)',
-                     'Información y advertencias'],
+ 'quick_bar': ['Comparación de caudales de ventilación'],
+ 'quick_dashboard': ['La mina requiere 138 m³/min de aire'],
  'quick_pie': ['Distribución de la demanda de ventilación']}
 
 
@@ -1119,15 +1121,20 @@ def test_dashboard_panel_de_avisos_por_idioma(viz):
     r = types.SimpleNamespace(q_personnel_m3min=60.0, q_governing_m3min=60.0,
                               q_leakage_m3min=9.0, q_total_m3min=69.0,
                               warnings=["Q_Th: INFEASIBLE by ventilation alone"], notes="n1")
-    for lang, esperado in (("en", "WARNINGS:\n  ! Q_Th: INFEASIBLE by ventilation alone\n\n"
-                                  "Notes: n1"),
-                           ("es", "ADVERTENCIAS:\n  ! Q_Th: INFEASIBLE by ventilation alone\n\n"
-                                  "Notas: n1")):
+    for lang, esperado in (("en", ["Warnings: 1", "WARNINGS",
+                                   "! Q_Th: INFEASIBLE by ventilation alone", "Notes: n1"]),
+                           ("es", ["Advertencias: 1", "ADVERTENCIAS",
+                                   "! Q_Th: INFEASIBLE by ventilation alone", "Notas: n1"])):
         fig, axes = viz.create_dashboard(r, lang=lang)
-        assert axes[3].texts[0].get_text() == esperado
+        textos = _textos_de(*axes)
+        # la tarjeta de avisos: rótulo, aviso y nota, en ese orden, uno debajo del otro
+        lugares = [textos.index(s) for s in esperado]
+        assert lugares[1:] == sorted(lugares[1:])
+        assert "No warnings" not in textos and "Sin advertencias" not in textos
     fig, axes = viz.create_dashboard(_CAUDALES)
-    assert axes[3].texts[0].get_text() == "No warnings"
-    assert "TOTAL AIRFLOW:" in [t.get_text() for t in axes[1].texts]
+    textos = _textos_de(*axes)
+    assert "No warnings" in textos and "WARNINGS" not in textos
+    assert "TOTAL" in textos and "69" in textos
 
 
 def test_cita_quita_las_notas_en_ingles_del_nucleo(viz):

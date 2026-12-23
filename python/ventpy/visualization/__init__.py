@@ -5,7 +5,7 @@ are in English by default; ``lang`` takes the two-letter ISO code for Spanish.
 Usage: ``from ventpy import visualization as viz``.
 """
 
-from . import _base, cobertura, criterios, demanda, red, ventilador
+from . import _base, _frame, cobertura, criterios, demanda, red, ventilador
 from ._base import *  # noqa: F401,F403
 from ._base import HAS_MATPLOTLIB, HAS_NUMPY  # noqa: F401
 from .cobertura import *  # noqa: F401,F403

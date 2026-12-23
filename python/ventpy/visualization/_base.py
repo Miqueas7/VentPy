@@ -40,60 +40,93 @@ except ImportError:
 # Color Schemes and Styling
 # =============================================================================
 
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}\Z")
+
+# Colores de cada tema. Los nombres son los roles de la paleta.
+_THEMES: Dict[str, Dict[str, Any]] = {
+    'report': dict(
+        primary='#0B2A4A', accent='#1F6FEB', background='#FFFFFF', surface='#F2F4F7',
+        text='#1A2433', muted='#667085', ok='#12A37A', warning='#D99A00', alert='#E5484D',
+        series=('#F08A24', '#7B5FD0', '#0FA3B1', '#C2417A', '#C9961A', '#4FA3D9', '#8F5512',
+                '#5B6B8C')),
+    'editorial': dict(
+        primary='#1F1B16', accent='#C4451C', background='#F5EFE4', surface='#EBE2D2',
+        text='#1F1B16', muted='#6E665B', ok='#3E7D4F', warning='#B8862B', alert='#B3261E',
+        series=('#0E5A6B', '#C28B2C', '#6B4E8E', '#5C7A3A', '#A23B5E', '#3F7CAC', '#7A5230',
+                '#5FA8A0')),
+}
+_ROLES = ('primary', 'accent', 'background', 'surface', 'text', 'muted', 'ok', 'warning',
+          'alert')
+_TERMS = ('personnel', 'diesel', 'blasting', 'dust', 'thermal', 'timber', 'temperature',
+          'velocity')
+
+
+def _hex(role: str, value: Any) -> str:
+    """``value`` if it is a '#RRGGBB' colour; otherwise an error that names the role."""
+    if not isinstance(value, str) or not _HEX.match(value):
+        raise ValueError(f"{role} must be a hex colour like '#1F6FEB', got {value!r}")
+    return value
+
+
+def _mix(color: str, other: str, share: float) -> str:
+    """``share`` of ``color`` over ``other`` (1 gives ``color``), as '#RRGGBB'."""
+    a = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return '#' + ''.join(f"{round(x * share + z * (1 - share)):02X}" for x, z in zip(a, b))
+
+
 @dataclass
 class VentPyStyle:
-    """Style configuration for VentPy charts.
+    """Colours, fonts and theme of the VentPy charts.
 
-    The palettes were checked for colour-vision deficiencies (deuteranopia, protanopia,
-    tritanopia) and for contrast on a white page. Charts never rely on colour alone:
-    lines are named at their ends and states carry a symbol.
+    There are two themes: ``"report"`` (the default: a consulting data sheet with
+    rounded cards and large key figures) and ``"editorial"`` (cream paper, serif
+    headlines, one accent colour). Both take their colours from a small palette of
+    roles, so a chart is recoloured by changing two or three of them::
+
+        from ventpy import visualization as viz
+
+        style = viz.VentPyStyle.report()                                    # default
+        style = viz.VentPyStyle.report(primary="#5B2A86", accent="#E0A100")
+        style = viz.VentPyStyle.editorial(accent="#0E5A6B", background="#FFFFFF")
+        viz.plot_flow_comparison(result, style=style)
+        viz.set_default_style(style)      # optional: every chart uses it from now on
+
+    Roles (each one a ``'#RRGGBB'`` string):
+
+    - ``primary``: the dark ink of the theme: total, titles, the key-figure block.
+    - ``accent``: what governs and whatever must stand out.
+    - ``background``: the page; ``surface``: the cards on it.
+    - ``text``: body text; ``muted``: secondary text, axes and citations.
+    - ``ok``, ``warning``, ``alert``: states (compliant, near the limit, out of it).
+    - ``series``: colours for several lines or categories (the four standards, the
+      terms of the demand). Keep them apart from ``primary`` and ``accent``.
+
+    The other tones (the light tint of the accent, the track behind a bar, rules and
+    grid) are mixed from the roles, so they follow any change. Build a style with
+    ``report()`` or ``editorial()``: the derived values are computed when the style is
+    created and do not follow a role that is assigned afterwards.
+
+    The fields that existed before the palette (``colors``, ``status_colors``,
+    ``standard_colors``, ``text_color`` and the rest) are still there and are derived
+    from the roles; a value passed for one of them wins over the derived one.
+
+    Fonts are chains: the first installed family is used, and DejaVu ships with
+    matplotlib. Charts never rely on colour alone: lines are named and states carry
+    a text.
     """
 
-    # Un color por término de la demanda (identidad, en la distribución)
-    colors: Dict[str, str] = field(default_factory=lambda: {
-        'personnel': '#1B5FA8',      # Blue
-        'diesel': '#9C2F5F',         # Wine
-        'blasting': '#C9961A',       # Ochre
-        'dust': '#1FA391',           # Teal
-        'thermal': '#E56B6F',        # Coral
-        'timber': '#8F5512',         # Brown
-        'temperature': '#7B5FD0',    # Violet
-        'velocity': '#4FA3D9',       # Sky
-        'leakage': '#7A8791',        # Gray
-        'total': '#0B3C5D',          # Petrol (the brand ink)
-        'governing': '#E8751A',      # Orange (the accent: what governs)
-    })
-
-    # Rampa de un solo tono, de claro a oscuro: altitudes y escalas continuas
-    altitude_colors: List[str] = field(default_factory=lambda: [
-        '#7DBBD0',  # lowest
-        '#4E9DBB',
-        '#2C7FA3',
-        '#155C80',
-        '#0B3C5D',  # highest
-    ])
-
-    # Estado de cobertura de una zona
-    status_colors: Dict[str, str] = field(default_factory=lambda: {
-        'ok': '#2E8B57',
-        'near': '#D99A00',
-        'deficit': '#C8322B',
-        'over': '#3A78C2',
-    })
-
-    # Un color por norma (los cuatro se distinguen entre sí con daltonismo)
-    standard_colors: Dict[Any, str] = field(default_factory=lambda: {
-        RegulatoryStandard.DS024_Peru: '#1B5FA8',
-        RegulatoryStandard.DS132_Chile: '#E8751A',
-        RegulatoryStandard.D1886_Colombia: '#1FA391',
-        RegulatoryStandard.NOM023_Mexico: '#9C2F5F',
-    })
+    # Campos anteriores a la paleta: sin valor, salen de los roles (ver __post_init__)
+    colors: Optional[Dict[str, str]] = None           # un color por término de la demanda
+    altitude_colors: Optional[List[str]] = None       # rampa de claro a oscuro
+    status_colors: Optional[Dict[str, str]] = None    # ok, near, deficit, over
+    standard_colors: Optional[Dict[Any, str]] = None  # un color por norma
 
     # Figure styling
-    figure_facecolor: str = '#FFFFFF'
-    axes_facecolor: str = '#FFFFFF'
-    grid_color: str = '#E6E9EC'
-    text_color: str = '#1C2B33'
+    figure_facecolor: Optional[str] = None
+    axes_facecolor: Optional[str] = None
+    grid_color: Optional[str] = None
+    text_color: Optional[str] = None
 
     # Font sizes (points; a 16 cm figure in a report prints them at this size)
     title_fontsize: int = 12
@@ -103,24 +136,106 @@ class VentPyStyle:
 
     # Bar chart: sin borde; un filete del color del fondo separa las barras vecinas
     bar_width: float = 0.6
-    bar_edgecolor: str = '#FFFFFF'
+    bar_edgecolor: Optional[str] = None
     bar_linewidth: float = 1.0
 
     # Tinta secundaria (ejes, citas), eje y marcas que no se destacan
-    muted_text_color: str = '#5B6770'
-    axis_color: str = '#AAB4BB'
-    muted_color: str = '#C3CCD3'
+    muted_text_color: Optional[str] = None
+    axis_color: Optional[str] = None
+    muted_color: Optional[str] = None
 
-    # Primera familia instalada; DejaVu Sans viene con matplotlib
-    font_family: Tuple[str, ...] = ('Segoe UI', 'Helvetica Neue', 'DejaVu Sans')
+    # Primera familia instalada; DejaVu viene con matplotlib
+    font_family: Tuple[str, ...] = ('Segoe UI', 'Helvetica Neue', 'Arial', 'DejaVu Sans')
 
     # Series sin significado propio (curvas del sistema), en este orden
-    cycle_colors: Tuple[str, ...] = ('#1B5FA8', '#E8751A', '#1FA391', '#9C2F5F',
-                                     '#7B5FD0', '#C9961A', '#4FA3D9', '#8F5512')
+    cycle_colors: Optional[Tuple[str, ...]] = None
 
+    # Tema y paleta por roles (sin valor: el del tema)
+    theme: str = 'report'
+    primary: Optional[str] = None
+    accent: Optional[str] = None
+    background: Optional[str] = None
+    surface: Optional[str] = None
+    text: Optional[str] = None
+    muted: Optional[str] = None
+    ok: Optional[str] = None
+    warning: Optional[str] = None
+    alert: Optional[str] = None
+    series: Optional[Tuple[str, ...]] = None
+    # Titulares del tema editorial. Las cifras van siempre en font_family
+    serif_family: Tuple[str, ...] = ('Georgia', 'Cambria', 'DejaVu Serif')
 
-# Default style
-DEFAULT_STYLE = VentPyStyle()
+    def __post_init__(self):
+        if self.theme not in _THEMES:
+            raise ValueError("theme must be 'report' or 'editorial'")
+        base = _THEMES[self.theme]
+        for rol in _ROLES:
+            valor = getattr(self, rol)
+            setattr(self, rol, base[rol] if valor is None else _hex(rol, valor))
+        if self.series is None:
+            self.series = base['series']
+        if isinstance(self.series, str) or not len(self.series):
+            raise ValueError("series must be a sequence of hex colours")
+        self.series = tuple(_hex(f"series[{i}]", c) for i, c in enumerate(self.series))
+        serie = self.series
+
+        # Lo que no se pasó a mano sale de los roles
+        colores = {c: serie[i % len(serie)] for i, c in enumerate(_TERMS)}
+        colores.update(leakage=self.neutral_strong, total=self.primary, governing=self.accent)
+        self.colors = {**colores, **(self.colors or {})}
+        estados = dict(ok=self.ok, near=self.warning, deficit=self.alert, over=self.primary)
+        self.status_colors = {**estados, **(self.status_colors or {})}
+        normas = {s: serie[i % len(serie)] for i, s in enumerate(ALL_STANDARDS)}
+        self.standard_colors = {**normas, **(self.standard_colors or {})}
+        derivados = dict(
+            altitude_colors=[_mix(self.accent, self.background, 0.5),
+                             _mix(self.accent, self.background, 0.8), self.accent,
+                             _mix(self.accent, self.primary, 0.5), self.primary],
+            figure_facecolor=self.background, axes_facecolor=self.background,
+            grid_color=_mix(self.muted, self.background, 0.15), text_color=self.text,
+            bar_edgecolor=self.background, muted_text_color=self.muted,
+            axis_color=_mix(self.muted, self.background, 0.5), muted_color=self.neutral,
+            cycle_colors=serie)
+        for campo, valor in derivados.items():
+            if getattr(self, campo) is None:
+                setattr(self, campo, valor)
+
+    @classmethod
+    def report(cls, **changes) -> "VentPyStyle":
+        """The report theme (the default); ``changes`` are roles or any other field."""
+        return cls(theme='report', **changes)
+
+    @classmethod
+    def editorial(cls, **changes) -> "VentPyStyle":
+        """The editorial theme; ``changes`` are roles or any other field."""
+        return cls(theme='editorial', **changes)
+
+    # Tonos derivados de los roles
+    @property
+    def tint(self) -> str:
+        """Light tone of the accent, for a secondary block."""
+        return _mix(self.accent, self.background, 0.15)
+
+    @property
+    def track(self) -> str:
+        """Track behind a rounded bar, on a card."""
+        return _mix(self.muted, self.surface, 0.10)
+
+    @property
+    def rule(self) -> str:
+        """Thin rules and borders."""
+        return _mix(self.muted, self.surface, 0.25)
+
+    @property
+    def neutral(self) -> str:
+        """A mark that is not highlighted."""
+        return _mix(self.muted, self.surface, 0.5)
+
+    @property
+    def neutral_strong(self) -> str:
+        """A second neutral mark, darker (leakage)."""
+        return _mix(self.muted, self.surface, 0.8)
+
 
 ALL_STANDARDS: Tuple[Any, ...] = (
     RegulatoryStandard.DS024_Peru,
@@ -128,6 +243,22 @@ ALL_STANDARDS: Tuple[Any, ...] = (
     RegulatoryStandard.D1886_Colombia,
     RegulatoryStandard.NOM023_Mexico,
 )
+
+# Estilo por defecto: el tema «report». set_default_style lo cambia sin reemplazar el objeto.
+DEFAULT_STYLE = VentPyStyle()
+
+
+def set_default_style(style: Optional[VentPyStyle] = None) -> None:
+    """Make ``style`` the default of every chart; without it, back to the report theme.
+
+    ``DEFAULT_STYLE`` stays the same object and takes the values of ``style``.
+    """
+    import copy
+    if style is not None and not isinstance(style, VentPyStyle):
+        raise TypeError("style must be a VentPyStyle")
+    vars(DEFAULT_STYLE).update(copy.deepcopy(vars(style if style is not None
+                                                  else VentPyStyle())))
+
 
 _STANDARD_LABELS = {
     RegulatoryStandard.DS024_Peru: "std.peru",
@@ -141,6 +272,53 @@ def standard_label(standard, *, lang: str = "en") -> str:
     """Short country name of a standard (for legends)."""
     return t(_STANDARD_LABELS[standard], lang)
 
+
+# =============================================================================
+# Cómo escribir un gráfico con el marco común (_frame.py)
+# =============================================================================
+#
+# Un gráfico enmarcado es «datos + llamadas a los ayudantes del marco»:
+#
+#     @_styled
+#     def plot_algo(result, title=None, style=DEFAULT_STYLE, figsize=(10, 6), ax=None, *,
+#                   lang="en"):
+#         if ax is not None:                 # eje ajeno: sin marco, solo el gráfico
+#             ...dibujar en ax con style.primary, style.accent, etc...
+#             return ax.figure, ax
+#
+#         def pintar(m):                     # se llama otra vez si cambia el tamaño
+#             x, y, w, h = m.body            # zona del gráfico, en pulgadas de diseño
+#             if m.theme == 'report':
+#                 m.box(x, y, w, h)          # tarjeta
+#             eje = m.axes(x + 0.5, y + 0.4, w - 0.7, h - 0.6)
+#             eje.set_xlim(...); eje.set_ylim(...)      # límites explícitos, siempre
+#             m.style_axes(eje, xlabel, ylabel)
+#             eje.plot(xs, ys, color=m.style.primary, linewidth=m.pt(2.4))
+#             if m.side:                     # panel lateral (solo si se pidió side=)
+#                 m.stat(*m.side, "ROTULO", [("412", "m³/min")])
+#
+#         m = Frame(style, figsize, pintar, eyebrow=..., title=title, subtitle=...,
+#                   cite=result.regulatory_ref, side=1.62 if style.theme == 'report' else 0)
+#         return m.fig, m.ax
+#
+# Reglas:
+# - Todo se mide en pulgadas de diseño sobre una hoja de 16 cm (WIDTH): origen abajo a la
+#   izquierda, alto m.H. La figura puede tener cualquier tamaño: el marco escala.
+# - Los tamaños en puntos (letra, grosor, desplazamientos) pasan por m.pt(); m.text() ya
+#   lo hace con su `size`.
+# - Colores: solo roles y tonos del estilo (style.primary, accent, surface, text, muted,
+#   ok, warning, alert, series, tint, track, rule, neutral). Ningún hex suelto.
+# - Las cifras van en la sans: serif=True solo para titulares y nombres sin números.
+# - Texto: lo que el cálculo sabe, desde _i18n.py (inglés y español). Un término en
+#   cero muestra «–».
+# - El título es fig.suptitle (lo pone el marco); el tema editorial no dibuja el rótulo.
+# - pintar() no guarda estado: el marco borra lo que dibujó y lo vuelve a llamar. Lo que
+#   el usuario agrega después a los ejes se conserva.
+#
+# Ayudantes de Frame: text, measure, width, fit, wrap, legible, pt, font, box, rule,
+# tone, stat, table, pill, key, icon, axes, style_axes, bar, tag, end_labels.
+# Ejemplos completos: plot_flow_comparison y create_dashboard (demanda.py) y
+# plot_fan_operating_point (ventilador.py).
 
 # =============================================================================
 # Utility Functions
@@ -448,13 +626,18 @@ def _reference(ax, style: VentPyStyle, value: float, label: str, vertical: bool 
 _CITE_SIZE = 7.5
 
 
+def _clean_cite(text: Optional[str]) -> str:
+    """Citation without the library's bracketed notes ([Governing: ...], [WARNING: ...])."""
+    return re.sub(r"\s*\[[^\]]*\]", "", text or "").strip()
+
+
 def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
     """Regulatory or bibliographic citation in the footer, clear of the axes.
 
     Drops the library's bracketed notes ([Governing: …], [WARNING: …]): they are
     calculation diagnostics, not part of the citation.
     """
-    text = re.sub(r"\s*\[[^\]]*\]", "", text or "").strip()
+    text = _clean_cite(text)
     if not text:
         return
     previa = getattr(fig, '_ventpy_cita', None)
@@ -474,7 +657,7 @@ def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
 def _fit_cite(fig) -> None:
     """Wrap the citation to the current width and reserve room for it at the bottom."""
     cita = getattr(fig, '_ventpy_cita', None)
-    if cita is None:
+    if cita is None or hasattr(fig, '_ventpy_frame'):   # el marco acomoda su propia cita
         return
     text, t = cita
     w, h = fig.get_size_inches()
@@ -519,7 +702,8 @@ def savefig(filepath: str, fig=None, width_cm: Optional[float] = None, dpi: int 
         fig.set_size_inches(ancho, ancho * h / w)
         # sin ajuste automático (incluye el que deja plt.tight_layout): reacomodar al nuevo ancho
         from matplotlib.layout_engine import ConstrainedLayoutEngine
-        if not isinstance(fig.get_layout_engine(), ConstrainedLayoutEngine):
+        enmarcada = hasattr(fig, '_ventpy_frame')   # el marco se redibuja solo (_readjust)
+        if not enmarcada and not isinstance(fig.get_layout_engine(), ConstrainedLayoutEngine):
             fig.tight_layout()
         _fit_cite(fig)
         _readjust(fig)   # las etiquetas junto a las líneas dependen del tamaño final
@@ -531,6 +715,7 @@ def savefig(filepath: str, fig=None, width_cm: Optional[float] = None, dpi: int 
 __all__ = [
     'VentPyStyle',
     'DEFAULT_STYLE',
+    'set_default_style',
     'HAS_MATPLOTLIB',
     'HAS_NUMPY',
     'ALL_STANDARDS',

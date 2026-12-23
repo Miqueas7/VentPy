@@ -54,8 +54,8 @@ from ._base import (
     _ink_on,
     _name_lines,
     _on_resize,
+    _mix,
     _own,
-    _readjust,
     _styled,
     _suptitle,
     _title,
@@ -68,6 +68,7 @@ from ._base import (
     plt,
 )
 from ._i18n import CIRCLE, TEXTS, t
+from ._frame import WIDTH, Frame, thousands
 
 
 # =============================================================================
@@ -170,6 +171,55 @@ def _symbol(label: str) -> str:
     return hallado.group(1) if hallado else label
 
 
+class _Rows:
+    """Rows of the comparison: the criteria, then leakage and total."""
+
+    def __init__(self, data: Dict[str, float], lang: str, show_leakage: bool = True,
+                 show_total: bool = True):
+        etiquetas = get_flow_labels(lang=lang)
+        self.components = ['personnel', 'diesel', 'blasting', 'dust', 'thermal']
+        self.components += [c for c in ('timber', 'temperature', 'velocity')
+                            if data.get(c, 0.0) > 0]
+        self.criteria = len(self.components)
+        if show_leakage:
+            self.components.append('leakage')
+        if show_total:
+            self.components.append('total')
+        self.values = [data.get(c, 0.0) for c in self.components]
+        self.labels = [etiquetas.get(c, c) for c in self.components]
+        self.governing = _governing_terms(data)
+        self.q_governing = data.get('governing', 0.0)
+        self.governing_label = etiquetas['governing']
+        self.sum = " + ".join(_symbol(etiquetas[c]) for c in self.governing)
+        # la línea del gobernante también debe caber en la escala
+        self.top = max(max(self.values), self.q_governing if self.governing else 0.0, 1e-9)
+
+    def color(self, style: VentPyStyle, component: str) -> str:
+        # por los campos de siempre: quien armó `colors` a mano conserva sus colores
+        if component in ('total', 'leakage'):
+            return style.colors[component]
+        return style.colors['governing'] if component in self.governing else style.muted_color
+
+    def strong(self, component: str) -> bool:
+        return component in self.governing or component == 'total'
+
+
+def _name(label: str) -> str:
+    """'Personnel' from 'Personnel (Q_Per)'."""
+    return re.sub(r"\s*\([^)]*\)", "", label)
+
+
+def _figure_text(value: float, whole: bool = False) -> str:
+    """A key figure: one decimal (none for a whole total), thin space in thousands."""
+    if value <= 0:
+        return "–"
+    return thousands(value, 0 if whole and float(value).is_integer() else 1)
+
+
+def _share(part: float, whole: float) -> float:
+    return 100 * part / whole if whole > 0 else 0.0
+
+
 @_styled
 def plot_flow_comparison(
     result,
@@ -188,7 +238,12 @@ def plot_flow_comparison(
 
     Bars are horizontal, one row per term. The terms that add up to the governing
     airflow are drawn in the accent colour and a dashed line marks that airflow;
-    leakage and the total go below a rule.
+    leakage and the total go below a rule. A term that does not apply shows a dash.
+
+    The chart comes in the frame of the style's theme: in the report theme, rounded
+    bars on a card and a side panel with the governing and total airflow; in the
+    editorial theme, a ruled sheet. With ``ax`` there is no frame: only the bars are
+    drawn on that axes, in the colours and fonts of the style.
 
     Args:
         result: VentilationDemandResult or dict with flow values
@@ -205,28 +260,210 @@ def plot_flow_comparison(
         Tuple of (figure, axes)
     """
     data = extract_flow_data(result)
-    labels_map = get_flow_labels(lang=lang)
     if title is None:
         title = t("comparison.title", lang)
+    filas = _Rows(data, lang, show_leakage, show_total)
+    if ax is not None:
+        return _comparison_on_axes(ax, filas, title, unit, style, lang)
+    norma = _standard_name(result)
+    reporte = style.theme == 'report'
 
-    # Select which components to show
-    components = ['personnel', 'diesel', 'blasting', 'dust', 'thermal']
-    components += [c for c in ('timber', 'temperature', 'velocity') if data.get(c, 0.0) > 0]
-    criterios = len(components)
-    if show_leakage:
-        components.append('leakage')
-    if show_total:
-        components.append('total')
+    def pintar(m):
+        if not reporte:
+            _bars_editorial(m, m.body, filas, unit, lang)
+            return
+        _bars_report(m, m.body, filas, lang)
+        x, y, w, h = m.side
+        alto = min(1.5, 0.52 * (h - 0.1))
+        lineas = [filas.sum] if filas.sum else []
+        factor = _factor(result, lang)
+        if factor:
+            lineas.append(re.sub(r"\s*\(Q_[^)]*\)", "", factor))
+        m.stat(x, y + h - alto, w, alto, t("comparison.governing_block", lang),
+               [(_figure_text(filas.q_governing), unit)], lineas)
+        _, _, suave = m.tone('primary')
+        for i, icono in enumerate(c for c in ('diesel', 'personnel') if c in filas.governing):
+            m.icon('drop' if icono == 'diesel' else 'person', x + w - 0.2 - 0.26 * i,
+                   y + h - 0.19, 0.2, suave)
+        lineas = []
+        if filas.q_governing > 0 and data['leakage'] > 0:
+            lineas.append(t("comparison.plus_leakage", lang,
+                            percent=_share(data['leakage'], filas.q_governing)))
+        if unit == "m³/min" and data['total'] > 0:
+            lineas.append(f"{thousands(data['total'] * 35.3147)} CFM")
+        m.stat(x, y, w, h - alto - 0.1, t("comparison.total_block", lang),
+               [(_figure_text(data['total'], whole=True), unit)], lineas, tone='tint')
 
-    values = [data.get(c, 0.0) for c in components]
-    labels = [labels_map.get(c, c) for c in components]
-    gobiernan = _governing_terms(data)
-    colors = [style.colors.get(c, style.muted_color) if c in ('leakage', 'total')
-              else style.colors['governing'] if c in gobiernan else style.muted_color
-              for c in components]
+    rotulo = [t("comparison.eyebrow", lang)] + ([_short_standard(norma)] if norma else [])
+    m = Frame(style, figsize, pintar, eyebrow="  ·  ".join(rotulo), title=title,
+              subtitle=t("comparison.subtitle", lang, unit=unit),
+              cite=t("dashboard.standard", lang, name=norma) if norma else "",
+              side=1.62 if reporte else 0.0)
+    return m.fig, m.ax
 
-    letra = style.tick_fontsize - (0 if ax is None else 1)   # en un panel, filas más juntas
-    fig, ax = _axes(ax, figsize, style)
+
+def _short_standard(name: str) -> str:
+    """'DS 024-2016-EM' from 'DS 024-2016-EM / DS 023-2017-EM (Peru)'."""
+    return name.split(" / ")[0].split(" (")[0]
+
+
+def _factor(result, lang: str) -> str:
+    """Governing factor of the result in ``lang``; empty when the result has none."""
+    factor = getattr(result, 'governing_factor', None)
+    return TEXTS[lang].get(f"factor.{factor}", factor) if factor else ""
+
+
+def _bars_report(m, rect, filas: _Rows, lang: str, name: str = 'main'):
+    """Card with a rounded bar on a track per term (report theme). Returns the axes.
+
+    The axes spans the tracks: airflow across, design inches of the page upwards.
+    """
+    st = m.style
+    x, y, w, h = rect
+    m.box(x, y, w, h)
+    n, extras = filas.criteria, len(filas.components) - filas.criteria
+    arriba = 1.3 if filas.governing else 0.8        # sitio para la marca del gobernante
+    u = min(0.31, h / (arriba + (n - 1) + ((0.2 + extras) if extras else 0) + 0.85))
+    tam = min(7.6, max(6.0, 33 * u))
+    grosor = min(0.15, 0.52 * u)
+    ys = [y + h - arriba * u - u * i for i in range(n)]
+    y_sep = ys[-1] - 0.6 * u
+    ys += [y_sep - 0.6 * u - u * i for i in range(extras)]
+
+    nombres = [_name(e) for e in filas.labels]
+    simbolos = [_symbol(e) if "(" in e else "" for e in filas.labels]
+    valores = [f"{v:.1f}" if v > 0 else "–" for v in filas.values]
+    w_nom = min(max(m.measure(s, tam, weight='semibold') for s in nombres), 0.36 * w)
+    w_sim = max(m.measure(s, tam - 1.4) for s in simbolos)
+    w_val = max(m.measure(s, tam + 0.2, weight='semibold') for s in valores)
+    x_sim = x + 0.16 + w_nom + 0.12
+    x0, x1 = x_sim + w_sim + 0.14, x + w - 0.14 - w_val - 0.12
+    ax = m.axes(x0, y, x1 - x0, h, name)
+    ax.set_axis_off()
+    ax.set_xlim(0, filas.top)
+    ax.set_ylim(y, y + h)
+
+    for yy, c, v, nombre, simbolo, valor, etiqueta in zip(ys, filas.components, filas.values,
+                                                         nombres, simbolos, valores,
+                                                         filas.labels):
+        fuerte = filas.strong(c)
+        peso = 'semibold' if fuerte else 'normal'
+        m.text(x + 0.16, yy, nombre, tam, st.primary if fuerte else st.text, weight=peso,
+               va='center', on=ax, max_w=w_nom)
+        m.text(x_sim, yy, simbolo, tam - 1.4, st.muted, va='center', on=ax)
+        m.bar(ax, 0, filas.top, yy, grosor, st.track, z=2)
+        if v > 0:
+            m.bar(ax, 0, v, yy, grosor, filas.color(st, c), label=etiqueta)
+        m.text(x + w - 0.14, yy, valor, tam + 0.2,
+               st.primary if fuerte else st.text if v > 0 else st.muted, weight=peso,
+               ha='right', va='center', on=ax)
+    if extras:
+        m.rule(x + 0.16, x + w - 0.14, y_sep)
+    if filas.governing:
+        # el caudal que gobierna: una línea sobre los términos, con su valor
+        q = filas.q_governing
+        yt = ys[0] + 0.62 * u
+        ax.plot([q, q], [y_sep if extras else ys[n - 1] - 0.5 * u, yt], color=st.accent,
+                linewidth=m.pt(0.9), linestyle=(0, (2.5, 2)), zorder=4, clip_on=False)
+        m.tag(ax, t("comparison.governs", lang, value=f"{q:.1f}"), (q, yt), st.accent,
+              size=min(5.8, tam - 1))
+    return ax
+
+
+def _bars_editorial(m, rect, filas: _Rows, unit: str, lang: str, notes: bool = True,
+                    name: str = 'main'):
+    """Square bars on a ruled sheet, values at the tips (editorial theme). Returns the axes.
+
+    With ``notes`` the governing airflow is spelled out above its line and leakage
+    carries its share; without them (a panel of the dashboard) only the marks remain.
+    """
+    st, k = m.style, m.k
+    x, y, w, h = rect
+    n, extras = filas.criteria, len(filas.components) - filas.criteria
+    cabeza = 0.42 if (filas.governing and notes) else 0.06   # la nota del gobernante
+    pie = 0.2                                                # números del eje
+    u = min(0.30, (h - cabeza - pie) / (0.55 + (n - 1) + ((0.24 + extras) if extras else 0)
+                                        + 0.6))
+    tam = min(7.8, max(6.2, 35 * u))
+    grosor = 0.57 * u
+    y_tope = y + h - cabeza
+    ys = [y_tope - 0.55 * u - u * i for i in range(n)]
+    y_sep = ys[-1] - 0.62 * u
+    ys += [y_sep - 0.62 * u - u * i for i in range(extras)]
+    y_base = ys[-1] - 0.6 * u
+
+    nombres = [_name(e) for e in filas.labels]
+    simbolos = [_symbol(e) if "(" in e else "" for e in filas.labels]
+    w_nom = min(max(m.measure(s, tam, weight='semibold') for s in nombres), 0.3 * w)
+    w_sim = max(m.measure(s, tam - 0.6, serif=True, italic=True) for s in simbolos)
+    x_nom = x + w_nom
+    x0 = x_nom + 0.07 + w_sim + 0.1
+    pct = _share(filas.values[filas.components.index('leakage')], filas.q_governing) if (
+        notes and 'leakage' in filas.components) else 0.0
+    nota_fugas = t("comparison.leakage_share", lang, percent=pct) if pct > 0 else ""
+    # la barra más larga deja sitio a su valor
+    w_val = m.measure(f"{filas.top:.1f}", tam, weight='semibold') + 0.12
+    ax = m.axes(x0, y_base, x + w - x0, y_tope - y_base, name)
+    ax.set_xlim(0, filas.top / max(0.3, 1 - w_val / (x + w - x0)))
+    ax.set_ylim(y_base, y_tope)
+    m.style_axes(ax, size=7.0)
+    ax.spines['bottom'].set_visible(False)
+    ax.spines['left'].set_visible(True)
+    ax.spines['left'].set_linewidth(0.9 * k)
+    ax.yaxis.grid(False)
+    ax.xaxis.grid(True, color=st.grid_color, linewidth=0.7 * k)
+    ax.tick_params(axis='x', length=0)
+    ax.set_yticks([])
+    from matplotlib.ticker import MaxNLocator
+    ax.xaxis.set_major_locator(MaxNLocator(5))
+
+    def junto(texto, v, yy, **kw):
+        return ax.annotate(texto, (v, yy), xytext=(4.5 * k, 0), textcoords='offset points',
+                           va='center', fontsize=tam * k, annotation_clip=False, **kw)
+
+    for yy, c, v, nombre, simbolo, etiqueta in zip(ys, filas.components, filas.values, nombres,
+                                                  simbolos, filas.labels):
+        peso = 'semibold' if filas.strong(c) else 'normal'
+        m.text(x_nom, yy, nombre, tam, st.text, weight=peso, ha='right', va='center', on=ax,
+               max_w=w_nom)
+        m.text(x_nom + 0.07, yy, simbolo, tam - 0.6, st.muted, serif=True, italic=True,
+               va='center', on=ax)
+        if v <= 0:
+            junto("–", 0, yy, color=st.muted, **m.font())
+            continue
+        m.bar(ax, 0, v, yy, grosor, filas.color(st, c), label=etiqueta, z=2, rounded=False)
+        valor = junto(f"{v:.1f}", v, yy, color=st.text, **m.font(peso))
+        if c == 'leakage' and nota_fugas:
+            ax.annotate(nota_fugas, (1, 0.5), xycoords=valor, xytext=(5 * k, 0),
+                        textcoords='offset points', va='center', fontsize=(tam - 1.2) * k,
+                        color=st.muted, annotation_clip=False, **m.font(italic=True))
+    if extras:
+        m.rule(x, x + w, y_sep, st.text, 0.5, z=3)
+    if filas.governing:
+        q = filas.q_governing
+        alto = y_tope + (0.36 if notes else 0.0)
+        ax.plot([q, q], [y_sep if extras else y_base, alto], color=st.accent,
+                linewidth=1.0 * k, linestyle=(0, (4, 3)), zorder=3, clip_on=False)
+        if notes:
+            xq = x0 + (x + w - x0) * q / ax.get_xlim()[1]
+            suma = f"{filas.sum} = {q:.1f} {unit}"
+            izquierda = xq - x > max(m.measure(suma, 8.2), 1.0) + 0.2
+            lado = dict(ha='right' if izquierda else 'left')
+            xt = xq - 0.08 if izquierda else xq + 0.08
+            m.text(xt, y_tope + 0.24, filas.governing_label, 9.2, m.legible(st.accent),
+                   weight='bold', serif=True, on=ax, **lado)
+            m.text(xt, y_tope + 0.07, suma, 8.2, st.text, on=ax, **lado)
+    return ax
+
+
+def _comparison_on_axes(ax, filas: _Rows, title: str, unit: str, style: VentPyStyle,
+                        lang: str) -> Tuple[Any, Any]:
+    """The comparison on an axes of the caller: plain bars, no frame."""
+    components, values, labels = filas.components, filas.values, filas.labels
+    gobiernan, criterios = filas.governing, filas.criteria
+    colors = [filas.color(style, c) for c in components]
+    letra = style.tick_fontsize - 1   # en un panel, filas más juntas
+    fig = ax.figure
     ax.set_facecolor(style.axes_facecolor)
 
     # Create bars
@@ -236,43 +473,36 @@ def plot_flow_comparison(
 
     # Value at the tip of each bar; a term that does not apply shows a dash
     for bar, val, c in zip(bars, values, components):
-        destacado = c in gobiernan or c == 'total'
         ax.annotate(
             f'{val:.1f}' if val > 0 else '–',
             xy=(val, bar.get_y() + bar.get_height() / 2),
             xytext=(4, 0), textcoords="offset points", ha='left', va='center',
-            fontsize=letra, fontweight='bold' if destacado else 'normal',
+            fontsize=letra, fontweight='bold' if filas.strong(c) else 'normal',
             color=style.text_color if val > 0 else style.muted_text_color,
         )
 
-    techo = max(max(values), 1e-9)
     _style_axes(ax, style, title, t("axis.airflow_unit", lang, unit=unit), '', grid="v")
     ax.set_yticks(list(y_pos))
     ax.set_yticklabels(labels, fontsize=letra)
     for etiqueta, c in zip(ax.get_yticklabels(), components):
         etiqueta.set_color(style.text_color)
-        if c in gobiernan or c == 'total':
+        if filas.strong(c):
             etiqueta.set_fontweight('bold')
     # desde 0, con aire a la derecha para el valor de la barra más larga
-    ax.set_xlim(0, techo * 1.14)
+    ax.set_xlim(0, filas.top * 1.14)
     ax.set_ylim(len(components) - 0.45, -1.35 if gobiernan else -0.55)
 
     if gobiernan:
         # el caudal que gobierna: una línea sobre los términos, con su suma
-        q_gob = data['governing']
+        q_gob = filas.q_governing
         ax.plot([q_gob, q_gob], [-0.9, criterios - 0.5], color=style.colors['governing'],
                 linewidth=1.2, linestyle=(0, (5, 3)), zorder=1.5)
-        suma = " + ".join(_symbol(labels_map[c]) for c in gobiernan)
-        nota = f"{labels_map['governing']}: {suma} = {q_gob:.1f}"
-        if _own(ax):   # junto a la línea
-            ax.annotate(nota, xy=(q_gob, -0.9), xytext=(-5, 0), textcoords='offset points',
-                        ha='right', va='center', fontsize=style.tick_fontsize - 0.5,
-                        color=style.text_color)
-        else:          # en un panel angosto: desde el borde izquierdo, sin salirse del eje
-            _halo(ax.annotate(nota, xy=(0, -0.9), xycoords=ax.get_yaxis_transform(),
-                              xytext=(3, 0), textcoords='offset points', ha='left',
-                              va='center', fontsize=style.tick_fontsize - 1,
-                              color=style.text_color), style)
+        nota = f"{filas.governing_label}: {filas.sum} = {q_gob:.1f}"
+        # desde el borde izquierdo, sin salirse del eje
+        _halo(ax.annotate(nota, xy=(0, -0.9), xycoords=ax.get_yaxis_transform(),
+                          xytext=(3, 0), textcoords='offset points', ha='left',
+                          va='center', fontsize=style.tick_fontsize - 1,
+                          color=style.text_color), style)
     if criterios < len(components):
         ax.axhline(criterios - 0.5, color=style.axis_color, linewidth=0.8)
     return fig, ax
@@ -490,110 +720,238 @@ def create_dashboard(
     lang: str = "en",
 ) -> Tuple[Any, List[Any]]:
     """
-    Create a comprehensive dashboard with multiple charts.
+    Create a one-page summary of a ventilation demand.
 
-    Includes:
-    - Bar chart of flow components
-    - Ring chart of distribution
-    - Key metrics summary
-    - Warnings display
+    Report theme: how the total is built (terms, governing airflow, leakage, total),
+    the comparison of criteria and the notes of the calculation (standard, governing
+    factor, velocity at the face, equivalents). Editorial theme: the total as a large
+    figure, the comparison and a band with the composition of the total. Warnings and
+    notes of the result are listed at the bottom; the figure grows to hold them.
 
     Args:
         result: VentilationDemandResult
-        title: Dashboard title (default: the standard title in ``lang``)
+        title: Dashboard title (default: a headline with the total, in ``lang``)
         style: VentPyStyle configuration
         figsize: Figure size
         lang: Language of the chart texts: English (default) or Spanish, as a two-letter ISO code
 
     Returns:
-        Tuple of (figure, list of axes)
+        Tuple of (figure, list of axes): the axes of the comparison and the canvas
+        that holds the rest
     """
-    if title is None:
-        title = t("dashboard.title", lang)
-
     data = extract_flow_data(result)
-
-    # Row 1: bar chart (wide) and key metrics. Row 2: ring chart and information panel.
-    fig = plt.figure(figsize=figsize, facecolor=style.figure_facecolor, layout='constrained')
-    fig.get_layout_engine().set(w_pad=0.1, h_pad=0.1)
-    _suptitle(fig, style, title, extra=3)
-    rejilla = fig.add_gridspec(2, 2, width_ratios=(1.6, 1), height_ratios=(1.5, 1))
-    ax_bar = fig.add_subplot(rejilla[0, 0])
-    ax_metrics = fig.add_subplot(rejilla[0, 1])
-    ax_pie = fig.add_subplot(rejilla[1, 1])
-    ax_info = fig.add_subplot(rejilla[1, 0])
-    subtitulo = style.label_fontsize + 1
-
-    # 1. Bar chart
-    plot_flow_comparison(result, title="", style=style, ax=ax_bar, lang=lang)
-    _title(ax_bar, style, t("dashboard.bar_title", lang), subtitulo)
-
-    # 2. Ring chart
-    plot_flow_breakdown(result, title="", style=style, ax=ax_pie, lang=lang, compact=True)
-    _title(ax_pie, style, t("dashboard.pie_title", lang), subtitulo)
-
-    # 3. Key Metrics Panel: each line hangs from the previous one, in points,
-    #    so they keep apart whatever the size of the figure
-    ax_metrics.axis('off')
-    _title(ax_metrics, style, t("dashboard.metrics_title", lang), subtitulo)
-    cursor = [0.0]
-
-    def linea(texto, size, salto=None, **formato):
-        ax_metrics.annotate(texto, xy=(0, 1), xycoords='axes fraction',
-                            xytext=(0, -cursor[0]), textcoords='offset points',
-                            ha='left', va='top', fontsize=size, **formato)
-        cursor[0] += (salto if salto is not None else size * 1.6)
-
-    tenue = dict(color=style.muted_text_color)
-    linea(t("dashboard.total", lang) + ":", style.tick_fontsize, **tenue)
-    linea(f"{data['total']:.1f} m³/min", style.title_fontsize + 4, fontweight='bold',
-          color=style.colors['total'])
-    linea(f"{data['total'] * 35.3147:.0f} CFM", style.tick_fontsize, salto=22, **tenue)
-    linea(f"{t('flow.governing', lang)}: {data['governing']:.1f} m³/min", style.tick_fontsize,
-          color=style.text_color)
-    linea(f"{t('leakage', lang)}: {data['leakage']:.1f} m³/min", style.tick_fontsize,
-          color=style.text_color)
-    # Add governing factor if available
-    if hasattr(result, 'governing_factor'):
-        gf = getattr(result, 'governing_factor', 'N/A')
-        gf = TEXTS[lang].get(f"factor.{gf}", gf)
-        linea(textwrap.fill(f"{t('dashboard.factor', lang)}: {gf}", 30), style.tick_fontsize,
-              color=style.text_color)
-
-    # 4. Info Panel (warnings, notes)
-    ax_info.axis('off')
-
-    info_lines = []
-
-    # Get warnings if available
-    warnings_list = getattr(result, 'warnings', []) if hasattr(result, 'warnings') else []
-    if warnings_list:
-        info_lines.append(t("dashboard.warnings", lang))
-        for w in warnings_list[:5]:  # Limit to 5
-            info_lines.append(f"  ! {w}")
-        info_lines.append("")
-
-    # Get notes if available
-    notes = getattr(result, 'notes', '') if hasattr(result, 'notes') else ''
-    if notes:
-        info_lines.append(t("dashboard.notes", lang, notes=notes))
-
-    # Regulatory reference
+    reporte = style.theme == 'report'
+    descriptivo = t("dashboard.title", lang)
+    factor = _factor(result, lang)
+    if title is None:
+        title = descriptivo
+        if reporte and factor and data['total'] > 0:   # en serif las cifras no se leen bien
+            mina = "mine total" in result.governing_factor
+            title = t("dashboard.headline_mine" if mina else "dashboard.headline_face", lang,
+                      q=_figure_text(data['total'], whole=True))
+    filas = _Rows(data, lang)
     norma = _standard_name(result)
-    if norma:
-        info_lines.append("")
-        info_lines.append(t("dashboard.standard", lang, name=norma))
+    total, gobernante, fugas = data['total'], data['governing'], data['leakage']
+    velocidad = getattr(result, 'velocity_at_face_mps', 0.0) or 0.0
+    cumple = bool(getattr(result, 'velocity_ok', True))
+    q_vel = t("dashboard.velocity_ok" if cumple else "dashboard.velocity_low", lang,
+              q=data['velocity'])
+    equivalencias = [f"{thousands(total * 35.3147)} CFM", f"{total / 60:.2f} m³/s"]
 
-    info_text = '\n'.join(info_lines) if info_lines else t("dashboard.no_warnings", lang)
-    aviso = ax_info.text(0.0, 0.97, info_text, fontsize=style.tick_fontsize,
-                         transform=ax_info.transAxes, va='top', linespacing=1.4,
-                         color=style.text_color, wrap=True)
-    # el ajuste de línea automático llega al borde de la figura: se limita al panel
-    aviso._get_wrap_line_width = lambda: ax_info.get_window_extent().width
-    _title(ax_info, style, t("dashboard.info_title", lang), subtitulo)
-    _readjust(fig)   # con todos los paneles en su sitio
+    # Avisos y notas del resultado, ya partidos en líneas; la figura crece para darles sitio
+    avisos = list(getattr(result, 'warnings', None) or [])[:5]
+    notas = getattr(result, 'notes', '') or ''
+    lineas = [l for w in avisos for l in textwrap.wrap(f"! {w}", 104, subsequent_indent="  ")]
+    lineas_notas = textwrap.wrap(t("dashboard.notes", lang, notes=notas), 104) if notas else []
+    if reporte:
+        extra = (0.42 + 0.135 * (len(lineas) + len(lineas_notas))) if lineas or lineas_notas else 0
+    else:
+        extra = 0.16 * (len(lineas) + len(lineas_notas))
+    figsize = (figsize[0], figsize[1] + extra * figsize[0] / WIDTH)
+    # los términos se muestran uno a uno si son dos o tres; si no, solo su suma
+    partes = filas.governing if 2 <= len(filas.governing) <= 3 else []
+    etiquetas = get_flow_labels(lang=lang)
 
-    return fig, [ax_bar, ax_metrics, ax_pie, ax_info]
+    def pintar_reporte(m):
+        st = m.style
+        x, y, w, h = m.body
+        estado = (t("dashboard.warning_count", lang, n=len(avisos)), st.alert) if avisos else (
+            t("dashboard.no_warnings", lang), st.ok)
+        m.pill(WIDTH - m.margin - 0.07, m.H - 0.29, *estado, ha='right')
+        if lineas or lineas_notas:
+            alto = extra - 0.1
+            m.box(x, y, w, alto)
+            m.box(x, y + 0.08, 0.03, alto - 0.16, st.alert if lineas else st.accent, r=0.015, z=2)
+            yy = y + alto - 0.16
+            if lineas:
+                m.text(x + 0.14, yy, t("dashboard.warnings_card", lang).upper(), 5.6, st.muted,
+                       weight='semibold', va='center')
+            for linea in lineas + lineas_notas:
+                yy -= 0.135
+                m.text(x + 0.14, yy - (0.0 if lineas else -0.135), linea, 6.4, st.text,
+                       va='center', max_w=w - 0.28)
+            y, h = y + extra, h - extra
+
+        # Fila 1: cómo se arma el total
+        h1 = min(0.98, 0.31 * h)
+        y1 = y + h - h1
+        piezas = list(partes) + ['governing', 'leakage', 'total']
+        signos = ["+"] * (len(partes) - 1) + (["="] if partes else []) + ["+", "="]
+        op = 0.22
+        modulo = (w - op * (len(piezas) - 1)) / (len(piezas) - 1 + 1.3)   # el total, más ancho
+        cx = x
+        for i, pieza in enumerate(piezas):
+            ancho = modulo * (1.3 if pieza == 'total' else 1.0)
+            tono = dict(governing='accent', total='primary').get(pieza, 'surface')
+            fondo, tinta, suave = m.tone(tono)
+            m.box(cx, y1, ancho, h1, fondo)
+            icono = dict(personnel='person', diesel='drop', leakage='leak').get(pieza)
+            m.text(cx + 0.13, y1 + h1 - 0.21, _name(etiquetas[pieza]).upper(), 5.8, suave,
+                   weight='semibold', max_w=ancho - (0.5 if icono else 0.26))
+            if icono:
+                m.icon(icono, cx + ancho - 0.2, y1 + h1 - 0.19, 0.2, st.neutral_strong)
+            if pieza == 'total':
+                bajo = "m³/min"
+            elif pieza == 'governing':
+                bajo = filas.sum if len(filas.sum) < 24 else ""
+            else:
+                parte = _share(data[pieza], gobernante)
+                bajo = "  ·  ".join([_symbol(etiquetas[pieza]),
+                                     f"{parte:.0f} %" if pieza == 'leakage' else f"{parte:.1f} %"])
+            m.text(cx + 0.12, y1 + 0.35 * h1, _figure_text(data[pieza], pieza == 'total'),
+                   (25 if pieza == 'total' else 17) * min(1.0, h1 / 0.98), tinta, weight='light',
+                   max_w=ancho - 0.24)
+            m.text(cx + 0.13, y1 + 0.14 * h1 / 0.98, bajo, 5.8, suave, max_w=ancho - 0.26)
+            cx += ancho
+            if i < len(piezas) - 1:
+                m.text(cx + op / 2, y1 + h1 / 2, signos[i], 11, st.neutral_strong,
+                       weight='semibold', ha='center', va='center')
+                cx += op
+
+        # Fila 2: comparación de criterios y notas del cálculo
+        h2 = y1 - 0.1 - y
+        wn = 1.95
+        _bars_report(m, (x, y, w - wn - 0.1, h2), filas, lang)
+        tarjetas = []
+        if norma:
+            tarjetas.append(("dashboard.standard_card", m.wrap(norma, wn - 0.3, 6.6).split("\n"),
+                             None))
+        if factor:
+            nombre = _name(factor)
+            tarjetas.append(("dashboard.factor_card",
+                             [nombre] + ([factor[len(nombre):].strip()] if nombre != factor
+                                         else []), None))
+        if velocidad > 0:
+            tarjetas.append(("dashboard.velocity_card",
+                             [t("dashboard.velocity_value", lang, v=velocidad,
+                                area=getattr(result, 'face_area_m2', 0.0))]
+                             + ([q_vel] if data['velocity'] > 0 else []), cumple))
+        tarjetas.append(("dashboard.equivalents", equivalencias, None))
+        xn = x + w - wn
+        hn = min(0.7, (h2 - 0.1 * (len(tarjetas) - 1)) / len(tarjetas))
+        g = min(1.0, hn / 0.54)                          # tarjeta baja: todo más junto
+        for i, (clave, renglones, ok) in enumerate(tarjetas):
+            yn = y + h2 - hn - (hn + 0.1) * i
+            color = st.accent if ok is None else st.ok if ok else st.alert
+            m.box(xn, yn, wn, hn, st.surface if ok is None else _mix(color, st.background, 0.12),
+                  r=0.08)
+            m.box(xn, yn + 0.08, 0.03, hn - 0.16, color, r=0.015, z=2)
+            m.text(xn + 0.14, yn + hn - 0.15 * g, t(clave, lang).upper(), 5.6, st.muted,
+                   weight='semibold', va='center')
+            for j, renglon in enumerate(renglones[:2]):
+                m.text(xn + 0.14, yn + hn - (0.31 + 0.135 * j) * g, renglon, 6.6 * max(g, 0.92),
+                       st.text, va='center', max_w=wn - (0.5 if ok else 0.26))
+            if ok:
+                m.icon('check', xn + wn - 0.2, yn + hn / 2, 0.2, st.ok)
+
+    def pintar_editorial(m):
+        st = m.style
+        x, y, w, h = m.body
+        # Notas al pie del cuerpo
+        pie = []
+        if factor:
+            pie.append((t("dashboard.factor_line", lang, factor=factor), st.muted))
+        if velocidad > 0:
+            pie.append((t("dashboard.velocity_line", lang, v=velocidad, state=q_vel), st.muted))
+        if lineas:
+            pie += [(l, m.legible(st.alert)) for l in [t("dashboard.warnings", lang)] + lineas]
+        else:
+            pie.append((t("dashboard.no_warnings", lang), st.muted))
+        pie += [(l, st.muted) for l in lineas_notas]
+        for i, (linea, color) in enumerate(reversed(pie)):
+            m.text(x, y + 0.03 + 0.16 * i, linea, 6.8, color, max_w=w)
+        yb = y + 0.16 * len(pie) + 0.1
+
+        # Banda: cómo se arma el total
+        m.text(x, yb + 0.5, t("dashboard.build", lang).upper(), 6.4, st.muted, weight='semibold')
+        escala = w / max(total, gobernante + fugas, 1e-9)
+        tramos = [(c, data[c], _mix(st.accent, st.background,
+                                    0.55 + 0.45 * i / max(len(partes) - 1, 1)))
+                  for i, c in enumerate(partes)] or [('governing', gobernante, st.accent)]
+        tramos.append(('leakage', fugas, st.neutral_strong))
+        cx = x
+        for c, v, color in tramos:
+            ancho = v * escala
+            if ancho <= 0:
+                continue
+            m.canvas.add_patch(mpatches.Rectangle((cx, yb), max(ancho - 0.02, 0.01), 0.27,
+                                                  fc=color, ec='none'))
+            tinta, simbolo, valor = m.ink(color), _symbol(etiquetas[c]), f"{v:.1f}"
+            w_valor = m.measure(valor, 7.6, weight='semibold')
+            if c != 'governing' and ancho > w_valor + m.measure(simbolo, 7.2, serif=True,
+                                                                italic=True) + 0.3:
+                m.text(cx + 0.08, yb + 0.135, simbolo, 7.2, tinta, serif=True, italic=True,
+                       va='center')
+            if ancho > w_valor + 0.16:
+                m.text(cx + ancho - 0.09, yb + 0.135, valor, 7.6, tinta, weight='semibold',
+                       va='center', ha='right')
+            cx += ancho
+        xg = x + gobernante * escala - 0.02
+        m.canvas.plot([x, x, xg, xg], [yb + 0.31, yb + 0.37, yb + 0.37, yb + 0.31],
+                      color=st.text, linewidth=0.6 * m.k)
+        suma = f"{filas.governing_label} {gobernante:.1f}"
+        desglose = "  +  ".join(f"{_name(etiquetas[c]).lower()} {_share(data[c], gobernante):.1f} %"
+                                for c in partes)
+        largo = f"{suma}  =  {desglose}"
+        libre = xg - x - m.measure(t("dashboard.build", lang).upper(), 6.4,
+                                   weight='semibold') - 0.25
+        m.text(xg, yb + 0.5, largo if partes and m.measure(largo, 7.2) <= libre else suma, 7.2,
+               st.text, ha='right', max_w=max(libre, 0.5))
+
+        # Arriba: la cifra y, a su derecha, la comparación
+        y0, tope = yb + 0.78, y + h
+        wi = 1.85
+        m.text(x, tope - 0.03, t("dashboard.total", lang), 6.4, st.muted, weight='semibold',
+               va='top')
+        unidad = m.measure("m³/min", 10, italic=True) + 0.1
+        cifra = m.text(x - 0.02, tope - 0.76, _figure_text(total, whole=True), 38, st.text,
+                       weight='bold', max_w=wi - unidad)
+        m.text(x + m.width(cifra) + 0.06, tope - 0.76, "m³/min", 10, st.text, italic=True)
+        m.text(x, tope - 0.97, "  ·  ".join(equivalencias), 7.4, st.muted, max_w=wi)
+        tabla = [(t("dashboard.governing_row", lang), _figure_text(gobernante)),
+                 (t("dashboard.leakage_row", lang, percent=_share(fugas, gobernante)),
+                  _figure_text(fugas))]
+        if velocidad > 0:
+            tabla += [(t("dashboard.velocity_card", lang), f"{velocidad:.2f} m/s"),
+                      (t("dashboard.area_row", lang),
+                       f"{getattr(result, 'face_area_m2', 0.0):g} m²")]
+        alto_t = min(0.215 * len(tabla), tope - 1.07 - y0)
+        m.table(x, tope - 1.07 - alto_t, wi, alto_t, tabla, tone=None, step=0.215, size=7.2)
+        xc = x + wi + 0.38
+        m.text(xc, tope - 0.03, t("dashboard.by_criterion", lang).upper() + ", m³/min", 6.4,
+               st.muted,
+               weight='semibold', va='top')
+        _bars_editorial(m, (xc, y0, x + w - xc, tope - 0.2 - y0), filas, "m³/min", lang,
+                        notes=False)
+
+    rotulo = [descriptivo] + ([_short_standard(norma)] if norma else [])
+    bajada = t("dashboard.subtitle", lang, governing=_figure_text(gobernante),
+               leakage=_figure_text(fugas)) if gobernante > 0 and fugas > 0 else ""
+    m = Frame(style, figsize, pintar_reporte if reporte else pintar_editorial,
+              eyebrow="  ·  ".join(rotulo), title=title, subtitle=bajada,
+              cite=t("dashboard.standard", lang, name=norma) if norma else "",
+              corner=1.1 if reporte else 0.0)
+    return m.fig, [m.ax, m.canvas]
 
 
 # =============================================================================
