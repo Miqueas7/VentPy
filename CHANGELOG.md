@@ -74,6 +74,12 @@ the error lists the rows by number. See
   because of floating-point rounding.
 - The coal-mine warning cited Decreto 1886 de 2015 under every standard. It
   now does so only under the Colombian preset.
+- Under the Mexican preset the coal-mine warning now points to
+  NOM-032-STPS-2008, section 8.1.10.1, which governs underground coal mines
+  and which VentPy does not implement.
+- Python: `RegulatoryConfig(RegulatoryStandard.D1886_Colombia)` returned the
+  Peruvian values under the Colombian label. A value left out of the
+  constructor now comes from the preset of the standard given.
 - CLI: a JSON file with a UTF-8 BOM is read; `--standard PERU` is accepted; a
   repeated key and `true`/`false` in a numeric field are errors; a wrong
   number type gives a one-line message.
