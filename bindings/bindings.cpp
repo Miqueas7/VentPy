@@ -639,22 +639,45 @@ NB_MODULE(_ventpy_core, m) {
         "Immutable regulatory configuration for ventilation calculations.\n"
         "DS 024-2016-EM / DS 023-2017-EM (Peru), DS 132 (Chile),\n"
         "Decreto 1886 de 2015 (Colombia) or NOM-023-STPS-2012 (Mexico).")
-        .def(nb::init<
-                RegulatoryStandard, double, double, double,
-                double, double, double, double, double, double,
-                double, double>(),
+        // A value left out takes the preset of `standard`, not the Peruvian one.
+        .def("__init__", [](RegulatoryConfig* self, RegulatoryStandard standard,
+                std::optional<double> a0,
+                std::optional<double> a1,
+                std::optional<double> a2,
+                std::optional<double> a3,
+                std::optional<double> a4,
+                std::optional<double> a5,
+                std::optional<double> a6,
+                std::optional<double> a7,
+                std::optional<double> a8,
+                std::optional<double> a9,
+                std::optional<double> a10) {
+                const RegulatoryConfig p = RegulatoryConfig::for_standard(standard);
+                new (self) RegulatoryConfig(standard,
+                    a0.value_or(p.min_flow_per_person()),
+                    a1.value_or(p.altitude_threshold_1()),
+                    a2.value_or(p.flow_above_threshold_1()),
+                    a3.value_or(p.altitude_threshold_2()),
+                    a4.value_or(p.flow_above_threshold_2()),
+                    a5.value_or(p.altitude_threshold_3()),
+                    a6.value_or(p.flow_above_threshold_3()),
+                    a7.value_or(p.diesel_hp_factor()),
+                    a8.value_or(p.max_dilution_time()),
+                    a9.value_or(p.default_gas_volume_per_kg()),
+                    a10.value_or(p.default_leakage_factor()));
+             },
              nb::arg("standard") = RegulatoryStandard::DS024_Peru,
-             nb::arg("min_flow_per_person_m3min") = 3.0,
-             nb::arg("altitude_threshold_1_masl") = 1500.0,
-             nb::arg("flow_per_person_above_t1") = 4.0,
-             nb::arg("altitude_threshold_2_masl") = 3000.0,
-             nb::arg("flow_per_person_above_t2") = 5.0,
-             nb::arg("altitude_threshold_3_masl") = 4000.0,
-             nb::arg("flow_per_person_above_t3") = 6.0,
-             nb::arg("diesel_hp_factor_m3min") = 3.0,
-             nb::arg("max_dilution_time_min") = 30.0,
-             nb::arg("default_gas_volume_per_kg_m3") = 0.04,
-             nb::arg("default_leakage_factor") = 0.15)
+             nb::arg("min_flow_per_person_m3min") = nb::none(),
+             nb::arg("altitude_threshold_1_masl") = nb::none(),
+             nb::arg("flow_per_person_above_t1") = nb::none(),
+             nb::arg("altitude_threshold_2_masl") = nb::none(),
+             nb::arg("flow_per_person_above_t2") = nb::none(),
+             nb::arg("altitude_threshold_3_masl") = nb::none(),
+             nb::arg("flow_per_person_above_t3") = nb::none(),
+             nb::arg("diesel_hp_factor_m3min") = nb::none(),
+             nb::arg("max_dilution_time_min") = nb::none(),
+             nb::arg("default_gas_volume_per_kg_m3") = nb::none(),
+             nb::arg("default_leakage_factor") = nb::none())
         .def_static("peru", &RegulatoryConfig::peru,
              "Official Peruvian preset - DS 024-2016-EM / DS 023-2017-EM.\n"
              "Exactly equivalent to the constructor defaults (Art. 247).")

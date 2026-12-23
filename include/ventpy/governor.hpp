@@ -356,6 +356,11 @@ public:
                     ? "Coal mine: VentPy applies only the 4.5 m/s maximum in "
                       "stopes (Decreto 1886 de 2015, Art. 56 par. 2); methane, "
                       "coal minimums and other coal rules are not implemented"
+                    : config_.standard() == RegulatoryStandard::NOM023_Mexico
+                    ? "Coal mine: underground coal mines fall under "
+                      "NOM-032-STPS-2008 (section 8.1.10.1: 3 m3/min per worker "
+                      "and 6 m3/min per brake HP), which VentPy does not "
+                      "implement; this result uses the NOM-023-STPS-2012 factors"
                     : "Coal mine: VentPy implements no coal-specific rule for "
                       "this standard; methane and other coal rules are not "
                       "implemented");

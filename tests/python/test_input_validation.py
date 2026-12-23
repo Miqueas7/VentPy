@@ -79,6 +79,8 @@ def test_coal_mine_under_mexico_does_not_cite_the_colombian_decree():
     result = _demand(inp, v.RegulatoryConfig.mexico())
     coal = [w for w in result.warnings if w.startswith("Coal mine")]
     assert coal and "Decreto 1886" not in coal[0]
+    # NOM-023 leaves coal to NOM-032, which asks for 3 m3/min per worker and 6 per HP.
+    assert "NOM-032-STPS-2008" in coal[0] and "8.1.10.1" in coal[0]
     colombia = _demand(inp, v.RegulatoryConfig.colombia())
     assert any("Decreto 1886" in w for w in colombia.warnings)
 
@@ -102,3 +104,15 @@ def test_zero_barometric_pressure_still_means_not_measured():
     atm.altitude_masl = 4200.0
     inp.atmospheric = atm
     assert _demand(inp).q_total_m3min > 0
+
+
+def test_config_built_from_a_standard_alone_takes_that_standard_values():
+    direct = v.RegulatoryConfig(v.RegulatoryStandard.D1886_Colombia)
+    preset = v.RegulatoryConfig.colombia()
+    assert direct.diesel_hp_factor == preset.diesel_hp_factor
+    assert direct.flow_above_threshold_1 == preset.flow_above_threshold_1
+    custom = v.RegulatoryConfig(v.RegulatoryStandard.D1886_Colombia,
+                                diesel_hp_factor_m3min=4.0)
+    assert custom.diesel_hp_factor == 4.0
+    assert custom.flow_above_threshold_1 == preset.flow_above_threshold_1
+    assert v.RegulatoryConfig().diesel_hp_factor == 3.0
