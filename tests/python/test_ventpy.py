@@ -363,9 +363,11 @@ class TestGovernor:
         result = governor.calculate_total_demand(inp)
 
         # Blasting governs: NOx dilution of a 50 kg ANFO round at 4200 masl to
-        # 3 ppm (11251 m3/min) exceeds the diesel requirement (452 m3/min,
-        # the Anexo 38 HP factor). See test_governor.cpp.
-        assert result.q_diesel_m3min == 452.0
+        # 3 ppm (11251 m3/min) exceeds personnel + diesel (15 x 6 = 90, plus
+        # 150 HP x 0.85 x 0.70 x 3 = 267.75 -> 268, the Anexo 38 HP factor
+        # with no altitude correction). See test_governor.cpp.
+        assert result.q_personnel_m3min == 90.0
+        assert result.q_diesel_m3min == 268.0
         assert result.q_blasting_m3min == 11251.0
         assert result.governing_factor == "blasting (Q_Exp)"
         assert result.q_total_m3min > 0

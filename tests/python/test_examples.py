@@ -73,8 +73,10 @@ class TestCliReproduceReadmeNumbers:
 
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
-        assert data["q_total_m3min"] == 520.0
-        assert data["governing_factor"] == "diesel (Q_Eq)"
+        # (15 x 6 + ceil(89.25 HP x 3)) x 1.15 = (90 + 268) x 1.15 = 411.7 -> 412
+        assert data["q_total_m3min"] == 412.0
+        assert data["governing_factor"] == "personnel + diesel (Q_Per + Q_Eq)"
+        assert data["q_velocity_m3min"] == 240.0   # 12 m2 x 20 m/min, does not govern
         assert data["velocity_ok"] is True
 
     def test_02_chile_preset(self, capsys):
@@ -85,8 +87,9 @@ class TestCliReproduceReadmeNumbers:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         assert data["standard"] == "DS132_Chile"
-        assert data["q_total_m3min"] == 492.0
-        assert data["governing_factor"] == "diesel (Q_Eq)"
+        # (10 x 3 + ceil(89.25 HP x 2.83)) x 1.15 = (30 + 253) x 1.15 = 325.45 -> 326
+        assert data["q_total_m3min"] == 326.0
+        assert data["governing_factor"] == "personnel + diesel (Q_Per + Q_Eq)"
 
     def test_03_coverage_survey_intentional_exit_2(self, capsys):
         path = str(EXAMPLES_DIR / "03-coverage-survey" / "input.json")

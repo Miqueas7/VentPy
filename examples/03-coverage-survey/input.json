@@ -5,7 +5,8 @@
       "input": {
         "zone_type": "DevelopmentFace",
         "num_workers": 10,
-        "altitude_masl": 4200.0
+        "altitude_masl": 4200.0,
+        "face_area_m2": 12.0
       },
       "measurement": {
         "q_measured_m3min": 350.0
@@ -16,7 +17,8 @@
       "input": {
         "zone_type": "DevelopmentFace",
         "num_workers": 10,
-        "altitude_masl": 2500.0
+        "altitude_masl": 2500.0,
+        "face_area_m2": 12.0
       },
       "measurement": {
         "q_measured_m3min": 210.0

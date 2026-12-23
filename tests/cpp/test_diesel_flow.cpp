@@ -179,13 +179,28 @@ TEST_F(DieselFlowTest, HpFactorNeverBelowNormAtSeaLevel) {
     EXPECT_DOUBLE_EQ(r.hp_factor_corrected, 3.0);
 }
 
-// La corrección por altitud es criterio de ingeniería y la cita lo dice.
+// La corrección por altitud es opcional; activa, es criterio de ingeniería y
+// la cita lo dice.
 TEST_F(DieselFlowTest, AltitudeCorrectionDeclaredAsEngineering) {
     AtmosphericParams atm;
     atm.altitude_masl = 2500.0;
     const auto r = DieselFlowCalculator::calculate_full(
-        fleet, atm, 1.0, RegulatoryConfig::mexico());
+        fleet, atm, 1.0, RegulatoryConfig::mexico(), true);
+    EXPECT_GT(r.hp_factor_corrected, 2.13);
     EXPECT_NE(r.regulation_ref.find(
                   "altitude correction at 2500 m a.s.l. (engineering criterion)"),
               std::string::npos) << r.regulation_ref;
+}
+
+// Sin la opción el factor es el de la norma (NOM-023, 8.4.4 a) 2): 2,13) y la
+// cita no menciona la corrección: 251,25 HP efectivos × 2,13 = 535,2 → 536.
+TEST_F(DieselFlowTest, SinCorreccionPorAltitudPorDefecto) {
+    AtmosphericParams atm;
+    atm.altitude_masl = 2500.0;
+    const auto r = DieselFlowCalculator::calculate_full(
+        fleet, atm, 1.0, RegulatoryConfig::mexico());
+    EXPECT_DOUBLE_EQ(r.hp_factor_corrected, 2.13);
+    EXPECT_DOUBLE_EQ(r.q_diesel, 536.0);
+    EXPECT_EQ(r.regulation_ref.find("altitude correction"), std::string::npos)
+        << r.regulation_ref;
 }

@@ -235,6 +235,9 @@ NB_MODULE(_ventpy_core, m) {
                 "CO generated [L/kg], 0 = use type")
         .def_rw("nox_per_kg_liters", &BlastingParams::nox_per_kg_liters,
                 "NOx generated [L/kg], 0 = use type")
+        .def_rw("empirical_dilution", &BlastingParams::empirical_dilution,
+                "Use the empirical formula Q = 100 x A x a / (d x t), d = 0.008 %\n"
+                "(16.67 x kg for 30 min), instead of diluting each gas to its limit")
         .def_rw("blasting_levels", &BlastingParams::blasting_levels,
                 "Levels being blasted (N in DS 024-2016-EM, Anexo 38);\n"
                 "only counts in the whole-mine total")
@@ -539,6 +542,9 @@ NB_MODULE(_ventpy_core, m) {
                 "Airflow for dust [m3/min]")
         .def_ro("q_thermal_m3min", &VentilationDemandResult::q_thermal_m3min,
                 "Airflow for heat load [m3/min]")
+        .def_ro("q_velocity_m3min", &VentilationDemandResult::q_velocity_m3min,
+                "Minimum air velocity x section [m3/min]; 0 in the mine total\n"
+                "and when face_area_m2 is not given")
         .def_ro("q_timber_m3min", &VentilationDemandResult::q_timber_m3min,
                 "Q_Ma = T x u [m3/min] (DS 024-2016-EM, Anexo 38 lit. b)")
         .def_ro("q_temperature_m3min", &VentilationDemandResult::q_temperature_m3min,
@@ -746,7 +752,11 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("atmospheric", &VentilationInput::atmospheric,
                 "Atmospheric parameters (AtmosphericParams)")
         .def_rw("face_area_m2", &VentilationInput::face_area_m2,
-                "Cross-sectional area of the working [m2]")
+                "Cross-sectional area of the working [m2]; 0 = not given\n"
+                "(no minimum-velocity airflow)")
+        .def_rw("altitude_correction", &VentilationInput::altitude_correction,
+                "Correct the airflow per person and per HP of the standard by\n"
+                "air density at altitude (default False: no standard asks for it)")
         .def_rw("face_length_m", &VentilationInput::face_length_m,
                 "Length of the working [m]")
         .def_rw("personnel", &VentilationInput::personnel,

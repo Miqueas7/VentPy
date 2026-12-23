@@ -274,3 +274,25 @@ TEST_F(BlastingFlowTest, Anexo38_ValidaAreaYNiveles) {
     EXPECT_THROW((void)BlastingFlowCalculator::calculate_annex38(sin_niveles),
                  std::invalid_argument);
 }
+
+// Fórmula empírica Q = 100 × A × a / (d × t), d = 0,008 %, sin sección:
+//   11,5 kg, a = 0,04, 30 min → 46 / 0,24 = 191,7 → 192
+//   50 kg → 200 / 0,24 = 833,3 → 834; a = 0 toma el 0,04 por defecto.
+TEST_F(BlastingFlowTest, FormulaEmpirica) {
+    BlastingParams params{.explosive_kg = 11.5, .gas_volume_per_kg = 0.04,
+                          .dilution_time_min = 30.0};
+    const auto r = BlastingFlowCalculator::calculate_empirical(params, default_config);
+    EXPECT_DOUBLE_EQ(r.q_blasting, 192.0);
+    EXPECT_NE(r.regulation_ref.find("engineering criterion"), std::string::npos);
+
+    params.explosive_kg = 50.0;
+    params.gas_volume_per_kg = 0.0;
+    EXPECT_DOUBLE_EQ(
+        BlastingFlowCalculator::calculate_empirical(params, default_config).q_blasting,
+        834.0);
+
+    params.dilution_time_min = 0.0;
+    EXPECT_THROW(
+        (void)BlastingFlowCalculator::calculate_empirical(params, default_config),
+        std::invalid_argument);
+}

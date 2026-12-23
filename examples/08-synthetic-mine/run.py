@@ -190,7 +190,8 @@ assert op.converged and op.network.converged
 assert op.stall_ok and op.in_curve_range
 assert all(z.compliant for z in coverage.zones)
 assert op.q_m3min >= demand.q_total_m3min
-assert standards["D1886_Colombia"]["no2_warning"] and standards["NOM023_Mexico"]["no2_warning"]
+assert all(standards[n]["no2_warning"]
+           for n in ("DS132_Chile", "D1886_Colombia", "NOM023_Mexico"))
 assert not standards["DS024_Peru"]["no2_warning"]
 
 if len(sys.argv) > 1:

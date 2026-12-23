@@ -118,6 +118,7 @@ class TestAnexo38:
     def _mina(self, **blast):
         inp = ventpy.VentilationInput()
         inp.zone_type = ventpy.ZoneType.GeneralMine
+        inp.face_area_m2 = 12.0   # A del Anexo 38: sin seccion, Q_Ex da error
         b = ventpy.BlastingParams()
         b.explosive_kg = 50.0
         b.dilution_time_min = 30.0
@@ -187,6 +188,7 @@ class TestCorreccionesNormativas:
         vi = ventpy.VentilationInput()
         vi.zone_type = ventpy.ZoneType.GeneralMine
         vi.num_workers = 10
+        vi.face_area_m2 = 12.0
         vi.hot_levels = 2
         gov = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru())
         r = gov.calculate_total_demand(vi)
@@ -249,6 +251,7 @@ class TestFueraDelPresetBase:
         inp = ventpy.VentilationInput()
         inp.zone_type = ventpy.ZoneType.Stope
         inp.num_workers = 1200
+        inp.face_area_m2 = 12.0   # 1200 x 3 = 3600 m3/min en 12 m2 = 300 m/min > 270
         inp.coal_mine = True
         r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.colombia()).calculate_total_demand(inp)
         assert any("maximum 270" in w for w in r.warnings)

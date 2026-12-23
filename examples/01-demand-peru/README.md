@@ -5,7 +5,7 @@
 The total ventilation demand (`Q_total`) of a development face
 (`DevelopmentFace`) with:
 
-- 15 workers, at 4200 m a.s.l.
+- 15 workers, at 4200 m a.s.l., in a cross-section of 12 m2
 - 1 diesel scoop of 150 HP (availability 0.85, utilization 0.70)
 - no blasting (see the note at the end)
 
@@ -23,37 +23,47 @@ ventpy demand examples/01-demand-peru/input.json --json
 ```json
 {
   "standard": "DS024_Peru",
-  "q_personnel_m3min": 240.0,
-  "q_diesel_m3min": 452.0,
+  "q_personnel_m3min": 90.0,
+  "q_diesel_m3min": 268.0,
   "q_blasting_m3min": 0.0,
-  "governing_factor": "diesel (Q_Eq)",
-  "q_total_m3min": 520.0,
-  "velocity_at_face_mps": 0.6277777777777778,
+  "q_velocity_m3min": 240.0,
+  "governing_factor": "personnel + diesel (Q_Per + Q_Eq)",
+  "q_total_m3min": 412.0,
+  "velocity_at_face_mps": 0.49722222222222223,
   "velocity_ok": true
 }
 ```
 
-`q_total_m3min == 520.0` = ceil(452 × 1.15) = ceil(519.8).
+`q_total_m3min == 412.0` = ceil((90 + 268) × 1.15) = ceil(411.7).
 
-## Why diesel governs
+## Why personnel plus diesel governs
 
-The Governor takes the `max()` of the personnel, diesel and explosives
-airflows for a face/ramp zone (`select_governing_flow`,
-`include/ventpy/governor.hpp`). Here `Q_Eq` (452 m3/min) is greater than
-`Q_Per` (240) and there is no blasting, so **"diesel (Q_Eq)"** is the
+In a face, stope or ramp the Governor adds the personnel airflow to the
+diesel airflow and compares that sum with blasting, dust, heat and the
+minimum air velocity (`select_governing_flow`,
+`include/ventpy/governor.hpp`):
+
+`Q_governing = max(Q_Per + Q_Eq, Q_Exp, Q_Dust, Q_Thermal, Q_Vel)`
+
+Here `Q_Per + Q_Eq` = 90 + 268 = 358 m3/min is greater than `Q_Vel` (240)
+and there is no blasting, so **"personnel + diesel (Q_Per + Q_Eq)"** is the
 governing criterion.
 
-`Q_Eq` (`DieselFlowCalculator::calculate_full`,
-`include/ventpy/diesel_flow.hpp`) is the figure of the standard:
+- `Q_Per` = 15 workers × 6 m3/min = 90 (Art. 247: 6 m3/min per person above
+  4000 m a.s.l.).
+- `Q_Eq` (`DieselFlowCalculator::calculate_full`,
+  `include/ventpy/diesel_flow.hpp`) is the **regulatory HP factor**
+  (Art. 252 lit. e and Anexo 38: Q_Eq = 3 × HP × Dm × Fu):
+  150 HP × 0.85 × 0.70 × 3 = 267.75 m3/min → 268. The simultaneity factor
+  is 1.0 because the standard does not provide for it: Dm × Fu already
+  plays that role.
 
-**Regulatory HP factor** (Art. 252 lit. e and Anexo 38: Q_Eq = 3 × HP × Dm × Fu):
-451.85 m3/min → 452
-(`total_effective_hp * hp_factor_corrected * simultaneity_factor` =
-`89.25 HP * 5.0628 m3/min/HP * 1.0`: HP with availability/utilization
-but WITHOUT altitude derating, because `hp_factor_corrected` already
-carries its own volumetric correction, which is an engineering criterion;
-the simultaneity factor is 1.0 because the standard does not provide for
-it: Dm × Fu already plays that role).
+Both figures are the ones of the standard, with no extra altitude
+correction: Art. 247 already steps the airflow per person with altitude and
+Anexo 38 fixes 3 m3/min per HP. The density correction that VentPy applied
+up to 0.4.0 is an optional engineering criterion,
+`altitude_correction = True` (key `altitude_correction` in the JSON), off
+by default.
 
 ## The exhaust gas check (not part of Q_Eq)
 
@@ -79,10 +89,16 @@ Derivation of the NO2 figure: derated HP = 89.25 × 0.84 = 74.97 HP; NOx =
 0.44563 × 10^6 / 3 / 1000 = 148.54 m3/min; × volumetric correction at
 4200 m a.s.l. (1.6876) = 250.68.
 
-Both are below the 452 m3/min of the standard, so there is no warning.
+Both are below the 268 m3/min of the standard, so there is no warning.
 
 ### Why the numbers changed
 
+- **0.5.0.** Up to 0.4.0 this example gave 520 m3/min: the HP factor was
+  multiplied by a volumetric altitude correction (452 m3/min for diesel),
+  the face took the larger of personnel and diesel instead of their sum, and
+  the minimum air velocity was hidden inside `Q_Per` (240). Now `Q_Per` and
+  `Q_Eq` are the figures of the standard, they are added, and the minimum
+  air velocity is a term of its own, `Q_Vel`.
 - **0.4.0.** Up to 0.3.1 the NOx dilution entered the maximum of `Q_Eq`
   and took all the NOx as NO2: this example gave 1672 m3/min for diesel
   and 1923 in total, almost four times the figure of the standard. Now
@@ -97,24 +113,28 @@ See `CHANGELOG.md`.
 
 ## The minimum air velocity (not what governs here)
 
-Regardless of the criterion above, the Governor checks that the resulting
-velocity at the face (`q_governing / area`) exceeds the minimum of
-**DS 024-2016-EM, Art. 248** (20 m/min in mining, development and
-preparation workings; `get_min_velocity(ZoneType.DevelopmentFace)`).
-`Q_Per` already includes it: 12 m2 × 20 m/min = 240 m3/min. In this case
-`velocity_at_face_mps ~= 0.63 m/s` (38 m/min), between the 20 and the
-250 m/min of Art. 248, so `velocity_ok = true`.
+**DS 024-2016-EM, Art. 248** asks for at least 20 m/min in mining,
+development and preparation workings
+(`get_min_velocity(ZoneType.DevelopmentFace)`). With the cross-section given
+in `face_area_m2`, that is a term of its own: `Q_Vel` = 12 m2 × 20 m/min =
+240 m3/min, less than the 358 that govern. The resulting velocity is
+358 / 12 = 29.8 m/min (`velocity_at_face_mps ~= 0.50 m/s`), between the 20
+and the 250 m/min of Art. 248, so `velocity_ok = true`.
+
+`face_area_m2` has no default value: without it `Q_Vel` is 0 and the
+velocity is not checked.
 
 ## Note: why this example has no blasting
 
 Up to 0.2.1 this case had a blast of 50 kg of ANFO with
 `gas_volume_per_kg = 0.04`, and `Q_Exp` came out at 1 m3/min: the library
 divided the gas volume by the dilution time, without taking it to an
-exposure limit. Since 0.3.0 blasting is always calculated by dilution of CO
-and NOx. With that same blast, `Q_Exp` is 11251 m3/min and becomes the
-governing airflow (`Q_total` = 12939 m3/min). It was removed from the
-example so that it keeps showing the diesel-governed case; the detail of the
-change is in `CHANGELOG.md`.
+exposure limit. Since 0.3.0 blasting is calculated by dilution of CO and
+NOx (since 0.5.0 the empirical formula is an option,
+`empirical_dilution`). With that same blast, `Q_Exp` is 11251 m3/min and
+becomes the governing airflow (`Q_total` = 12939 m3/min). It was removed
+from the example so that it keeps showing the case governed by personnel
+and diesel; the detail of the change is in `CHANGELOG.md`.
 
 ## Run it
 

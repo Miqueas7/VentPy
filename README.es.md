@@ -71,11 +71,13 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (318 pruebas en C++ y 276 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (328 pruebas en C++ y 473 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
+> **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](CHANGELOG.md).
+>
 > **En la 0.4.0 cambia el caudal diésel.** Hasta la 0.3.1 el caudal diésel era el mayor entre el factor por HP de la norma y la dilución de CO y NOx, con todo el NOx tomado como NO2, así que la dilución del NOx mandaba en todas las normas (unas cuatro veces la cifra del DS 024-2016-EM). Desde la 0.4.0 `q_diesel` es siempre la cifra del factor por HP de la norma. La dilución de CO y NO2 se informa como verificación de ingeniería, con el NO2 igual al 15 % del NOx (NAEI del Reino Unido, 2012) salvo que `DieselEquipment.no2_fraction_of_nox` diga otra cosa, y deja un aviso cuando supera la cifra de la norma. Con el límite de NO2 de 0,2 ppm de los preajustes colombiano y mexicano ese aviso es frecuente.
 
-> **En la 0.3.0 cambia el caudal de voladura.** Hasta la 0.2.1, declarar `gas_volume_per_kg` hacía que la voladura se calculara como volumen de gases entre tiempo de dilución, sin llevarlo a un límite de exposición: el resultado era del orden de 1 m³/min. Desde la 0.3.0 la voladura se calcula siempre por dilución de CO y NOx, y `gas_volume_per_kg` solo fija el volumen de gases que se reporta. Si calculaste una demanda con voladura y ese parámetro, recalcúlala: el caudal de voladura sube varios órdenes de magnitud y puede pasar a gobernar. Con el preajuste peruano ese modelo es criterio de ingeniería para el frente; el total de mina (`ZoneType.GeneralMine`) sigue el Anexo 38 del DS 024-2016-EM: con equipos diésel la voladura no se suma y, sin ellos, rige el mayor entre el total y `Q_Ex = A × V × N`. Detalle en el [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
+> **En la 0.3.0 cambia el caudal de voladura.** Hasta la 0.2.1, declarar `gas_volume_per_kg` hacía que la voladura se calculara como volumen de gases entre tiempo de dilución, sin llevarlo a un límite de exposición: el resultado era del orden de 1 m³/min. Desde la 0.3.0 la voladura se calcula por defecto por dilución de CO y NOx, y `gas_volume_per_kg` solo fija el volumen de gases que se reporta. Si calculaste una demanda con voladura y ese parámetro, recalcúlala: el caudal de voladura sube varios órdenes de magnitud y puede pasar a gobernar. Con el preajuste peruano ese modelo es criterio de ingeniería para el frente; el total de mina (`ZoneType.GeneralMine`) sigue el Anexo 38 del DS 024-2016-EM: con equipos diésel la voladura no se suma y, sin ellos, rige el mayor entre el total y `Q_Ex = A × V × N`. Detalle en el [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
 > **En la 0.2.1 cambian las citas, no los números.** Hasta la 0.2.0, todo resultado citaba el marco peruano aunque se construyera con `RegulatoryConfig.chile()`: el caudal era correcto, pero la referencia legal impresa junto a él no. Desde la 0.2.1 la cita sigue a la norma configurada, y donde el `DS 132` no regula un concepto, la cita lo declara explícitamente en vez de tomar prestado un artículo peruano. Si emitiste informes con el preajuste chileno, conviene reemitirlos.
 
@@ -122,8 +124,8 @@ print(f"Governing factor = {result.governing_factor}")
 Salida:
 
 ```
-Q_total = 276.0 m3/min
-Q_total = 9746.9 cfm
+Q_total = 104.0 m3/min
+Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 

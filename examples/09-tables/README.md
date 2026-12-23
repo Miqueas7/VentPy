@@ -22,13 +22,20 @@ python run.py
 ```
 
 ```
-scenario     standard     governing               Q total [m3/min]
-Ramp 4200    DS024_Peru   diesel (Q_Eq)                        892
-Face N-02    DS024_Peru   blasting (Q_Exp)                   10352
-Stope 310    DS024_Peru   diesel (Q_Eq)                        946
-Face S-07    DS132_Chile  personnel (Q_Per)                    207
+scenario     standard     governing                           Q total [m3/min]
+Ramp 4200    DS024_Peru   personnel + diesel (Q_Per + Q_Eq)                570
+Face N-02    DS024_Peru   blasting (Q_Exp)                               10352
+Stope 310    DS024_Peru   personnel + diesel (Q_Per + Q_Eq)                664
+Face S-07    DS132_Chile  minimum air velocity (Q_Vel)                     207
 OK
 ```
+
+In a face, stope or ramp the personnel airflow is added to the diesel
+airflow, and that sum is compared with blasting and with the minimum air
+velocity times the cross-section (`face_area_m2`, which has no default
+value). In `Face N-02` the dilution of the gases of 40 kg of explosive
+governs; in `Face S-07`, without diesel, the minimum air velocity does
+(12 m2 × 15 m/min = 180 m3/min, × 1.15 for leakage = 207).
 
 The script checks that a row of the table equals the same scenario calculated
 on its own with `VentilationGovernor`, and, if pandas is installed, that

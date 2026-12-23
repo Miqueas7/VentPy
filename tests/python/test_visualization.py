@@ -415,6 +415,7 @@ def _zona(nombre, q=None, velocidades=()):
     vi.zone_type = ventpy.ZoneType.DevelopmentFace
     vi.num_workers = 10
     vi.altitude_masl = 4200.0
+    vi.face_area_m2 = 12.0   # requerido = 12 m2 x 20 m/min x 1.15 = 276
     medida = ventpy.ZoneMeasurement()
     if q is not None:
         medida.q_measured_m3min = q
@@ -673,6 +674,24 @@ def test_html_incluye_madera_y_temperatura(viz):
     assert "Madera (Q_Ma)" in viz.generate_html_report(r, lang="es")
 
 
+def test_velocidad_minima_aparece_cuando_gobierna(viz):
+    # 1 trabajador en un tajeo de 12 m2: Q_Vel = 12 x 20 = 240 gobierna
+    vi = ventpy.VentilationInput()
+    vi.zone_type = ventpy.ZoneType.Stope
+    vi.num_workers = 1
+    vi.face_area_m2 = 12.0
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
+    assert r.governing_factor == "minimum air velocity (Q_Vel)"
+    fig, ax = viz.plot_flow_comparison(r)
+    assert "Minimum velocity (Q_Vel)" in [t.get_text() for t in ax.get_xticklabels()]
+    assert "Velocidad mínima (Q_Vel)" in viz.generate_html_report(r, lang="es")
+    # sin el término, la barra no aparece
+    fig, ax = viz.plot_flow_comparison(
+        ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
+            _entrada_base()))
+    assert "Minimum velocity (Q_Vel)" not in [t.get_text() for t in ax.get_xticklabels()]
+
+
 # --- Antes de la 0.4.0: textos, ancho exacto, barridos vacíos y lo que faltaba ---
 
 
@@ -754,6 +773,7 @@ def test_diesel_a_la_altitud_usa_el_factor_corregido_del_governor(viz):
                                    lang="es")
     vi = ventpy.VentilationInput()
     vi.zone_type, vi.num_workers, vi.altitude_masl = ventpy.ZoneType.GeneralMine, 1, 4500.0
+    vi.altitude_correction = True   # la curva punteada es la opcion de ingenieria
     f = ventpy.DieselFleet()
     f.add_equipment("EQ", 100.0, 1.0, 1.0)
     vi.diesel_fleet = f
@@ -999,6 +1019,7 @@ def test_etiquetas_de_caudal_y_de_pais_por_idioma(viz):
         'personnel': 'Personal (Q_Per)', 'diesel': 'Diésel (Q_Eq)',
         'blasting': 'Voladura (Q_Exp)', 'dust': 'Polvo (Q_Dust)', 'thermal': 'Térmico (Q_Th)',
         'timber': 'Madera (Q_Ma)', 'temperature': 'Temperatura (Q_Te)',
+        'velocity': 'Velocidad mínima (Q_Vel)',
         'leakage': 'Fugas (Q_Fug)', 'governing': 'Gobernante', 'total': 'Total'}
     en = viz.get_flow_labels()
     assert en.keys() == viz.get_flow_labels(lang="es").keys()
@@ -1077,7 +1098,7 @@ def test_textos_con_valores_por_idioma(viz):
     assert _linea(ax, "Peru at 4500 m a.s.l.")
     titulo = ax.get_legend().get_title().get_text()
     assert titulo.startswith("At 4500 m a.s.l. the engine delivers 0.") and "," not in titulo
-    assert "Altitude correction at 4500 m a.s.l.: engineering criterion" in (
+    assert "Altitude correction at 4500 m a.s.l.: optional engineering criterion" in (
         fig._ventpy_cita[0])
     # sin raíz indicada, el esquema reconoce el nodo de superficie en cualquiera de los idiomas
     for raiz in ("surface", "superficie"):

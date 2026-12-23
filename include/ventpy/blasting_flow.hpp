@@ -92,6 +92,44 @@ public:
     }
 
     /**
+     * @brief Empirical formula Q = 100 x A x a / (d x t).
+     *
+     * A = explosive [kg], a = gas volume per kg (`gas_volume_per_kg`, or the
+     * default of the configuration, 0.04 m3/kg), d = 0.008 % and t = dilution
+     * time [min]. With t = 30 it is Q = 16.67 x A. It is the formula the
+     * Chilean and Colombian ventilation guides and theses use.
+     */
+    [[nodiscard]] static BlastingFlowResult calculate_empirical(
+        const BlastingParams& params,
+        const RegulatoryConfig& config
+    ) {
+        validation::require_positive(params.explosive_kg,
+            "explosive_kg [kg] - Explosive quantity per blast");
+        validation::require_positive(params.dilution_time_min,
+            "dilution_time_min [min] - Dilution time");
+        validation::require_non_negative(params.gas_volume_per_kg,
+            "gas_volume_per_kg [m3/kg] - Gas volume per kg (0 = default)");
+        constexpr double DILUTION_PCT = 0.008;
+        constexpr double FP_TOL = 1e-9;
+        const double a = params.gas_volume_per_kg > 0.0
+            ? params.gas_volume_per_kg : config.default_gas_volume_per_kg();
+
+        BlastingFlowResult result{};
+        result.explosive_type = params.explosive_type;
+        result.explosive_kg = params.explosive_kg;
+        result.dilution_time_min = params.dilution_time_min;
+        result.total_gas_volume_m3 = params.explosive_kg * a;
+        result.q_blasting = safety_ceil(
+            100.0 * params.explosive_kg * a /
+            (DILUTION_PCT * params.dilution_time_min) - FP_TOL);
+        result.governing_criterion = "empirical formula (100 x A x a / (d x t))";
+        result.regulation_ref =
+            "Empirical formula Q = 100 x A x a / (d x t), d = 0.008 % "
+            "(engineering criterion)";
+        return result;
+    }
+
+    /**
      * @brief Versión simplificada (compatibilidad con API anterior).
      *
      * Mismo modelo por contaminante que `calculate_full`, sin corrección por

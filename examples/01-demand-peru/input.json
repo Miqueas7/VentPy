@@ -2,6 +2,7 @@
   "zone_type": "DevelopmentFace",
   "num_workers": 15,
   "altitude_masl": 4200.0,
+  "face_area_m2": 12.0,
   "diesel_fleet": [
     {
       "name": "Scoop ST7",

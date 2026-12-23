@@ -50,6 +50,7 @@ class VentPyStyle:
         'thermal': '#3B1F2B',        # Dark
         'timber': '#8B5E34',         # Brown
         'temperature': '#E76F51',    # Coral
+        'velocity': '#4A7C8C',       # Teal
         'leakage': '#95A3A4',        # Gray
         'total': '#1B4332',          # Dark Green
         'governing': '#2D6A4F',      # Green

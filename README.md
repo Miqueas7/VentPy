@@ -71,11 +71,13 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (318 C++ tests and 276 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (328 C++ tests and 473 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
+> **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](CHANGELOG.md).
+>
 > **Diesel airflow changed in 0.4.0.** Until 0.3.1 the diesel airflow was the largest of the regulatory HP factor and the CO and NOx dilution, with all NOx taken as NO2, so NOx dilution governed under every preset (about four times the regulatory figure under DS 024-2016-EM). From 0.4.0 `q_diesel` is always the regulatory HP-factor figure. CO and NO2 dilution is reported as an engineering check, with NO2 taken as 15% of NOx (UK NAEI, 2012) unless `DieselEquipment.no2_fraction_of_nox` says otherwise, and raises a warning when it exceeds the regulatory figure. Under the 0.2 ppm NO2 limit of the Colombian and Mexican presets that warning is common.
 
-> **Blasting airflow changed in 0.3.0.** Until 0.2.1, setting `gas_volume_per_kg` made blasting airflow equal to gas volume divided by dilution time, never diluted to an exposure limit: the result was in the order of 1 m³/min. From 0.3.0 blasting is always computed by CO and NOx dilution, and `gas_volume_per_kg` only sets the reported gas volume. If you computed a demand with blasting and that parameter, recompute it: blasting airflow rises by several orders of magnitude and may become the governing factor. Under the Peruvian preset that model is an engineering criterion for the face; the mine total (`ZoneType.GeneralMine`) follows Annex 38 of DS 024-2016-EM instead: blasting is left out when diesel equipment is present, and otherwise the larger of the total and `Q_Ex = A × V × N` governs. Details in [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
+> **Blasting airflow changed in 0.3.0.** Until 0.2.1, setting `gas_volume_per_kg` made blasting airflow equal to gas volume divided by dilution time, never diluted to an exposure limit: the result was in the order of 1 m³/min. From 0.3.0 blasting is computed by CO and NOx dilution by default, and `gas_volume_per_kg` only sets the reported gas volume. If you computed a demand with blasting and that parameter, recompute it: blasting airflow rises by several orders of magnitude and may become the governing factor. Under the Peruvian preset that model is an engineering criterion for the face; the mine total (`ZoneType.GeneralMine`) follows Annex 38 of DS 024-2016-EM instead: blasting is left out when diesel equipment is present, and otherwise the larger of the total and `Q_Ex = A × V × N` governs. Details in [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
 > **Citations changed in 0.2.1 — the numbers did not.** Until 0.2.0, every result cited the Peruvian framework even when built with `RegulatoryConfig.chile()`: the airflow was correct, the legal reference printed next to it was not. From 0.2.1 the citation follows the configured standard, and where `DS 132` does not regulate a concept the citation says so explicitly instead of borrowing a Peruvian article. If you issued reports using the Chilean preset, reissue them.
 
@@ -122,8 +124,8 @@ print(f"Governing factor = {result.governing_factor}")
 Output:
 
 ```
-Q_total = 276.0 m3/min
-Q_total = 9746.9 cfm
+Q_total = 104.0 m3/min
+Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 

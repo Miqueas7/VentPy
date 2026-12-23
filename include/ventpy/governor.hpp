@@ -62,7 +62,11 @@ struct VentilationInput {
     AtmosphericParams atmospheric;
 
     // Geometría de la labor
-    double face_area_m2 = 12.0;     ///< Sección de la labor [m²]
+    /// Section of the working [m2]; 0 = not given (no minimum-velocity airflow)
+    double face_area_m2 = 0.0;
+    /// Correct the airflow per person and per HP of the standard by air
+    /// density at altitude. No standard implemented asks for it.
+    bool altitude_correction = false;
     double face_length_m = 100.0;   ///< Longitud de la labor [m]
 
     // Personal (opcional)
@@ -179,10 +183,11 @@ public:
                 personnel,
                 atm,
                 input.zone_type,
-                input.face_area_m2,
+                0.0,  // the minimum velocity is a term of its own (Q_Vel)
                 config_,
                 has_diesel,
-                blasting_agents
+                blasting_agents,
+                input.altitude_correction
             );
             result.q_personnel_m3min = per_result.q_personnel;
             result.personnel = per_result;
@@ -194,7 +199,8 @@ public:
                 input.diesel_fleet.value(),
                 atm,
                 input.simultaneity_factor,
-                config_
+                config_,
+                input.altitude_correction
             );
             result.q_diesel_m3min = diesel_result.q_diesel;
             result.diesel = diesel_result;
@@ -224,6 +230,11 @@ public:
                     "blasting is not included in the mine total");
             } else if (annex38) {
                 auto blast_result = BlastingFlowCalculator::calculate_annex38(blast);
+                result.q_blasting_m3min = blast_result.q_blasting;
+                result.blasting = blast_result;
+            } else if (blast.empirical_dilution) {
+                auto blast_result =
+                    BlastingFlowCalculator::calculate_empirical(blast, config_);
                 result.q_blasting_m3min = blast_result.q_blasting;
                 result.blasting = blast_result;
             } else {
@@ -260,8 +271,40 @@ public:
         // === 4d. Madera y temperatura del Anexo 38 (total de mina peruano) ===
         apply_annex38_terms(result, input, annex38);
 
+        // === 4e. Minimum velocity x section (faces with a given section) ===
+        // NOM-023-STPS-2012 sets a minimum velocity only where diesel
+        // machinery operates (section 8.4.4 b).
+        if (input.zone_type != ZoneType::GeneralMine && input.face_area_m2 > 0.0 &&
+            (has_diesel ||
+             config_.standard() != RegulatoryStandard::NOM023_Mexico)) {
+            constexpr double FP_TOL = 1e-9;
+            result.q_velocity_m3min = safety_ceil(
+                get_min_velocity(input.zone_type, config_.standard(),
+                                 has_diesel, blasting_agents) *
+                60.0 * input.face_area_m2 - FP_TOL);
+        }
+
+        // Under Decreto 1886 and NOM-023 the dilution of every blasting gas
+        // to its limit is a re-entry condition, not a simultaneous demand:
+        // it is reported and left out. The empirical formula does count.
+        const bool blasting_info_only =
+            result.q_blasting_m3min > 0.0 && !annex38 &&
+            !input.blasting_params->empirical_dilution &&
+            (config_.standard() == RegulatoryStandard::D1886_Colombia ||
+             config_.standard() == RegulatoryStandard::NOM023_Mexico);
+        if (blasting_info_only) {
+            result.warnings.push_back(
+                "Q_Exp = " +
+                std::to_string(std::lround(result.q_blasting_m3min)) +
+                " m3/min (dilution of blasting gases to their limits) is not "
+                "included in the demand: under this standard it is a re-entry "
+                "condition (engineering criterion); set empirical_dilution to "
+                "count the empirical formula instead");
+        }
+
         // === 5. Lógica de Selección (Governor) ===
-        double q_governing = select_governing_flow(result, input.zone_type, annex38);
+        double q_governing = select_governing_flow(
+            result, input.zone_type, annex38, blasting_info_only);
         result.q_governing_m3min = q_governing;
 
         // === 6. Aplicar factor de seguridad ===
@@ -313,7 +356,11 @@ public:
 
             const double min_vel = get_min_velocity(
                 input.zone_type, config_.standard(), has_diesel, blasting_agents);
-            result.velocity_ok = (result.velocity_at_face_mps >= min_vel);
+            // El total de mina no lleva mínima de velocidad. La tolerancia
+            // evita que 144 / 60 / 12 = 0,19999… incumpla 0,20 m/s.
+            result.velocity_ok =
+                input.zone_type == ZoneType::GeneralMine ||
+                result.velocity_at_face_mps >= min_vel - 1e-9;
 
             if (!result.velocity_ok) {
                 // Si la mínima de la norma es la que rige, se cita; si rige
@@ -423,11 +470,13 @@ private:
     [[nodiscard]] double select_governing_flow(
         VentilationDemandResult& result,
         ZoneType zone_type,
-        bool annex38
+        bool annex38,
+        bool blasting_info_only
     ) const {
         double q_per = result.q_personnel_m3min;
         double q_eq = result.q_diesel_m3min;
-        double q_exp = result.q_blasting_m3min;
+        double q_exp = blasting_info_only ? 0.0 : result.q_blasting_m3min;
+        double q_vel = result.q_velocity_m3min;
         double q_dust = result.q_dust_m3min;
         double q_thermal = result.q_thermal_m3min;
 
@@ -437,14 +486,21 @@ private:
             case ZoneType::DevelopmentFace:
             case ZoneType::Stope:
             case ZoneType::Ramp: {
-                // El MAYOR de todos los factores
-                q_governing = std::max({q_per, q_eq, q_exp, q_dust, q_thermal});
+                // Personnel is always added to diesel (DS 132 Art. 132,
+                // NOM-023 section 8.4.4 a); that sum is compared with the
+                // other criteria and with the minimum velocity.
+                const double q_occupancy = q_per + q_eq;
+                q_governing = std::max(
+                    {q_occupancy, q_exp, q_dust, q_thermal, q_vel});
 
                 // Identificar cuál gobierna
-                if (q_governing == q_per && q_per > 0) {
-                    result.governing_factor = "personnel (Q_Per)";
-                } else if (q_governing == q_eq && q_eq > 0) {
-                    result.governing_factor = "diesel (Q_Eq)";
+                if (q_governing == q_occupancy && q_occupancy > 0) {
+                    result.governing_factor =
+                        q_eq <= 0 ? "personnel (Q_Per)"
+                        : q_per <= 0 ? "diesel (Q_Eq)"
+                        : "personnel + diesel (Q_Per + Q_Eq)";
+                } else if (q_governing == q_vel && q_vel > 0) {
+                    result.governing_factor = "minimum air velocity (Q_Vel)";
                 } else if (q_governing == q_exp && q_exp > 0) {
                     result.governing_factor = "blasting (Q_Exp)";
                 } else if (q_governing == q_dust && q_dust > 0) {
@@ -536,8 +592,10 @@ private:
             validation::require_non_negative(
                 static_cast<double>(*input.hot_levels),
                 "hot_levels - Levels with temperature > 23 C (N in Q_Te)");
-            validation::require_positive(input.face_area_m2,
-                "face_area_m2 [m2] - Average area of workings (A in Q_Te)");
+            if (*input.hot_levels > 0) {
+                validation::require_positive(input.face_area_m2,
+                    "face_area_m2 [m2] - Average area of workings (A in Q_Te)");
+            }
             constexpr double VM_MPM = 30.0;  // Anexo 38 lit. c; Art. 252 lit. d
             result.q_temperature_m3min =
                 safety_ceil(VM_MPM * input.face_area_m2 * *input.hot_levels);

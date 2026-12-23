@@ -4,7 +4,7 @@
 
 The deficit/coverage analysis of a field ventilation survey
 (`CoverageCalculator.analyze_survey`) with 2 zones of type `DevelopmentFace`
-(10 workers each):
+(10 workers and a cross-section of 12 m2 each):
 
 | Zone           | Altitude      | Required   | Measured | Coverage    |
 |----------------|---------------|------------|----------|-------------|
@@ -13,10 +13,15 @@ The deficit/coverage analysis of a field ventilation survey
 | **Mine total** |               | **552**    | **560**  | **101.4 %** |
 
 Required per zone: the minimum air velocity of DS 024-2016-EM, Art. 248
-(20 m/min) in the default cross-section of 12 m2 gives `Q_Per` = 240 m3/min,
-which exceeds the airflow per person (10 × 6 × correction at 4200 m a.s.l.
-≈ 106; 10 × 4 × correction at 2500 m a.s.l. ≈ 54). With 15 % leakage:
-ceil(240 × 1.15) = 276.
+(20 m/min) in the cross-section of 12 m2 given in `face_area_m2` gives
+`Q_Vel` = 240 m3/min, which exceeds the personnel airflow of Art. 247
+(10 × 6 = 60 at 4200 m a.s.l.; 10 × 4 = 40 at 2500 m a.s.l.), so the minimum
+air velocity governs in both zones. With 15 % leakage: ceil(240 × 1.15) = 276.
+
+Since 0.5.0 the cross-section has no default value and must be given:
+without `face_area_m2` there is no `Q_Vel`, each zone would require only
+its personnel airflow (69 and 46 m3/min with leakage) and neither would be
+in deficit.
 
 Up to 0.2.1 the minimum was 0.25 m/s (15 m/min), below Art. 248, and each
 zone required 207 m3/min; the airflow measurements of the example (formerly

@@ -42,6 +42,7 @@ def face(values):
     inp.zone_type = ventpy.ZoneType.DevelopmentFace
     inp.num_workers = int(round(values["Workers"]))
     inp.altitude_masl = values["Altitude [m a.s.l.]"]
+    inp.face_area_m2 = 12.0
     fleet = ventpy.DieselFleet()
     fleet.add_equipment("Scoop ST7", values["Power [HP]"], 0.85, 0.70)
     inp.diesel_fleet = fleet
@@ -50,7 +51,7 @@ def face(values):
 
 base = {"Workers": 15.0, "Altitude [m a.s.l.]": 4200.0, "Power [HP]": 150.0}
 demand = ventpy.VentilationGovernor(peru).calculate_total_demand(face(base))
-assert demand.q_total_m3min == 520.0
+assert demand.q_total_m3min == 412.0  # ceil((90 + 268) x 1.15)
 
 save("01_comparison", viz.plot_flow_comparison(demand)[0])
 save("02_breakdown", viz.plot_flow_breakdown(demand)[0])
@@ -88,6 +89,7 @@ def zone(name, q=None, velocities=()):
     inp.zone_type = ventpy.ZoneType.DevelopmentFace
     inp.num_workers = 10
     inp.altitude_masl = 4200.0
+    inp.face_area_m2 = 12.0
     measurement = ventpy.ZoneMeasurement()
     if q is not None:
         measurement.q_measured_m3min = q

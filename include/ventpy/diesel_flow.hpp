@@ -154,7 +154,8 @@ public:
         const DieselFleet& fleet,
         const AtmosphericParams& atm,
         double simultaneity_factor,
-        const RegulatoryConfig& config
+        const RegulatoryConfig& config,
+        bool altitude_correction = false
     ) {
         validation::require_in_range(simultaneity_factor, 0.0, 1.0,
             "simultaneity_factor");
@@ -183,8 +184,11 @@ public:
         // reduce nunca, la corrección solo lo sube.
         double volume_correction = AtmosphereCalculator::calculate_volume_correction_factor(
             atm.altitude_masl);
-        result.hp_factor_corrected =
-            result.hp_factor_base * std::max(1.0, volume_correction);
+        // The HP factor of the standard takes no altitude correction unless
+        // asked for; the CO and NO2 checks below always use the site volume.
+        result.hp_factor_corrected = altitude_correction
+            ? result.hp_factor_base * std::max(1.0, volume_correction)
+            : result.hp_factor_base;
         result.target_co_ppm = dilution_target_ppm(config.standard(), GasType::CO);
         result.target_nox_ppm = dilution_target_ppm(config.standard(), GasType::NO2);
 
@@ -250,7 +254,8 @@ public:
         add_dilution_warning(result.warnings, "NO2", result.q_for_nox_dilution,
                              result.target_nox_ppm, result.q_diesel);
 
-        result.regulation_ref = build_regulation_ref(config, atm.altitude_masl);
+        result.regulation_ref = build_regulation_ref(
+            config, altitude_correction ? atm.altitude_masl : 0.0);
 
         return result;
     }

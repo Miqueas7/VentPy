@@ -15,7 +15,7 @@ python run.py img      # regenerates the figures of this README (./img/)
 ```
 
 The script checks its own numbers with `assert`: the total airflow of
-example 1 (520 m³/min), the deficit of example 3 (66 m³/min), the operating
+example 1 (412 m³/min), the deficit of example 3 (66 m³/min), the operating
 point of example 4 (2797 m³/min) and the diameter of example 5 (1.22 m).
 
 ## The charts

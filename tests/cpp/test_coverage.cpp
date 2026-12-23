@@ -326,9 +326,10 @@ TEST(CoverageStations, VelocidadNegativaLanza) {
 
 // ============================================================================
 // analyze_survey — balance de mina vía Governor (E2E)
-// Números derivados a mano: zona tipo = 10 trabajadores,
-// DevelopmentFace, sin flota → Q_Per = 240 (piso de velocidad: 12 m² ×
-// 20 m/min, Art. 248) → req = 240 × 1,15 = 276.
+// Números derivados a mano: zona tipo = 10 trabajadores, DevelopmentFace de
+// 12 m², sin flota → Q_Per = 40 a 60 según la altitud y Q_Vel = 240
+// (velocidad mínima: 12 m² × 20 m/min, Art. 248), que gobierna →
+// req = 240 × 1,15 = 276.
 // ============================================================================
 
 namespace {
@@ -339,6 +340,7 @@ ZoneSurvey make_zone(const std::string& name, double altitude,
     z.input.zone_type = ZoneType::DevelopmentFace;
     z.input.num_workers = 10;
     z.input.altitude_masl = altitude;
+    z.input.face_area_m2 = 12.0;
     z.measurement.zone_name = name;
     z.measurement.q_measured_m3min = measured_direct;
     return z;
@@ -397,7 +399,8 @@ TEST(CoverageSurvey, ZonaConEstacionesPropagaAdvertencias) {
     z.zone_name = "Galeria 100";
     z.input.zone_type = ZoneType::DevelopmentFace;
     z.input.num_workers = 10;
-    z.input.altitude_masl = 1400.0;         // req = 276 (piso de velocidad)
+    z.input.altitude_masl = 1400.0;
+    z.input.face_area_m2 = 12.0;            // req = 276 (velocidad mínima)
     z.measurement.zone_name = "Galeria 100";
     z.measurement.stations.push_back({"E-1", 16.0, 0.30});  // 288 m³/min; 18 m/min < 20
 

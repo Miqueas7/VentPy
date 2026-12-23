@@ -81,12 +81,14 @@ public:
         double face_area_m2,
         const RegulatoryConfig& config,
         bool diesel = false,
-        bool blasting_agents = false
+        bool blasting_agents = false,
+        bool altitude_correction = false
     ) {
         // --- Validaciones ---
         validation::require_positive_int(personnel.num_workers, "num_workers");
         validation::require_non_negative(atm.altitude_masl, "altitude_masl");
-        validation::require_positive(face_area_m2, "face_area_m2");
+        // 0 = section not given: no minimum-velocity airflow.
+        validation::require_non_negative(face_area_m2, "face_area_m2");
 
         PersonnelFlowResult result;
         result.num_workers = personnel.num_workers;
@@ -98,8 +100,11 @@ public:
         result.o2_consumption_lpm = o2_per_person_lpm;
 
         // --- 2. Corrección por densidad (altitud) ---
-        double density_correction = AtmosphereCalculator::get_personnel_altitude_factor(
-            atm.altitude_masl);
+        // The standards fix the airflow per person; correcting it again by
+        // air density is an engineering option, off unless asked for.
+        double density_correction = altitude_correction
+            ? AtmosphereCalculator::get_personnel_altitude_factor(atm.altitude_masl)
+            : 1.0;
         result.density_correction = density_correction;
 
         // --- 3. Caudal base normativo ---
@@ -150,7 +155,8 @@ public:
         result.q_personnel = safety_ceil(q_personnel);
 
         // --- 10. Verificar velocidad resultante ---
-        result.min_velocity_check_mps = result.q_personnel / 60.0 / face_area_m2;
+        result.min_velocity_check_mps = face_area_m2 > 0.0
+            ? result.q_personnel / 60.0 / face_area_m2 : 0.0;
 
         // --- 11. Referencia normativa ---
         result.regulation_ref = build_regulation_reference(

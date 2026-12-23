@@ -32,10 +32,10 @@ def read(name):
 scenarios, fleet = read("scenarios.csv"), read("fleet.csv")
 result = tables.demand_table(scenarios, fleet=fleet)
 
-print(f"{'scenario':<12} {'standard':<12} {'governing':<22} {'Q total [m3/min]':>17}")
+print(f"{'scenario':<12} {'standard':<12} {'governing':<34} {'Q total [m3/min]':>17}")
 for row in result:
     print(f"{row['scenario']:<12} {row['standard']:<12} "
-          f"{row['governing_factor']:<22} {row['q_total_m3min']:>17.0f}")
+          f"{row['governing_factor']:<34} {row['q_total_m3min']:>17.0f}")
 
 # One row of the table equals the same scenario calculated on its own.
 inp = ventpy.VentilationInput()
@@ -47,7 +47,12 @@ single = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_to
 assert result[2]["q_total_m3min"] == single.q_total_m3min
 
 assert [r["standard"] for r in result] == ["DS024_Peru"] * 3 + ["DS132_Chile"]
-assert all(r["q_total_m3min"] > 0 for r in result)
+# Ramp: (6 x 6 + 300 HP x 0.85 x 0.60 x 3) x 1.15 = (36 + 459) x 1.15 -> 570.
+# Face N-02: the dilution of the gases of 40 kg of explosive governs.
+# Stope: (14 x 5 + ceil(140 x 3 + 28.8 x 3)) x 1.15 = (70 + 507) x 1.15 -> 664.
+# Face S-07 (Chile, no diesel): 12 m2 x 15 m/min = 180 > 8 x 3; x 1.15 = 207.
+assert [r["q_total_m3min"] for r in result] == [570.0, 10352.0, 664.0, 207.0]
+assert result[3]["governing_factor"] == "minimum air velocity (Q_Vel)"
 
 # With pandas the same call takes and returns DataFrames.
 try:

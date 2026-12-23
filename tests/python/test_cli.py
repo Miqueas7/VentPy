@@ -46,9 +46,12 @@ class TestCmdDemanda:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         # 50 kg de ANFO en 30 min a 4200 msnm: dilucion de NOx al TWA de NO2
-        # del Anexo 15 (3 ppm) = 11251 m3/min, por encima del diesel (452, el
-        # factor HP de la norma). Total = ceil(11251 x 1.15) = 12939.
-        assert data["q_diesel_m3min"] == 452.0
+        # del Anexo 15 (3 ppm) = 11251 m3/min, por encima de personal + diesel
+        # (15 x 6 = 90, mas 150 HP x 0.85 x 0.70 x 3 = 267.75 -> 268, el
+        # factor HP de la norma sin correccion por altitud).
+        # Total = ceil(11251 x 1.15) = 12939.
+        assert data["q_personnel_m3min"] == 90.0
+        assert data["q_diesel_m3min"] == 268.0
         assert data["q_blasting_m3min"] == 11251.0
         assert data["q_total_m3min"] == 12939.0
         assert data["governing_factor"] == "blasting (Q_Exp)"
@@ -61,15 +64,19 @@ class TestCmdDemanda:
         assert exit_code == 0
         data = json.loads(capsys.readouterr().out)
         assert data["standard"] == "DS132_Chile"
-        # Factor HP del Art. 132: 89,25 x 2,83 x 1,6876 = 426,25 -> 427;
-        # total = ceil(427 x 1.15) = 492 (ver test_normativa.cpp).
-        assert data["q_total_m3min"] == 492.0
-        assert data["governing_factor"] == "diesel (Q_Eq)"
+        # Factor HP del Art. 132, sin correccion por altitud:
+        # 89,25 x 2,83 = 252,58 -> 253; personal 10 x 3 = 30 (Art. 138).
+        # El frente suma ambos: 283; total = ceil(283 x 1.15) = 326.
+        assert data["q_diesel_m3min"] == 253.0
+        assert data["q_personnel_m3min"] == 30.0
+        assert data["q_total_m3min"] == 326.0
+        assert data["governing_factor"] == "personnel + diesel (Q_Per + Q_Eq)"
 
     def test_demanda_anexo38_madera_y_temperatura(self, tmp_path, capsys):
         # Total de mina peruano, 10 trabajadores a 0 msnm, area 12 m2:
-        # Q_Tr = 12 x 20 = 240; Q_Ma = 100 t x 0.60 (30 % de madera) = 60;
-        # Q_Te = 30 x 12 x 2 = 720. Q_T1 = 1020; total = ceil(1020 x 1.15) = 1173.
+        # Q_Tr = 10 x 3 = 30 (el total de mina no lleva piso de velocidad);
+        # Q_Ma = 100 t x 0.60 (30 % de madera) = 60; Q_Te = 30 x 12 x 2 = 720.
+        # Q_T1 = 810; total = ceil(810 x 1.15) = ceil(931.5) = 932.
         archivo = _write_json(tmp_path, "input.json", {
             "zone_type": "GeneralMine", "num_workers": 10, "face_area_m2": 12.0,
             "production_t_per_shift": 100.0, "timber_consumption_pct": 30.0,
@@ -82,7 +89,8 @@ class TestCmdDemanda:
         data = json.loads(capsys.readouterr().out)
         assert data["q_timber_m3min"] == 60.0
         assert data["q_temperature_m3min"] == 720.0
-        assert data["q_total_m3min"] == 1173.0
+        assert data["q_personnel_m3min"] == 30.0
+        assert data["q_total_m3min"] == 932.0
 
     @pytest.mark.parametrize("norma, standard", [
         ("colombia", "D1886_Colombia"),
@@ -225,7 +233,8 @@ class TestCmdCobertura:
     def test_cobertura_deficit_zona(self, tmp_path, capsys):
         # Espejo de TestAnalyzeSurvey.test_global_covers_with_zone_in_deficit
         # (tests/python/test_cobertura.py): 2 zonas DevelopmentFace/10 trab.,
-        # requerido 276 cada una (12 m2 x 20 m/min = 240, x 1.15).
+        # seccion de 12 m2: requerido 276 cada una (Q_Vel = 12 m2 x 20 m/min
+        # = 240, mayor que el personal 60 y 40; x 1.15).
         # 4200msnm->350 medido (OK) y 2500msnm->210 medido (deficit 66).
         # Global cubre (560>=552) pero la zona 2 esta en deficit -> compliant
         # estricto = False -> exit 2.
@@ -237,6 +246,7 @@ class TestCmdCobertura:
                         "zone_type": "DevelopmentFace",
                         "num_workers": 10,
                         "altitude_masl": 4200.0,
+                        "face_area_m2": 12.0,
                     },
                     "measurement": {"q_measured_m3min": 350.0},
                 },
@@ -246,6 +256,7 @@ class TestCmdCobertura:
                         "zone_type": "DevelopmentFace",
                         "num_workers": 10,
                         "altitude_masl": 2500.0,
+                        "face_area_m2": 12.0,
                     },
                     "measurement": {"q_measured_m3min": 210.0},
                 },
@@ -283,6 +294,7 @@ class TestCmdCobertura:
                         "zone_type": "DevelopmentFace",
                         "num_workers": 10,
                         "altitude_masl": 4200.0,
+                        "face_area_m2": 12.0,
                     },
                     "measurement": {"q_measured_m3min": 270.0},
                 },
@@ -292,6 +304,7 @@ class TestCmdCobertura:
                         "zone_type": "DevelopmentFace",
                         "num_workers": 10,
                         "altitude_masl": 2500.0,
+                        "face_area_m2": 12.0,
                     },
                     "measurement": {"q_measured_m3min": 150.0},
                 },

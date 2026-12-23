@@ -121,14 +121,14 @@ TEST(RegulatoryPresets, StandardName_PeruUnchanged) {
 //     flow_per_person_base = 3,0 (Art. 138 — SIN escalón a 4.200 msnm)
 //     hp_factor_base = 2,83 (Art. 132)
 //     método HP: 150 × 0,85 × 0,70 × 2,83 = 252,5775 m³/min
-//   Criterios robustos de calculate_full():
-//     Q_Per = max(personal corregido, piso velocidad 12 m² × 15 m/min
-//             (Art. 138 inc. 3) = 180) = 180
-//     Q_Eq  = factor HP del Art. 132: 89,25 × 2,83 × corr_vol(4200 = 1,6876)
-//             = 426,25 → 427 → gobierna diésel
+//   Frente de 12 m², cifras de la norma sin corrección extra por altitud:
+//     Q_Per = 10 × 3 = 30
+//     Q_Eq  = factor HP del Art. 132: 89,25 × 2,83 = 252,58 → 253
 //             (verificación: dilución del NO2 al LPP de 2,6 ppm, DS 594
-//             Art. 66, con f-NO2 = 0,15: 1.928,3 × 0,15 = 289,2 < 427)
-//   Total = safety_ceil(427 × 1,15) = 492 m³/min
+//             Art. 66, con f-NO2 = 0,15: 1.928,3 × 0,15 = 289,2)
+//     Q_Vel = 12 m² × 15 m/min (Art. 138 inc. 3) = 180
+//     Gobernante = max(30 + 253, 180) = 283 → personal + diésel (Art. 132)
+//   Total = safety_ceil(283 × 1,15 = 325,45) = 326 m³/min
 // ============================================================================
 
 TEST(RegulatoryPresets, Chile_EndToEnd_Governor) {
@@ -138,6 +138,7 @@ TEST(RegulatoryPresets, Chile_EndToEnd_Governor) {
     input.zone_type = ZoneType::DevelopmentFace;
     input.num_workers = 10;
     input.altitude_masl = 4200.0;  // en Chile la altitud NO cambia el caudal/persona
+    input.face_area_m2 = 12.0;
 
     DieselFleet fleet;
     fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70);
@@ -152,16 +153,18 @@ TEST(RegulatoryPresets, Chile_EndToEnd_Governor) {
     EXPECT_DOUBLE_EQ(result.personnel->flow_per_person_base, 3.0);  // sin escalón
     EXPECT_DOUBLE_EQ(result.diesel->hp_factor_base, 2.83);          // Art. 132
 
-    // Criterios robustos de calculate_full() (no normativos chilenos):
-    EXPECT_NEAR(result.q_personnel_m3min, 180.0, 0.01);   // piso de velocidad
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 30.0);
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 253.0);
+    EXPECT_DOUBLE_EQ(result.q_velocity_m3min, 180.0);     // velocidad mínima
     EXPECT_NEAR(result.diesel->q_for_nox_dilution, 289.24, 0.01);
     EXPECT_DOUBLE_EQ(result.diesel->target_nox_ppm, 2.6);
-    EXPECT_EQ(result.governing_factor, "diesel (Q_Eq)");
+    EXPECT_EQ(result.governing_factor, "personnel + diesel (Q_Per + Q_Eq)");
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 283.0);
 
     // Cadena de fugas + redondeo de seguridad exacta:
     EXPECT_DOUBLE_EQ(result.q_total_m3min,
                      std::ceil(result.q_governing_m3min * 1.15));
-    EXPECT_DOUBLE_EQ(result.q_total_m3min, 492.0);
+    EXPECT_DOUBLE_EQ(result.q_total_m3min, 326.0);
     EXPECT_EQ(result.standard, RegulatoryStandard::DS132_Chile);
 }
 

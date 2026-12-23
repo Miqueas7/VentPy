@@ -29,7 +29,7 @@ _ALLOWED_BLASTING = frozenset({
     "explosive_kg", "explosive_type", "gas_volume_per_kg", "dilution_time_min",
     "face_area_m2", "face_length_m", "co_per_kg_liters", "nox_per_kg_liters",
     "target_co_ppm", "target_nox_ppm", "min_velocity_mps",
-    "blasting_levels",
+    "blasting_levels", "empirical_dilution",
 })
 
 _ALLOWED_DUST = frozenset({
@@ -51,7 +51,7 @@ _ALLOWED_INPUT = frozenset({
     "safety_factor", "atmospheric", "diesel_fleet", "blasting_params",
     "dust_params", "thermal_params", "production_t_per_shift",
     "timber_consumption_pct", "hot_levels", "coal_mine", "personnel",
-    "duct_params",
+    "duct_params", "altitude_correction",
 })
 
 _ALLOWED_PERSONNEL = frozenset({"num_workers", "activity", "exposure_hours"})
@@ -244,6 +244,7 @@ def _demand_report(result):
         "q_blasting_m3min": result.q_blasting_m3min,
         "q_dust_m3min": result.q_dust_m3min,
         "q_thermal_m3min": result.q_thermal_m3min,
+        "q_velocity_m3min": result.q_velocity_m3min,
         "q_timber_m3min": result.q_timber_m3min,
         "q_temperature_m3min": result.q_temperature_m3min,
         "q_leakage_m3min": result.q_leakage_m3min,

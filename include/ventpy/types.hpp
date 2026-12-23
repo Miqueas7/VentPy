@@ -236,6 +236,10 @@ struct BlastingParams {
 
     /// Niveles en voladura (N del DS 024-2016-EM, Anexo 38); solo cuenta en el total de mina
     int blasting_levels = 1;
+
+    /// Empirical formula Q = 100 x A x a / (d x t), d = 0.008 %, instead of
+    /// the dilution of each gas down to its exposure limit.
+    bool empirical_dilution = false;
 };
 
 /**
@@ -543,6 +547,8 @@ struct VentilationDemandResult {
     double q_blasting_m3min  = 0.0;
     double q_dust_m3min      = 0.0;
     double q_thermal_m3min   = 0.0;
+    /// Minimum air velocity x section, in a face with a given section
+    double q_velocity_m3min  = 0.0;
     double q_leakage_m3min   = 0.0;
     /// Q_Ma = T × u (DS 024-2016-EM, Anexo 38 lit. b); solo en el total de mina peruano
     double q_timber_m3min      = 0.0;

@@ -10,6 +10,37 @@ From this version the changelog is written in English, like the rest of the
 library. It also carries everything listed under 0.4.0, which was never
 published to PyPI.
 
+### The demand is the one the standard states
+
+`VentilationGovernor` was checked against published calculations from the
+four countries: 60 documents from Peru, 9 from Chile, 8 from Colombia and 14
+from Mexico. The formulas of each standard matched; the full calculation did
+not, because of four choices of its own that no document makes. They change
+from this version. **Results for the same input are different from 0.4.0.**
+
+| | Until 0.4.0 | From 0.5.0 |
+|---|---|---|
+| Altitude | The airflow per person and per HP of the standard was multiplied by an air-density correction (10.63 m3/min per person instead of 6 at 4200 m a.s.l. under DS 024-2016-EM) | The value of the standard, as written. The correction is an option: `altitude_correction = True` |
+| Minimum velocity | `face_area_m2` defaulted to 12 m2 and the minimum velocity raised the personnel airflow, also in the mine total (17 workers gave 240 m3/min instead of 51) | `face_area_m2` defaults to 0, "not given". The minimum velocity is its own term, `q_velocity_m3min`, only in faces, stopes and ramps with a given section; under NOM-023-STPS-2012 only with diesel machinery (section 8.4.4 b) |
+| Faces, stopes and ramps | The largest of personnel, diesel and the other criteria | Personnel is added to diesel (DS 132, Art. 132; NOM-023-STPS-2012, section 8.4.4 a) and that sum is compared with blasting, dust, heat and the minimum velocity |
+| Blasting under Decreto 1886 and NOM-023 | The dilution of every gas to its limit was added to the demand (tens of thousands of m3/min under the 0.2 ppm NO2 limit) | Reported in `q_blasting_m3min` with a warning and left out of the demand: it is a re-entry condition |
+
+- New `BlastingParams.empirical_dilution`: the formula
+  Q = 100 x A x a / (d x t) with d = 0.008 % (16.67 x kg for 30 minutes),
+  which is what the Chilean and Colombian guides and theses use. It counts
+  in the demand under every standard except the Peruvian mine total, where
+  Anexo 38 rules.
+- New `governing_factor` values: `personnel + diesel (Q_Per + Q_Eq)` and
+  `minimum air velocity (Q_Vel)`.
+- `plot_flow_comparison` and the HTML report show the minimum-velocity term
+  when there is one. The mine total carries no minimum-velocity check, and
+  `hot_levels = 0` does not need a section.
+- Terms that need a section (Q_Te and Q_Ex of Anexo 38, blasting by
+  contaminant) now raise an error when `face_area_m2` is not given, instead
+  of assuming 12 m2.
+- The thermal, dust, fan and Atkinson calculations keep using the air density
+  of the site: that is physics, not a correction of a regulatory figure.
+
 ### English only
 
 Warnings, error messages, the CLI, docstrings and chart texts are now in

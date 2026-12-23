@@ -24,6 +24,7 @@ def build_zone(name, num_workers, altitude_masl, q_measured_m3min):
     vent_input.zone_type = ventpy.ZoneType.DevelopmentFace
     vent_input.num_workers = num_workers
     vent_input.altitude_masl = altitude_masl
+    vent_input.face_area_m2 = 12.0
 
     measurement = ventpy.ZoneMeasurement()
     measurement.q_measured_m3min = q_measured_m3min
@@ -59,10 +60,12 @@ for zone in result.zones:
 assert result.global_compliant is True
 
 # --- But NOT every individual zone complies (Art. 252.g): both zones require
-# the same airflow (276 m3/min = 12 m2 x 20 m/min of Art. 248, x 1.15 for
-# leakage; altitude does not change the governing factor here), but
+# the same airflow (276 m3/min: the minimum air velocity governs, Q_Vel =
+# 12 m2 x 20 m/min of Art. 248 = 240, x 1.15 for leakage; the personnel
+# airflow, 60 and 40 m3/min, is below it at both altitudes), but
 # "Face N-02" measured much less (210 against 350) and is therefore in
 # deficit ---
+assert result.zones[0].demand.governing_factor == "minimum air velocity (Q_Vel)"
 assert result.zones[0].q_required_m3min == 276.0
 assert result.zones[1].q_required_m3min == 276.0
 assert result.all_zones_compliant is False

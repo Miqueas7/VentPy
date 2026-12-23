@@ -23,9 +23,9 @@ end with VentPy.
    the catalog curve corrected to the site density (0.744 kg/m³).
 3. Coverage: required airflow against the one the network delivers in each
    working and in the mine total.
-4. The same mine under the four standards of VentPy. Colombia and Mexico warn
-   that diluting the NO₂ to its TWA would ask for more air than their HP
-   factor.
+4. The same mine under the four standards of VentPy. Chile, Colombia and
+   Mexico warn that diluting the NO₂ to its TWA would ask for more air than
+   their HP factor.
 
 ## Run it
 

@@ -87,6 +87,7 @@ def extract_flow_data(result) -> Dict[str, float]:
         data['thermal'] = getattr(result, 'q_thermal_m3min', 0.0) or 0.0
         data['timber'] = getattr(result, 'q_timber_m3min', 0.0) or 0.0
         data['temperature'] = getattr(result, 'q_temperature_m3min', 0.0) or 0.0
+        data['velocity'] = getattr(result, 'q_velocity_m3min', 0.0) or 0.0
         data['leakage'] = getattr(result, 'q_leakage_m3min', 0.0) or 0.0
         data['governing'] = getattr(result, 'q_governing_m3min', 0.0) or 0.0
         data['total'] = getattr(result, 'q_total_m3min', 0.0) or 0.0
@@ -99,6 +100,7 @@ def extract_flow_data(result) -> Dict[str, float]:
             'thermal': result.get('q_thermal_m3min', 0.0) or 0.0,
             'timber': result.get('q_timber_m3min', 0.0) or 0.0,
             'temperature': result.get('q_temperature_m3min', 0.0) or 0.0,
+            'velocity': result.get('q_velocity_m3min', 0.0) or 0.0,
             'leakage': result.get('q_leakage_m3min', 0.0) or 0.0,
             'governing': result.get('q_governing_m3min', 0.0) or 0.0,
             'total': result.get('q_total_m3min', 0.0) or 0.0,
@@ -110,7 +112,7 @@ def extract_flow_data(result) -> Dict[str, float]:
 
 
 _FLOW_COMPONENTS = ('personnel', 'diesel', 'blasting', 'dust', 'thermal', 'timber',
-                    'temperature', 'leakage', 'governing', 'total')
+                    'temperature', 'velocity', 'leakage', 'governing', 'total')
 
 
 def get_flow_labels(*, lang: str = "en") -> Dict[str, str]:
@@ -160,7 +162,7 @@ def plot_flow_comparison(
     
     # Select which components to show
     components = ['personnel', 'diesel', 'blasting', 'dust', 'thermal']
-    components += [c for c in ('timber', 'temperature') if data.get(c, 0.0) > 0]
+    components += [c for c in ('timber', 'temperature', 'velocity') if data.get(c, 0.0) > 0]
     if show_leakage:
         components.append('leakage')
     if show_total:
@@ -626,7 +628,7 @@ def generate_html_report(
     ])
     
     governing = data['governing'] if data['governing'] > 0 else 1.0
-    for key in ['personnel', 'diesel', 'blasting', 'dust', 'thermal', 'timber', 'temperature']:
+    for key in ['personnel', 'diesel', 'blasting', 'dust', 'thermal', 'timber', 'temperature', 'velocity']:
         val = data.get(key, 0.0)
         if val > 0:
             pct = (val / governing) * 100
@@ -786,8 +788,9 @@ def plot_diesel_flow(
     """Airflow to dilute the exhaust of a diesel unit (availability and utilization 1) against its power.
 
     With ``altitude_masl`` it adds, as a dashed line, the airflow from the regulatory factor
-    corrected for altitude that ``VentilationGovernor`` applies (``diesel.hp_factor_corrected``)
-    and notes in the legend title the engine derating factor at that altitude.
+    corrected for altitude: the optional engineering criterion that ``VentilationGovernor``
+    applies with ``altitude_correction=True`` (``diesel.hp_factor_corrected``); no standard
+    asks for it. The legend title notes the engine derating factor at that altitude.
     """
     _check_matplotlib()
     _check_numpy()
@@ -813,6 +816,7 @@ def plot_diesel_flow(
             entrada.zone_type = ZoneType.GeneralMine
             entrada.num_workers = 1
             entrada.altitude_masl = float(altitude_masl)
+            entrada.altitude_correction = True  # optional; no standard asks for it
             flota = DieselFleet()
             flota.add_equipment("EQ", float(potencias[-1]), 1.0, 1.0)
             entrada.diesel_fleet = flota
