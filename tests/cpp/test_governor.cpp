@@ -448,10 +448,6 @@ TEST_F(GovernorTest, GeneralMine_Anexo38_SinDieselGobiernaQEx) {
     EXPECT_EQ(result.governing_factor, "blasting (Q_Ex, Anexo 38)");
     ASSERT_TRUE(result.blasting.has_value());
     EXPECT_NE(result.blasting->regulation_ref.find("Anexo 38"), std::string::npos);
-
-    // Q_Ex necesita el área promedio: sin sección es un error de dominio.
-    input.face_area_m2 = 0.0;
-    EXPECT_THROW((void)governor.calculateTotalDemand(input), std::invalid_argument);
 }
 
 // Fuera del DS 024 no hay Anexo 38. Total de mina con 10 trabajadores a
@@ -723,10 +719,6 @@ TEST(GovernorAnexo38Temperatura, QTeEntraEnElTotal) {
     EXPECT_DOUBLE_EQ(r.q_governing_m3min, 750.0);
     EXPECT_DOUBLE_EQ(r.q_total_m3min, 863.0);  // ceil(750 × 1,15 = 862,5)
     EXPECT_FALSE(tiene(r, "does not include Q_Te"));
-
-    // Q_Te necesita el área promedio: sin sección es un error de dominio.
-    vi.face_area_m2 = 0.0;
-    EXPECT_THROW((void)g.calculateTotalDemand(vi), std::invalid_argument);
 }
 
 TEST(GovernorAnexo38Temperatura, SinNivelesAdvierte) {
@@ -835,8 +827,9 @@ TEST(GovernorVelocidadMinima, TotalDeMinaSinAvisoYTajeoCubiertoPorQVel) {
     EXPECT_FALSE(tiene(co, "< minimum"));
 
     // El mismo equipo en un tajeo de 12 m²: gobierna Q_Vel y no hay aviso.
-    // Chile 12 × 15 = 180; Colombia 12 × 12 = 144 (de Colombia solo se fija
-    // el caudal).
+    // Chile 12 × 15 = 180 (Art. 138 inc. 3). El Decreto 1886 solo fija
+    // mínimas para carbón: en Colombia no hay Q_Vel, gobierna el diésel
+    // (133 m³/min, 11,1 m/min) y la mínima por tipo de labor queda de aviso.
     vi.zone_type = ZoneType::Stope;
     const auto cl_tajo = VentilationGovernor{RegulatoryConfig::chile()}.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(cl_tajo.q_velocity_m3min, 180.0);
@@ -844,11 +837,24 @@ TEST(GovernorVelocidadMinima, TotalDeMinaSinAvisoYTajeoCubiertoPorQVel) {
     EXPECT_TRUE(cl_tajo.velocity_ok);
     EXPECT_FALSE(tiene(cl_tajo, "< minimum"));
     const auto co_tajo = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
-    EXPECT_DOUBLE_EQ(co_tajo.q_velocity_m3min, 144.0);
-    EXPECT_EQ(co_tajo.governing_factor, "minimum air velocity (Q_Vel)");
-    // 144 / 60 / 12 = 0,19999… frente a 0,20 m/s: no es un incumplimiento.
-    EXPECT_TRUE(co_tajo.velocity_ok);
-    EXPECT_FALSE(tiene(co_tajo, "< minimum"));
+    EXPECT_DOUBLE_EQ(co_tajo.q_velocity_m3min, 0.0);
+    EXPECT_EQ(co_tajo.governing_factor, "diesel (Q_Eq)");
+    EXPECT_FALSE(co_tajo.velocity_ok);
+    EXPECT_TRUE(tiene(co_tajo, "(engineering criterion"));
+}
+
+// 144 / 60 / 12 = 0,19999… frente a 0,20 m/s no es un incumplimiento:
+// 144 trabajadores de 1 m³/min no existen, así que se fija con diésel en
+// Colombia hasta dar justo la mínima por tipo de labor.
+TEST(GovernorVelocidadMinima, ToleranciaEnElBordeDeLaMinima) {
+    VentilationInput vi;
+    vi.zone_type = ZoneType::Stope;
+    vi.num_workers = 48;   // 48 × 3 m³/min = 144 → 12 m/min en 12 m²
+    vi.face_area_m2 = 12.0;
+    const auto r = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(r.q_governing_m3min, 144.0);
+    EXPECT_TRUE(r.velocity_ok);
+    EXPECT_FALSE(tiene(r, "< minimum"));
 }
 
 // México sin diésel: la norma no fija mínima y no hay Q_Vel; la mínima por
@@ -872,8 +878,6 @@ TEST(GovernorAnexo38Temperatura, CeroNivelesNoPideSeccion) {
     vi.hot_levels = 0;
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 0.0);
-    vi.hot_levels = 1;
-    EXPECT_THROW((void)g.calculateTotalDemand(vi), std::invalid_argument);
 }
 
 // Decreto 1886, Art. 56 par. 2: en tajos de carbón el máximo es 4,5 m/s.
@@ -1019,4 +1023,74 @@ TEST(GovernorAltitud, CorreccionApagadaPorDefecto) {
     const auto corregido = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(corregido.q_personnel_m3min, 266.0);
     EXPECT_DOUBLE_EQ(corregido.q_diesel_m3min, 507.0);
+}
+
+// ============================================================================
+// Sección no dada: opcional en el frente, 12 m² supuestos en el Anexo 38
+// ============================================================================
+
+// En el frente la dilución por contaminante no necesita la sección: sin ella
+// no hay recambio volumétrico ni velocidad de barrido, y no es un error.
+TEST(GovernorSeccionNoDada, VoladuraEnElFrenteNoLaPide) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::DevelopmentFace;
+    BlastingParams b;
+    b.explosive_kg = 40.0;
+    b.dilution_time_min = 30.0;
+    vi.blasting_params = b;
+    const auto r = g.calculateTotalDemand(vi);
+    ASSERT_TRUE(r.blasting.has_value());
+    EXPECT_GT(r.q_blasting_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(r.blasting->q_for_min_velocity, 0.0);
+    EXPECT_DOUBLE_EQ(r.blasting->q_for_volume_exchange, 0.0);
+    EXPECT_FALSE(tiene(r, "assumed"));
+}
+
+// Q_Ex = A x V x N y Q_Te = Vm x A x N sí necesitan el área promedio: si no
+// se da, se suponen 12 m² con aviso, y el resultado es el de darla.
+TEST(GovernorSeccionNoDada, Anexo38Supone12m2ConAviso) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.num_workers = 10;
+    vi.hot_levels = 2;
+    BlastingParams b;
+    b.blasting_levels = 3;
+    vi.blasting_params = b;
+    const auto supuesto = g.calculateTotalDemand(vi);
+    EXPECT_TRUE(tiene(supuesto, "face_area_m2 not given: 12 m2 assumed for Q_Ex"));
+    EXPECT_TRUE(tiene(supuesto, "face_area_m2 not given: 12 m2 assumed for Q_Te"));
+    EXPECT_DOUBLE_EQ(supuesto.q_temperature_m3min, 720.0);  // 30 x 12 x 2
+    EXPECT_DOUBLE_EQ(supuesto.q_blasting_m3min, 900.0);     // 12 x 25 x 3
+
+    vi.face_area_m2 = 12.0;
+    const auto dado = g.calculateTotalDemand(vi);
+    EXPECT_FALSE(tiene(dado, "assumed"));
+    EXPECT_DOUBLE_EQ(dado.q_total_m3min, supuesto.q_total_m3min);
+}
+
+// Anexo 38 num. 2: cuando rige Q_Ex, el gobernante es Q_Ex y no lleva fugas;
+// el desglose debe cuadrar con el total. Sin trabajadores el gobernante salía
+// 0 con un total de 900.
+TEST(GovernorAnexo38, CuandoRigeQExElDesgloseCuadra) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.face_area_m2 = 12.0;
+    BlastingParams b;
+    b.blasting_levels = 3;
+    vi.blasting_params = b;
+    const auto sin_gente = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(sin_gente.q_total_m3min, 900.0);
+    EXPECT_DOUBLE_EQ(sin_gente.q_governing_m3min, 900.0);
+    EXPECT_DOUBLE_EQ(sin_gente.q_leakage_m3min, 0.0);
+
+    // 10 trabajadores: 30 + fugas < 900, sigue rigiendo Q_Ex.
+    vi.num_workers = 10;
+    const auto con_gente = g.calculateTotalDemand(vi);
+    EXPECT_EQ(con_gente.governing_factor, "blasting (Q_Ex, Anexo 38)");
+    EXPECT_DOUBLE_EQ(con_gente.q_governing_m3min, 900.0);
+    EXPECT_DOUBLE_EQ(con_gente.q_leakage_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(con_gente.q_total_m3min, 900.0);
 }

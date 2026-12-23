@@ -229,6 +229,10 @@ public:
                     "DS 024-2016-EM, Anexo 38 num. 1: with diesel equipment, "
                     "blasting is not included in the mine total");
             } else if (annex38) {
+                if (blast.face_area_m2 <= 0) {
+                    blast.face_area_m2 = ASSUMED_AREA_M2;
+                    result.warnings.push_back(assumed_area_warning("Q_Ex"));
+                }
                 auto blast_result = BlastingFlowCalculator::calculate_annex38(blast);
                 result.q_blasting_m3min = blast_result.q_blasting;
                 result.blasting = blast_result;
@@ -272,11 +276,12 @@ public:
         apply_annex38_terms(result, input, annex38);
 
         // === 4e. Minimum velocity x section (faces with a given section) ===
-        // NOM-023-STPS-2012 sets a minimum velocity only where diesel
-        // machinery operates (section 8.4.4 b).
+        // Only where the standard sets a minimum: NOM-023-STPS-2012 does so
+        // where diesel machinery operates (section 8.4.4 b) and Decreto 1886
+        // only for coal mines, which are not implemented.
         if (input.zone_type != ZoneType::GeneralMine && input.face_area_m2 > 0.0 &&
-            (has_diesel ||
-             config_.standard() != RegulatoryStandard::NOM023_Mexico)) {
+            min_air_velocity_mpm(config_.standard(), has_diesel,
+                                 blasting_agents).has_value()) {
             constexpr double FP_TOL = 1e-9;
             result.q_velocity_m3min = safety_ceil(
                 get_min_velocity(input.zone_type, config_.standard(),
@@ -339,6 +344,10 @@ public:
         if (annex38) {
             const double q_ex = result.q_blasting_m3min * input.safety_factor;
             if (q_ex > result.q_total_m3min) {
+                // El desglose sigue al total: gobierna Q_Ex, sin fugas.
+                result.q_governing_m3min = result.q_blasting_m3min;
+                result.q_leakage_m3min = 0.0;
+                result.leakage.reset();
                 result.q_at_fan_m3min = q_ex;
                 result.q_total_m3min = safety_ceil(q_ex);
                 result.governing_factor = "blasting (Q_Ex, Anexo 38)";
@@ -428,6 +437,15 @@ public:
 
 private:
     const RegulatoryConfig config_;
+
+    // Área promedio que se supone, con aviso, cuando un término del Anexo 38
+    // la necesita (Q_Ex = A x V x N, Q_Te = Vm x A x N) y no se dio.
+    static constexpr double ASSUMED_AREA_M2 = 12.0;
+
+    [[nodiscard]] static std::string assumed_area_warning(const char* term) {
+        return std::string("face_area_m2 not given: 12 m2 assumed for ") + term +
+               " (engineering criterion); give the average area of workings";
+    }
 
     /**
      * @brief Resuelve parámetros atmosféricos con compatibilidad.
@@ -592,13 +610,14 @@ private:
             validation::require_non_negative(
                 static_cast<double>(*input.hot_levels),
                 "hot_levels - Levels with temperature > 23 C (N in Q_Te)");
-            if (*input.hot_levels > 0) {
-                validation::require_positive(input.face_area_m2,
-                    "face_area_m2 [m2] - Average area of workings (A in Q_Te)");
+            double area = input.face_area_m2;
+            if (*input.hot_levels > 0 && area <= 0) {
+                area = ASSUMED_AREA_M2;
+                result.warnings.push_back(assumed_area_warning("Q_Te"));
             }
             constexpr double VM_MPM = 30.0;  // Anexo 38 lit. c; Art. 252 lit. d
             result.q_temperature_m3min =
-                safety_ceil(VM_MPM * input.face_area_m2 * *input.hot_levels);
+                safety_ceil(VM_MPM * area * *input.hot_levels);
         } else {
             result.warnings.push_back(
                 "DS 024-2016-EM, Anexo 38 lit. c: the total does not include Q_Te "

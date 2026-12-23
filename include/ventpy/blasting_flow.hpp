@@ -77,9 +77,11 @@ public:
             "explosive_kg [kg] - Explosive quantity per blast");
         validation::require_positive(params.dilution_time_min,
             "dilution_time_min [min] - Dilution time (CRITICAL: division by zero)");
-        validation::require_positive(params.face_area_m2,
+        // Sección y longitud son opcionales: en 0 no hay recambio
+        // volumétrico ni velocidad de barrido, solo dilución de gases.
+        validation::require_non_negative(params.face_area_m2,
             "face_area_m2 [m2] - Face cross-section");
-        validation::require_positive(params.face_length_m,
+        validation::require_non_negative(params.face_length_m,
             "face_length_m [m] - Length of the working");
         validation::require_non_negative(params.gas_volume_per_kg,
             "gas_volume_per_kg [m3/kg] - Gas volume per kg (0 = estimate)");
@@ -196,7 +198,7 @@ private:
      *        volumétrico y velocidad mínima de barrido.
      *
      * Los dos criterios de sección valen 0 si la sección o la longitud no se
-     * dieron; `calculate_full` las exige antes de llegar aquí.
+     * dieron.
      */
     [[nodiscard]] static BlastingFlowResult by_contaminant(
         const BlastingParams& params,
