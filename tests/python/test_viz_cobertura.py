@@ -347,3 +347,17 @@ def test_con_ax_no_hay_marco(viz, tema):
     assert a2.get_title() == "Velocidad en estaciones de aforo"
     assert list(a2.collections[0].get_offsets()[:, 1]) == [25.0, 32.0, 60.0, 10.0, 22.0, 200.0,
                                                            90.0]
+
+
+def _todos_los_textos(fig):
+    from matplotlib.text import Text
+    return " ".join(t.get_text().replace("\n", " ") for t in fig.findobj(Text)).replace("\u2009", "")
+
+
+def test_balance_cita_la_formula_o_la_fuente_del_usuario(viz):
+    fig, _ = viz.plot_balance_by_year(*_ANIOS, lang="es")
+    assert "Cobertura = caudal suministrado / caudal requerido × 100" in _todos_los_textos(fig)
+    fig, _ = viz.plot_balance_by_year(*_ANIOS, cite="Estudio de ventilación 2026, cuadro 4.1")
+    textos = _todos_los_textos(fig)
+    assert "Estudio de ventilación 2026, cuadro 4.1" in textos
+    assert "Coverage = supplied airflow" not in textos

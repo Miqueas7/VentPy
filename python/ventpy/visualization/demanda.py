@@ -297,7 +297,7 @@ def plot_flow_comparison(
     rotulo = [t("comparison.eyebrow", lang)] + ([_short_standard(norma)] if norma else [])
     m = Frame(style, figsize, pintar, eyebrow="  ·  ".join(rotulo), title=title,
               subtitle=t("comparison.subtitle", lang, unit=unit),
-              cite=t("dashboard.standard", lang, name=norma) if norma else "",
+              lang=lang, cite=t("dashboard.standard", lang, name=norma) if norma else "",
               side=1.62 if reporte else 0.0)
     return m.fig, m.ax
 
@@ -753,7 +753,7 @@ def plot_flow_breakdown(
     rotulo = [t("comparison.eyebrow", lang)] + ([_short_standard(norma)] if norma else [])
     m = Frame(style, figsize, pintar, eyebrow="  ·  ".join(rotulo), title=title,
               subtitle=t("breakdown.subtitle" if conocido else "breakdown.subtitle_all", lang),
-              cite=t("dashboard.standard", lang, name=norma) if norma else "",
+              lang=lang, cite=t("dashboard.standard", lang, name=norma) if norma else "",
               side=1.62 if reporte and ancha else 0.0)
     return m.fig, m.ax
 
@@ -1188,7 +1188,7 @@ def create_dashboard(
                leakage=_figure_text(fugas)) if gobernante > 0 and fugas > 0 else ""
     m = Frame(style, figsize, pintar_reporte if reporte else pintar_editorial,
               eyebrow="  ·  ".join(rotulo), title=title, subtitle=bajada,
-              cite=t("dashboard.standard", lang, name=norma) if norma else "",
+              lang=lang, cite=t("dashboard.standard", lang, name=norma) if norma else "",
               corner=1.1 if reporte else 0.0)
     return m.fig, [m.ax, m.canvas]
 
@@ -1491,7 +1491,7 @@ def plot_personnel_flow_vs_altitude(
               eyebrow="  ·  ".join([t("demand.standards_eyebrow", lang),
                                     _name(t("flow.personnel", lang))]),
               title=title, subtitle=t("personnel.subtitle", lang),
-              cite=" · ".join(nombre for *_, nombre in series),
+              lang=lang, cite=" · ".join(nombre for *_, nombre in series),
               side=1.62 if reporte else 0.0)
     return m.fig, m.ax
 
@@ -1513,7 +1513,7 @@ def _personnel_on_axes(ax, series, altitudes, altitude_range, title: str, style:
     ax.set_xlim(altitude_range)
     ax.set_ylim(bottom=0)
     _name_lines(ax, style)
-    _cite(fig, " · ".join(nombre for *_, nombre in series), style)
+    _cite(fig, " · ".join(nombre for *_, nombre in series), style, lang)
     return fig, ax
 
 
@@ -1641,7 +1641,7 @@ def plot_diesel_flow(
               eyebrow="  ·  ".join([t("demand.standards_eyebrow", lang),
                                     _name(t("flow.diesel", lang))]),
               title=title, subtitle=f"{bajada} · {nota}" if nota and not reporte else bajada,
-              cite=" · ".join(citas), side=1.62 if reporte else 0.0)
+              lang=lang, cite=" · ".join(citas), side=1.62 if reporte else 0.0)
     return m.fig, m.ax
 
 
@@ -1664,7 +1664,7 @@ def _diesel_on_axes(ax, series, potencias, hp_range, altitude_masl, nota: str, c
         leyenda = ax.legend(fontsize=style.legend_fontsize, ncol=2, title=nota,
                             title_fontsize=style.legend_fontsize)
         leyenda.get_title().set_color(style.muted_text_color)
-    _cite(fig, cita, style)
+    _cite(fig, cita, style, lang)
     return fig, ax
 
 
@@ -1810,7 +1810,7 @@ def plot_demand_sensitivity(
     m = Frame(style, figsize, pintar,
               eyebrow="  ·  ".join([t("sensitivity.eyebrow", lang),
                                     _short_standard(config.standard_name)]),
-              title=title, subtitle=t("sensitivity.subtitle", lang, percent=pct), cite=cita,
+              title=title, subtitle=t("sensitivity.subtitle", lang, percent=pct), lang=lang, cite=cita,
               side=1.62 if reporte else 0.0)
     return m.fig, m.ax
 
@@ -1844,7 +1844,7 @@ def _sensitivity_on_axes(ax, filas, q0: float, pct: int, title: str, cita: str,
     ax.margins(x=0.12)
     ax.set_ylim(-0.6, len(filas) - 0.4)
     ax.legend(fontsize=style.legend_fontsize, loc='lower right', ncols=2)
-    _cite(fig, cita, style)
+    _cite(fig, cita, style, lang)
     return fig, ax
 
 

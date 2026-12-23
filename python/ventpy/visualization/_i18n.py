@@ -248,7 +248,8 @@ _ROWS = [
     ("duct.total", "Total", "Total"),
     ("duct.selected", "selected: {diameter:.2f} m", "elegido: {diameter:.2f} m"),
     ("duct.no_costs", "Technical selection: no costs", "Selección técnica: sin costos"),
-    ("duct.cost_axis", "Cost", "Costo"),
+    ("duct.cost_axis", "Cost [{unit}]", "Costo [{unit}]"),
+    ("duct.currency", "currency of the inputs", "moneda de los datos"),
     ("duct.velocity", "Velocity", "Velocidad"),
     ("duct.max_velocity", "Maximum velocity ({velocity:g} m/s)",
      "Velocidad máxima ({velocity:g} m/s)"),
@@ -281,6 +282,8 @@ _ROWS = [
     ("balance.eyebrow", "Annual projection", "Proyección anual"),
     ("balance.subtitle", "Supplied airflow against the required one, in m³/min, and coverage in %",
      "Caudal suministrado frente al requerido, en m³/min, y cobertura en %"),
+    ("balance.cite", "Coverage = supplied airflow / required airflow × 100",
+     "Cobertura = caudal suministrado / caudal requerido × 100"),
     ("balance.first_deficit", "First year in deficit", "Primer año en déficit"),
     ("balance.min_margin", "Minimum margin", "Margen mínimo"),
     ("balance.coverage_line", "coverage {percent:.0f} %", "cobertura {percent:.0f} %"),
@@ -493,3 +496,88 @@ def t(key: str, lang: str, **fmt) -> str:
         raise ValueError("lang must be 'en' or 'es'")
     text = TEXTS[lang][key]
     return text.format(**fmt) if fmt else text
+
+# Citas al pie: el núcleo las escribe en inglés y aquí pasan al español frase por frase.
+# Los nombres oficiales (DS 024-2016-EM, Anexo 38, Decreto 1886 de 2015...) no se tocan.
+# El orden importa: primero las frases largas, al final las palabras sueltas.
+_CITE_ES = [
+    ("as amended by", "modificado por el"),
+    ("coverage of the airflow demand per working", "cobertura de la demanda de aire por labor"),
+    ("sets no coverage evaluation regime identified in this library",
+     "no fija un régimen de evaluación de cobertura identificado en esta librería"),
+    ("sets no coverage evaluation regime", "no fija un régimen de evaluación de cobertura"),
+    ("requires weekly airflow measurement", "exige medir el caudal cada semana"),
+    ("requires a ventilation plan with the required air volumes",
+     "exige un plan de ventilación con los volúmenes de aire requeridos"),
+    ("re-entry only with gases and dust below the limits of Art.",
+     "reingreso solo con gases y polvo por debajo de los límites del Art."),
+    ("sets the blasting airflow only for the mine total",
+     "fija el caudal por voladura solo para el total de mina"),
+    ("per-contaminant dilution at the face is an engineering criterion",
+     "la dilución por contaminante en el frente es criterio de ingeniería"),
+    ("re-entry after blasting", "reingreso después de la voladura"),
+    ("the 30 min of Art. 585 apply only with safety fuse",
+     "los 30 min del Art. 585 rigen solo con guía corriente"),
+    ("re-entry no earlier than 15 min and with gases within the VLP",
+     "reingreso no antes de 15 min y con gases dentro de los VLP"),
+    ("inspection no earlier than 30 min after the blast and with no smoke",
+     "inspección no antes de 30 min después de la voladura y sin humo"),
+    ("sets neither a dilution time nor a gas volume per kg of explosive",
+     "no fija un tiempo de dilución ni un volumen de gases por kg de explosivo"),
+    ("sensible heat balance", "balance de calor sensible"),
+    ("load = equipment + oxidation, autocompression reduces the available DT",
+     "carga = equipos + oxidación, la autocompresión reduce el DT disponible"),
+    ("Art. 143 refers temperatures to DS 594", "el Art. 143 remite las temperaturas al DS 594"),
+    ("Arts. 96 to 98, WBGT index", "Arts. 96 a 98, índice TGBH"),
+    ("which sets no thermal ventilation criterion",
+     "que no fija un criterio de ventilación por calor"),
+    ("regulates heat through effective temperature and permitted exposure times",
+     "regula el calor con la temperatura efectiva y los tiempos de exposición permitidos"),
+    ("not through airflow", "no con el caudal"),
+    ("refers to NOM-015-STPS-2001 (WBGT index)", "remite a la NOM-015-STPS-2001 (índice TGBH)"),
+    ("sets no thermal ventilation criterion", "no fija un criterio de ventilación por calor"),
+    ("general regime; for operations of up to 5000 t/month, Title XV, Art. 627 requires "
+     "3 m3/min per HP: use",
+     "régimen general; para faenas de hasta 5000 t/mes, el Título XV, Art. 627 exige "
+     "3 m3/min por HP: usa"),
+    ("CO in the exhaust", "CO en el escape"),
+    ("num. 2 allows 4 m3/min per HP if CO", "el num. 2 permite 4 m3/min por HP si CO"),
+    ("Silica-based target per", "Concentración objetivo por sílice según"),
+    ("refers to the ACGIH VLP and sets no respirable dust limit of its own",
+     "remite a los VLP de la ACGIH y no fija un límite propio de polvo respirable"),
+    ("Table I.1, row", "Tabla I.1, fila"),
+    ("fan laws, density", "leyes de los ventiladores, densidad"),
+    ("stall characteristic", "curva en pérdida (stall),"),
+    ("project engineering defaults (NOT regulatory)",
+     "valores de ingeniería por defecto del proyecto (NO normativos)"),
+    ("economic: minimum total cost among feasible options",
+     "económico: costo total mínimo entre las opciones factibles"),
+    ("technical: smallest feasible commercial diameter",
+     "técnico: menor diámetro comercial factible"),
+    ("user-supplied manual k (referred to rho", "k manual dado por el usuario (referido a rho"),
+    ("engineering criterion", "criterio de ingeniería"),
+    ("the decree", "el decreto"),
+    ("the standard", "la norma"),
+    ("; DS 132 ", "; el DS 132 "),
+    ("; DS 024 ", "; el DS 024 "),
+    ("sections ", "numerales "),
+    ("section ", "numeral "),
+    ("Physics:", "Física:"),
+    ("Ch. ", "cap. "),
+    ("eq. ", "ec. "),
+    ("(Peru)", "(Perú)"),
+    ("Peru:", "Perú:"),
+    ("Mexico", "México"),
+    (" and ", " y "),
+    (" to ", " a "),
+]
+
+
+def cite_text(text: str, lang: str) -> str:
+    """Footer citation in ``lang``. A phrase that is not in the glossary stays as it came."""
+    if lang not in TEXTS:
+        raise ValueError("lang must be 'en' or 'es'")
+    if lang == "es":
+        for en, es in _CITE_ES:
+            text = text.replace(en, es)
+    return text

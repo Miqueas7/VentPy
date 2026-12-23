@@ -73,7 +73,7 @@ save("08_dust", viz.plot_dust_flow(dust, peru)[0])
 
 thermal = ventpy.ThermalParams()
 thermal.virgin_rock_temp_c = 35.0
-thermal.depth_below_surface_m = 800.0
+thermal.depth_below_surface_m = 400.0
 thermal.heat_from_equipment_kw = 200.0
 atm_3000 = ventpy.AtmosphericParams()
 atm_3000.altitude_masl = 3000.0
@@ -158,7 +158,8 @@ economics.operating_hours, economics.fan_efficiency = 4000.0, 0.65
 selection = ventpy.DuctSizingCalculator.calculate_full(duct, ventpy.AtmosphericParams(),
                                                        economics)
 assert abs(selection.selected_diameter_m - 1.22) < 1e-9
-save("21_duct", viz.plot_duct_options(selection, max_velocity_mps=duct.max_velocity_mps)[0])
+save("21_duct", viz.plot_duct_options(selection, max_velocity_mps=duct.max_velocity_mps,
+                                       currency="USD")[0])
 
 assert len(saved) == 21
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)

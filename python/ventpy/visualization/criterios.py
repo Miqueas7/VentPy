@@ -325,7 +325,7 @@ def plot_blasting_flow_vs_time(
     carga = t("blasting.charge", lang, kg=params.explosive_kg)
     bajada = t("blasting.subtitle", lang)
     m = Frame(style, figsize, pintar, eyebrow=f"{t('blasting.eyebrow', lang)}  ·  {carga}",
-              title=title, subtitle=bajada if reporte else f"{carga}  ·  {bajada}", cite=cita,
+              title=title, subtitle=bajada if reporte else f"{carga}  ·  {bajada}", lang=lang, cite=cita,
               side=1.62 if reporte and rs else 0.0)
     return m.fig, m.ax
 
@@ -349,7 +349,7 @@ def _blasting_on_axes(ax, xs, rs, config, title: str, cita: str, style: VentPySt
                note=_own(ax))
     ax.set_ylim(bottom=0)
     _name_lines(ax, style)
-    _cite(fig, cita, style)
+    _cite(fig, cita, style, lang)
     return fig, ax
 
 
@@ -494,7 +494,7 @@ def plot_dust_flow(
     bajada = t("dust.subtitle", lang)
     m = Frame(style, figsize, pintar, eyebrow=f"{t('dust.eyebrow', lang)}  ·  {polvo}",
               title=title, subtitle=bajada if reporte else f"{polvo}  ·  {bajada}",
-              cite=" · ".join(citas), side=1.62 if reporte else 0.0)
+              lang=lang, cite=" · ".join(citas), side=1.62 if reporte else 0.0)
     return m.fig, (ejes['efficiency'], ejes['silica'])
 
 
@@ -637,7 +637,7 @@ def plot_thermal_flow_vs_temperature(
     meta = t("thermal.target", lang, temp=objetivo)
     bajada = t("thermal.subtitle", lang)
     m = Frame(style, figsize, pintar, eyebrow=f"{t('thermal.eyebrow', lang)}  ·  {meta}",
-              title=title, subtitle=bajada if reporte else f"{bajada}  ·  {meta}", cite=cita,
+              title=title, subtitle=bajada if reporte else f"{bajada}  ·  {meta}", lang=lang, cite=cita,
               side=1.62 if reporte and rs else 0.0)
     return m.fig, m.ax
 
@@ -671,7 +671,7 @@ def _thermal_on_axes(ax, rs, ok, no, title: str, cita: str, style: VentPyStyle,
     ax.set_ylim(bottom=0)
     if not _own(ax):
         ax.legend(fontsize=style.legend_fontsize)
-    _cite(fig, cita, style)
+    _cite(fig, cita, style, lang)
     return fig, ax
 
 
@@ -778,7 +778,7 @@ def plot_leakage(
                [t("leakage.with", lang, percent=f0)], ficha)
 
     m = Frame(style, figsize, pintar, eyebrow=t("leakage.eyebrow", lang), title=title,
-              subtitle=t("leakage.subtitle", lang), cite=config.standard_name,
+              subtitle=t("leakage.subtitle", lang), lang=lang, cite=config.standard_name,
               side=1.62 if reporte and rs else 0.0)
     return m.fig, m.ax
 
@@ -805,7 +805,7 @@ def _leakage_on_axes(ax, pct, q_fan, q_req, title: str, config, style: VentPySty
         _name_lines(ax, style, lines=ax.get_lines()[:2])
     elif pct:
         ax.legend(fontsize=style.legend_fontsize)
-    _cite(fig, config.standard_name, style)
+    _cite(fig, config.standard_name, style, lang)
     return fig, ax
 
 
@@ -946,7 +946,7 @@ def plot_gas_limits(
     m = Frame(style, figsize, pintar, eyebrow=t("gas.eyebrow", lang),
               title=f"{title} ({clase})" if reporte else title,
               subtitle=bajada if reporte else f"{clase[:1].upper()}{clase[1:]}  ·  {bajada}",
-              cite=" · ".join(RegulatoryConfig.for_standard(s).standard_name for s in standards),
+              lang=lang, cite=" · ".join(RegulatoryConfig.for_standard(s).standard_name for s in standards),
               corner=1.25)
     return m.fig, [ejes[i] for i in range(len(por_unidad))]
 

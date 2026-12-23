@@ -288,7 +288,7 @@ def plot_coverage(
     cita = zonas[0].regulation_ref if zonas else ""
     rotulo = [t("coverage.eyebrow", lang)] + ([_short(cita)] if cita else [])
     m = Frame(style, figsize, pintar, eyebrow="  ·  ".join(rotulo), title=title,
-              subtitle=t("coverage.subtitle", lang), cite=cita,
+              subtitle=t("coverage.subtitle", lang), lang=lang, cite=cita,
               side=1.62 if reporte else 0.0)
     return m.fig, m.ax
 
@@ -326,7 +326,7 @@ def _coverage_on_axes(ax, zonas, title: str, style: VentPyStyle, lang: str) -> T
     ax.legend(handles=manejadores, fontsize=style.legend_fontsize, loc='upper left', ncols=2,
               handlelength=1.2)
     if zonas:
-        _cite(fig, zonas[0].regulation_ref, style)
+        _cite(fig, zonas[0].regulation_ref, style, lang)
     return fig, ax
 
 
@@ -470,7 +470,7 @@ def plot_station_velocities(
     m = Frame(style, figsize, pintar,
               eyebrow=t("coverage.eyebrow", lang), title=title,
               subtitle=t("stations.subtitle", lang),
-              cite=t("dashboard.standard", lang, name=norma), side=1.62 if reporte else 0.0)
+              lang=lang, cite=t("dashboard.standard", lang, name=norma), side=1.62 if reporte else 0.0)
     return m.fig, m.ax
 
 
@@ -517,7 +517,7 @@ def _stations_on_axes(ax, result, config, v_min: float, v_max: float, title: str
     ax.set_xlim(-0.6, max(len(puntos) - 0.4, 0.6))
     if not _own(ax):
         ax.legend(fontsize=style.legend_fontsize)
-    _cite(fig, config.standard_name, style)
+    _cite(fig, config.standard_name, style, lang)
     return fig, ax
 
 
@@ -547,12 +547,15 @@ def plot_balance_by_year(
     figsize: Tuple[float, float] = (12, 8),
     *,
     lang: str = "en",
+    cite: Optional[str] = None,
 ) -> Tuple[Any, Tuple[Any, Any]]:
     """Required and supplied airflow per year (top) and the coverage in % (bottom).
 
     A narrow column is the supplied airflow, over a wide one for the required airflow.
     ``target_range`` is the coverage band aimed for in %, for example ``(100, 105)``.
     A year below 100 % is drawn in the deficit colour, with a ▼ next to its value.
+    ``cite`` is the footer: the source of the airflows (a study, a table of the
+    report); without it the footer gives the coverage formula.
 
     The chart comes in the frame of the style's theme: in the report theme, a card and
     a side panel with the first year in deficit (or the minimum margin when no year is
@@ -696,7 +699,8 @@ def plot_balance_by_year(
             _side(m, rotulo, [cifra], lineas, filas)
 
     m = Frame(style, figsize, pintar, eyebrow=t("balance.eyebrow", lang), title=title,
-              subtitle=t("balance.subtitle", lang), side=1.62 if reporte else 0.0)
+              subtitle=t("balance.subtitle", lang), side=1.62 if reporte else 0.0,
+              cite=t("balance.cite", lang) if cite is None else cite)
     return m.fig, (ejes['main'], ejes['pct'])
 
 

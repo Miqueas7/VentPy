@@ -327,6 +327,9 @@ def _system_on_axes(ax, resistances, q_max_m3min: float, fan_curve, air_density_
 # =============================================================================
 
 
+_PARETO_ROWS = 12
+
+
 @_styled
 def plot_pressure_losses(
     results: Any,
@@ -340,7 +343,8 @@ def plot_pressure_losses(
 ) -> Tuple[Any, Any]:
     """Where the pressure goes.
 
-    With a ``NetworkSolveResult``: Pareto of |ΔP| per branch and cumulative %. With a sequence
+    With a ``NetworkSolveResult``: Pareto of |ΔP| per branch and cumulative %; without
+    ``top`` it shows the 12 largest of a bigger network (``top=n`` shows n). With a sequence
     of ``AirwayResistanceResult``: stacked friction and shock bars per working (ΔP split
     by r_friction / r_total and r_shock / r_total).
 
@@ -351,6 +355,8 @@ def plot_pressure_losses(
     if title is None:
         title = t("losses.title", lang)
     de_red = hasattr(results, 'branches')
+    if top is None and ax is None and de_red and len(results.branches) > _PARETO_ROWS:
+        top = _PARETO_ROWS   # un Pareto lee los mayores: más filas no caben legibles
     filas = (sorted(((abs(b.pressure_drop_pa), b.branch_id) for b in results.branches),
                     reverse=True)[:top] if de_red else list(results))
     if ax is not None or not filas:
@@ -394,7 +400,7 @@ def plot_pressure_losses(
 
     m = Frame(style, figsize, pintar, eyebrow=t("losses.eyebrow_airways", lang), title=title,
               subtitle=t("losses.subtitle_airways", lang),
-              cite=" · ".join(dict.fromkeys(r.biblio_ref for r in filas)),
+              lang=lang, cite=" · ".join(dict.fromkeys(r.biblio_ref for r in filas)),
               side=_SIDE if reporte else 0.0)
     return m.fig, m.ax
 
@@ -453,7 +459,7 @@ def _pareto(results, filas, top, title: str, style: VentPyStyle, figsize, lang: 
                tone='tint', big=grande)
 
     m = Frame(style, figsize, pintar, eyebrow=t("network.eyebrow", lang), title=title,
-              subtitle=t("losses.subtitle", lang), cite=results.biblio_ref,
+              subtitle=t("losses.subtitle", lang), lang=lang, cite=results.biblio_ref,
               side=_SIDE if reporte else 0.0, corner=0.0 if reporte else 1.5)
     return m.fig, m.ax
 
@@ -574,7 +580,7 @@ def _losses_on_axes(ax, results, filas, de_red: bool, title: str, style: VentPyS
         ax2.set_ylabel(t("losses.cumulative", lang), fontsize=style.label_fontsize)
         ax2.spines['bottom'].set_visible(False)
         _ticks(ax2, style)
-        _cite(fig, results.biblio_ref, style)
+        _cite(fig, results.biblio_ref, style, lang)
     else:
         xs = list(range(len(filas)))
         friccion = [r.pressure_drop_pa * r.r_friction / r.r_total for r in filas]
@@ -835,7 +841,7 @@ def plot_network(
         title += t("network.not_converged", lang)
     if ax is not None:
         return _network_on_axes(ax, result, pos, raiz, extremos, grupos, valores, etiqueta,
-                                title, style)
+                                title, style, lang)
 
     reporte = style.theme == 'report'
     conocidos = [v for v in valores.values() if v is not None]
@@ -1111,14 +1117,14 @@ def plot_network(
     if ancha:
         bajada += "  ·  " + hechos
     m = Frame(style, figsize, pintar, eyebrow=t("network.eyebrow", lang), title=title,
-              subtitle=bajada, cite=result.biblio_ref,
+              subtitle=bajada, lang=lang, cite=result.biblio_ref,
               side=_SIDE if reporte and not ancha else 0.0,
               corner=1.5 if ancha or not reporte else 0.0)
     return m.fig, m.ax
 
 
 def _network_on_axes(ax, result, pos, raiz, extremos, grupos, valores, etiqueta: str,
-                     title: str, style: VentPyStyle):
+                     title: str, style: VentPyStyle, lang: str = "en"):
     """The network on an axes of the caller: the diagram and a colour bar, no frame."""
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import LinearSegmentedColormap, Normalize
@@ -1196,7 +1202,7 @@ def _network_on_axes(ax, result, pos, raiz, extremos, grupos, valores, etiqueta:
         barra.outline.set_visible(False)
         _ticks(barra.ax, style)
     _title(ax, style, title)
-    _cite(fig, result.biblio_ref, style)
+    _cite(fig, result.biblio_ref, style, lang)
     return fig, ax
 
 
@@ -1349,7 +1355,7 @@ def plot_pressure_profile(
         m.table(sx, sy, sw, sh - alto_b - 0.1, ficha)
 
     m = Frame(style, figsize, pintar, eyebrow=t("network.eyebrow", lang), title=title,
-              subtitle=t("profile.subtitle", lang), cite=result.biblio_ref,
+              subtitle=t("profile.subtitle", lang), lang=lang, cite=result.biblio_ref,
               side=_SIDE if reporte else 0.0)
     return m.fig, m.ax
 
@@ -1376,7 +1382,7 @@ def _profile_on_axes(ax, result, path, acumulado, title: str, style: VentPyStyle
     _style_axes(ax, style, title, t("profile.node_axis", lang), t("profile.pressure_axis", lang))
     ax.spines['bottom'].set_visible(False)
     ax.margins(y=0.15)
-    _cite(fig, result.biblio_ref, style)
+    _cite(fig, result.biblio_ref, style, lang)
     return fig, ax
 
 

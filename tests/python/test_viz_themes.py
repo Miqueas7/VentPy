@@ -262,8 +262,8 @@ def test_pie_con_la_norma_y_la_marca(viz, tema):
     fig, _ = viz.plot_flow_comparison(_demanda(), style=estilo, lang="es")
     textos = [t.get_text() for t in _textos(fig)]
     assert "VentPy" in textos
-    # el nombre de la norma no se traduce
-    assert any("DS 024-2016-EM / DS 023-2017-EM (Peru)" in s for s in textos)
+    # el nombre de la norma no se traduce; el país, sí
+    assert any("DS 024-2016-EM / DS 023-2017-EM (Perú)" in s for s in textos)
     curva, r = _ventilador()
     fig, _ = viz.plot_fan_operating_point(curva, r, style=estilo)
     assert "McPherson" in fig._ventpy_cita[0] and "[" not in fig._ventpy_cita[0]

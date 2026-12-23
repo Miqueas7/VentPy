@@ -239,7 +239,7 @@ def plot_fan_operating_point(
               eyebrow="  ·  ".join([t("fan.eyebrow", lang)] + ([nombre] if nombre else [])),
               title=title,
               subtitle=bajada if reporte or not nombre else f"{nombre}  ·  {bajada}",
-              cite=result.biblio_ref, side=1.62 if reporte else 0.0,
+              lang=lang, cite=result.biblio_ref, side=1.62 if reporte else 0.0,
               corner=0.46 if reporte else 0.0)
     return m.fig, m.ax
 
@@ -281,7 +281,7 @@ def _fan_on_axes(ax, curve, result, r, num_points: int, title: str, style: VentP
     ax.set_xlim(0, max(qs))
     ax.set_ylim(bottom=0)
     ax.legend(fontsize=style.legend_fontsize)
-    _cite(fig, result.biblio_ref, style)
+    _cite(fig, result.biblio_ref, style, lang)
     return fig, ax
 
 
@@ -472,7 +472,7 @@ def plot_fan_altitude(
                                    + ([ventilador] if ventilador else [])),
               title=title,
               subtitle=bajada if reporte or not ventilador else f"{ventilador}  ·  {bajada}",
-              cite=_FAN_LAWS, side=1.62 if reporte else 0.0, corner=0.46 if reporte else 0.0)
+              lang=lang, cite=_FAN_LAWS, side=1.62 if reporte else 0.0, corner=0.46 if reporte else 0.0)
     return m.fig, m.ax
 
 
@@ -536,6 +536,7 @@ def plot_duct_options(
     max_velocity_mps: Optional[float] = None,
     *,
     lang: str = "en",
+    currency: str = "",
 ) -> Tuple[Any, Tuple[Any, Any]]:
     """Selection sheet of a duct: costs, pressure drop and velocity per diameter.
 
@@ -545,6 +546,8 @@ def plot_duct_options(
     rejected options are faded, under a note with the reason. A side panel reads the
     selected option: diameter, costs, pressure drop and velocity. With
     ``max_velocity_mps`` (the one in ``DuctSizingParams``) it draws that velocity limit.
+    ``currency`` names the unit of the costs (``"USD"``, ``"S/"``): they come in the
+    currency of the prices given in ``EconomicParams``, which the result does not keep.
 
     A technical selection has no costs: the cost axes is then a strip that says so.
     Without a feasible option the chart says it and a ``UserWarning`` is raised.
@@ -578,9 +581,10 @@ def plot_duct_options(
     if elegido is not None:
         op = ops[elegido]
         if con_costos:
-            ficha += [(t("duct.total_cost", lang), thousands(op.total_cost)),
-                      (t("duct.energy", lang), thousands(op.energy_cost)),
-                      (t("duct.capital", lang), thousands(op.capital_cost))]
+            moneda = f" {currency}" if currency else ""
+            ficha += [(t("duct.total_cost", lang), thousands(op.total_cost) + moneda),
+                      (t("duct.energy", lang), thousands(op.energy_cost) + moneda),
+                      (t("duct.capital", lang), thousands(op.capital_cost) + moneda)]
         ficha += [(t("pressure_drop", lang), f"{thousands(op.pressure_drop_pa)} Pa"),
                   (t("duct.velocity", lang), f"{op.velocity_mps:.1f} m/s")]
     if limite is not None:
@@ -674,7 +678,8 @@ def plot_duct_options(
 
         if con_costos:
             panel(eje_c, [v for op in ops for v in (op.energy_cost, op.capital_cost,
-                                                    op.total_cost)], t("duct.cost_axis", lang))
+                                                    op.total_cost)],
+                  t("duct.cost_axis", lang, unit=currency or t("duct.currency", lang)))
             energia, capital = st.series[0], st.series[1 % len(st.series)]
             # el total va debajo y más ancho: donde la energía pesa casi todo, se ven los dos
             serie(eje_c, [op.total_cost for op in ops], st.primary, t("duct.total", lang), 3.4,
@@ -776,7 +781,7 @@ def plot_duct_options(
     bajada = t("duct.subtitle_costs" if con_costos else "duct.subtitle", lang)
     m = Frame(style, figsize, pintar, eyebrow=f"{t('duct.eyebrow', lang)}  ·  {criterio}",
               title=title, subtitle=bajada if reporte else f"{criterio}  ·  {bajada}",
-              cite=f"{result.selection_criterion} · {result.biblio_ref}",
+              lang=lang, cite=f"{result.selection_criterion} · {result.biblio_ref}",
               side=1.62 if reporte else 1.7)
     return m.fig, (devueltos['cost'], devueltos['vel'])
 

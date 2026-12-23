@@ -64,7 +64,14 @@ from this version. **Results for the same input are different from 0.4.0.**
   not a hex colour raises `ValueError`. `viz.set_default_style(style)` sets the
   style for the session and `style=` does it for one chart.
 - With `ax=` a chart is drawn on the given axes without the frame, as before.
-- With `lang="es"` the dashboard translates the governing factor.
+- With `lang="es"` the dashboard translates the governing factor and the footer
+  citation reads in Spanish. Official names (`DS 024-2016-EM`, `Anexo 38`,
+  `Decreto 1886 de 2015`, `NOM-023-STPS-2012`) stay as each country writes them;
+  a phrase the glossary does not know stays in English.
+- `plot_duct_options(..., currency="USD")` names the unit of the costs; without
+  it the axis says they are in the currency of the inputs.
+- `plot_balance_by_year(..., cite="...")` puts the source of the airflows in the
+  footer; without it the footer gives the coverage formula.
 
 **What changes for code that inspects the figures**
 
@@ -87,6 +94,8 @@ from this version. **Results for the same input are different from 0.4.0.**
 - `plot_dust_flow`: the footer cites the article of each standard.
   `plot_fan_altitude` cites McPherson for the density correction.
 - `plot_network`: the non-convergence notice is in the figure title.
+- `plot_pressure_losses`: the Pareto of a network with more than 12 branches
+  shows the 12 largest; `top=n` shows n.
 
 ### English only
 

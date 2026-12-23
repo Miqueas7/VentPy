@@ -24,7 +24,7 @@ from ._base import (
     mpatches,
     plt,
 )
-from ._i18n import CIRCLE
+from ._i18n import CIRCLE, cite_text
 
 WIDTH = 16 / 2.54      # ancho de diseño [pulgadas]
 BRAND = "VentPy"
@@ -91,13 +91,14 @@ class Frame:
 
     def __init__(self, style: VentPyStyle, figsize: Tuple[float, float],
                  paint: Callable[["Frame"], None], *, eyebrow: str = "", title: str = "",
-                 subtitle: str = "", cite: str = "", side: float = 0.0, corner: float = 0.0):
+                 subtitle: str = "", cite: str = "", side: float = 0.0, corner: float = 0.0,
+                 lang: str = "en"):
         self.style = style
         self.theme = style.theme
         self.margin = 0.30 if self.theme == 'report' else 0.32
         self._paint_chart = paint
         self._header = dict(eyebrow=eyebrow, title=title, subtitle=subtitle,
-                            cite=_clean_cite(cite))
+                            cite=cite_text(_clean_cite(cite), lang))
         self._side_w, self._corner_w = side, corner
         self._axes: Dict[str, Any] = {}
         self._fixed: set = set()

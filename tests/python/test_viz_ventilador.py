@@ -228,7 +228,7 @@ def test_ducto_ficha_de_seleccion(viz, tema):
                   f"{elegido.pressure_drop_pa:.0f} Pa", f"{elegido.velocity_mps:.1f} m/s",
                   "2 de 8", "Rechazados: velocidad sobre el máximo"):
         assert cifra in plano, cifra
-    assert "economic: minimum total cost" in fig._ventpy_cita[0]     # la cita no se traduce
+    assert "económico: costo total mínimo" in fig._ventpy_cita[0]    # la cita, en el idioma
     # la información por diámetro sigue en los ejes
     costos = {l.get_label(): list(l.get_ydata()) for l in ax_cost.get_lines()}
     assert costos["Energía"] == [o.energy_cost for o in r.options]
@@ -277,3 +277,21 @@ def test_ducto_sin_viable(viz):
     with pytest.warns(UserWarning, match="No feasible option"):
         fig, _ = viz.plot_duct_options(_ducto(True, v_max=0.5), lang="es")
     assert "CRITERIO ECONÓMICO" in _plano(fig) and "Costo total" not in _plano(fig)
+
+
+def _todos_los_textos(fig):
+    from matplotlib.text import Text
+    return " ".join(t.get_text().replace("\n", " ") for t in fig.findobj(Text)).replace("\u2009", "")
+
+
+def test_ducto_los_costos_llevan_moneda(viz):
+    fig, _ = viz.plot_duct_options(_ducto(), currency="USD")
+    textos = _todos_los_textos(fig)
+    assert "Cost [USD]" in textos
+    assert "82101 USD" in textos and "62581 USD" in textos and "19520 USD" in textos
+
+
+def test_ducto_sin_moneda_lo_dice_el_eje(viz):
+    textos = _todos_los_textos(viz.plot_duct_options(_ducto(), lang="es")[0])
+    assert "Costo [moneda de los datos]" in textos
+    assert "82101" in textos and "USD" not in textos

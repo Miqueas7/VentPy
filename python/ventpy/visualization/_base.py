@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .._ventpy_core import RegulatoryStandard
-from ._i18n import t
+from ._i18n import cite_text, t
 
 # Optional imports with graceful fallback
 try:
@@ -631,13 +631,13 @@ def _clean_cite(text: Optional[str]) -> str:
     return re.sub(r"\s*\[[^\]]*\]", "", text or "").strip()
 
 
-def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE) -> None:
+def _cite(fig, text: str, style: VentPyStyle = DEFAULT_STYLE, lang: str = "en") -> None:
     """Regulatory or bibliographic citation in the footer, clear of the axes.
 
     Drops the library's bracketed notes ([Governing: …], [WARNING: …]): they are
     calculation diagnostics, not part of the citation.
     """
-    text = _clean_cite(text)
+    text = cite_text(_clean_cite(text), lang)
     if not text:
         return
     previa = getattr(fig, '_ventpy_cita', None)

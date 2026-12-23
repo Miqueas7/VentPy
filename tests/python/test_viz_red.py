@@ -286,3 +286,13 @@ def test_sistema_cruce_con_el_ventilador(viz, tema):
     assert not [l for l in ax.get_lines() if l.get_gid() == "crossing"]
     if tema == "report":
         assert f"{0.8 * 60 ** 2:.0f}" in _todo(fig)
+
+
+def test_perdidas_con_muchos_ramales_muestra_los_doce_mayores(viz):
+    red = _red_grande()
+    fig, ax = viz.plot_pressure_losses(red)
+    barras = [p for p in ax.patches if p.get_gid()]
+    assert len(barras) == 12
+    assert "the 12 largest are shown" in _todo(fig)
+    fig, ax = viz.plot_pressure_losses(red, top=16)
+    assert len([p for p in ax.patches if p.get_gid()]) == 16
