@@ -31,7 +31,7 @@ saved = []
 
 def save(name, fig):
     path = out_dir / f"{name}.png"
-    viz.savefig(str(path), fig=fig, width_cm=16, dpi=110)
+    viz.savefig(str(path), fig=fig, width_cm=16, dpi=220)
     plt.close(fig)
     saved.append(path)
 
