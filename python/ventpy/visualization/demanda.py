@@ -508,6 +508,69 @@ def _comparison_on_axes(ax, filas: _Rows, title: str, unit: str, style: VentPySt
     return fig, ax
 
 
+def _block(m, x: float, y: float, w: float, h: float, label: str,
+           rows: Sequence[Tuple[str, str, Optional[str]]], tone: str = 'tint',
+           unit: str = "", foot: str = "") -> None:
+    """Card with a small label and rows ``(name, value, colour)``.
+
+    A dot in ``colour``, when given, ties the row to its line in the chart. A name
+    that does not fit is shrunk and then cut. ``unit`` goes under the label and
+    ``foot``, wrapped, at the bottom.
+    """
+    fondo, tinta, suave = m.tone(tone)
+    m.box(x, y, w, h, fondo)
+    m.text(x + 0.15, y + h - 0.22, label.upper(), 6.0, suave, weight='semibold', max_w=w - 0.3)
+    tope, pie = y + h - 0.34, 0.06
+    if unit:
+        m.text(x + 0.15, y + h - 0.38, unit, 6.0, suave, max_w=w - 0.3)
+        tope -= 0.14
+    if foot:
+        nota = m.wrap(foot, w - 0.3, 6.0)
+        m.text(x + 0.15, y + 0.14, nota, 6.0, suave, va='bottom', linespacing=1.25)
+        pie = 0.24 + 0.115 * (nota.count("\n") + 1)
+    paso = min(0.3, (tope - y - pie) / max(len(rows), 1))
+    for i, (nombre, valor, color) in enumerate(rows):
+        yy = tope - paso * (i + 0.5)
+        dx = 0.15
+        if color:
+            m.canvas.plot([x + 0.2], [yy], marker=CIRCLE, markersize=m.pt(4.6), color=color,
+                          markeredgewidth=0, linestyle='none')
+            dx = 0.32
+        cifra = m.text(x + w - 0.15, yy, valor, 6.8, tinta, weight='semibold', ha='right',
+                       va='center', max_w=0.62 * w)
+        sitio = w - dx - 0.15 - m.width(cifra) - 0.08
+        rotulo = m.text(x + dx, yy, nombre, 6.4, _mix(tinta, fondo, 0.78), va='center',
+                        max_w=sitio)
+        while m.width(rotulo) > sitio and len(nombre) > 4:
+            nombre = nombre[:-2]
+            rotulo.set_text(nombre.rstrip() + "…")
+        if i:
+            m.rule(x + 0.15, x + w - 0.15, yy + paso / 2, m.style.background, 0.9)
+
+
+def _side_panel(m, label: str, values: Sequence[Tuple[str, str]], lines: Sequence[str],
+                block_label: str, rows: Sequence[Tuple[str, str, Optional[str]]]) -> None:
+    """Side panel: the key figure in the dark block over a block of rows."""
+    x, y, w, h = m.side
+    alto = min(1.5, max(1.15, h - 0.1 - (0.4 + 0.25 * len(rows))))
+    m.stat(x, y + h - alto, w, alto, label, values, lines, big=24 * min(1.0, alto / 1.3))
+    _block(m, x, y, w, h - alto - 0.1, block_label, rows)
+
+
+def _ring_colors(style: VentPyStyle, components: Sequence[str],
+                 values: Sequence[float]) -> List[str]:
+    """Tones of the accent, the largest term the strongest; from four terms on, the series."""
+    if len(components) > 3:
+        return [style.colors.get(c, style.neutral) for c in components]
+    orden = sorted(range(len(values)), key=lambda i: -values[i])
+    tonos = [style.accent, _mix(style.accent, style.background, 0.5),
+             _mix(style.accent, style.background, 0.26)]
+    colores = [""] * len(values)
+    for puesto, i in enumerate(orden):
+        colores[i] = tonos[puesto]
+    return colores
+
+
 @_styled
 def plot_flow_breakdown(
     result,
@@ -526,8 +589,12 @@ def plot_flow_breakdown(
     diesel, the mine total, or the single criterion that governs), so the ring is a
     true part-to-whole and its centre shows that airflow. When those terms cannot be
     told from the result, every positive criterion but the minimum velocity is drawn.
-    Each slice is named outside the ring and carries its share inside. With ``compact`` (a small panel, as in the dashboard)
-    names and shares go in a legend under the ring.
+
+    The chart comes in the frame of the style's theme: the ring, a row per term with
+    its airflow and its share, and (report theme) the largest term and the total
+    airflow as key figures, at the side in a wide figure and below in a tall one.
+    With ``ax``, or with ``compact`` (a small panel: names and shares in a legend
+    under the ring), there is no frame: only the ring is drawn.
 
     Args:
         result: VentilationDemandResult or dict
@@ -548,6 +615,7 @@ def plot_flow_breakdown(
 
     # Only include main demand components (not leakage/total)
     components = _governing_terms(data)
+    conocido = bool(components)
     if not components:
         components = ['personnel', 'diesel', 'blasting', 'dust', 'thermal']
         components += [c for c in ('timber', 'temperature') if data.get(c, 0.0) > 0]
@@ -563,8 +631,137 @@ def plot_flow_breakdown(
 
     components, values = zip(*non_zero)
     labels = [labels_map.get(c, c) for c in components]
-    colors = [style.colors.get(c, '#888888') for c in components]
+    if ax is not None or compact:
+        return _breakdown_on_axes(ax, components, values, labels, title, style, figsize, compact)
 
+    total = sum(values)
+    mayor = max(range(len(values)), key=lambda i: values[i])
+    partes = [100 * v / total for v in values]
+    norma = _standard_name(result)
+    reporte = style.theme == 'report'
+    ancha = figsize[1] <= 0.75 * figsize[0]
+    de_que = t("breakdown.of_governing" if conocido else "breakdown.of_sum", lang,
+               percent=partes[mayor])
+    con_total = data['total'] > 0
+    fugas = (t("comparison.plus_leakage", lang, percent=_share(data['leakage'], data['governing']))
+             if data['governing'] > 0 and data['leakage'] > 0 else "")
+
+    def pintar(m):
+        st = m.style
+        x, y, w, h = m.body
+        colores = _ring_colors(st, components, values)
+        if reporte:
+            # las cifras clave: al costado en una figura ancha, debajo en una alta
+            if m.side:
+                sx, sy, sw, sh = m.side
+                alto = min(1.5, 0.52 * (sh - 0.1)) if con_total else min(1.5, sh)
+                cajas = [(sx, sy + sh - alto, sw, alto), (sx, sy, sw, sh - alto - 0.1)]
+            else:
+                alto, mitad = min(1.3, 0.3 * h), (w - 0.1) / 2
+                cajas = [(x, y, mitad if con_total else w, alto),
+                         (x + mitad + 0.1, y, mitad, alto)]
+                y, h = y + alto + 0.1, h - alto - 0.1
+            m.stat(*cajas[0], t("breakdown.largest", lang), [(f"{partes[mayor]:.1f}", "%")],
+                   [labels[mayor], f"{values[mayor]:.1f} m³/min"])
+            if con_total:
+                m.stat(*cajas[1], t("comparison.total_block", lang),
+                       [(_figure_text(data['total'], whole=True), "m³/min")],
+                       [fugas] if fugas else [], tone='tint')
+            m.box(x, y, w, h)
+        borde = 0.25 if reporte else 0.0
+        fondo = st.surface if reporte else st.background
+
+        # Anillo, con el caudal que reparte en el centro
+        d = min(h - 2 * max(borde, 0.12), (0.46 if len(values) <= 4 else 0.38) * w, 2.9)
+        cx, cy = x + borde + d / 2, y + h / 2
+        eje = m.axes(cx - d / 2, cy - d / 2, d, d)
+        eje.set_axis_off()
+        eje.set_xlim(-1, 1)
+        eje.set_ylim(-1, 1)
+        angulo = 90.0
+        for etiqueta, v, color in zip(labels, values, colores):
+            giro = 360 * v / total
+            eje.add_patch(mpatches.Wedge((0, 0), 1.0, angulo - giro, angulo, width=0.3,
+                                         fc=color, ec=fondo, label=etiqueta,
+                                         lw=m.pt(1.6) if len(values) > 1 else 0))
+            angulo -= giro
+        g = d / 1.8
+        m.text(cx, cy + 0.25 * g, (labels_map['governing'] if conocido
+                                   else t("breakdown.sum", lang)).upper(),
+               max(4.8, min(6.2, 5.6 * g)), st.muted, weight='semibold', ha='center', on=eje,
+               max_w=0.5 * d)
+        m.text(cx, cy - 0.07 * g, f"{total:.1f}", min(26, 19 * g),
+               st.primary if reporte else st.text, weight='light' if reporte else 'bold',
+               ha='center', on=eje, max_w=0.52 * d)
+        m.text(cx, cy - 0.27 * g, "m³/min", max(5.4, min(7.6, 6.6 * g)), st.muted, ha='center',
+               on=eje)
+
+        # A la derecha: una fila por término (y, en el tema editorial, el titular)
+        x0 = x + borde + d + (0.32 if reporte else 0.5)
+        x1 = x + w - (0.22 if reporte else 0.0)
+        n = len(values)
+        cabeza = 0.0 if reporte else 0.58
+        pie = 0.28 if (not reporte and con_total) else 0.0
+        sitio = h - 2 * max(borde, 0.12) - cabeza - pie
+        doble = n <= 4 and sitio / n >= 0.36
+        paso = min(0.46 if doble else 0.28, sitio / n)
+        tam = min(7.2 if doble else 6.8, 30 * paso)
+        tope = cy + (cabeza + pie + n * paso) / 2
+        if not reporte:
+            m.text(x0, tope - 0.15, _name(labels[mayor]), 9.2, m.legible(st.accent),
+                   weight='bold', serif=True, on=eje)
+            m.text(x0, tope - 0.34, de_que, 8.0, st.text, on=eje, max_w=x1 - x0)
+        tope -= cabeza
+        # una sola letra para todos los nombres: la que deja entrar al más largo
+        w_pct = max(m.measure(f"{p:.1f} %", tam + 0.4, weight='semibold') for p in partes)
+        x_val = x1 - w_pct - 0.14               # columna del caudal en las filas de una línea
+        libre = (x1 - w_pct - 0.1 if doble else x_val - 0.1 - max(
+            m.measure(f"{v:.1f}", tam - 0.4) for v in values)) - x0 - 0.17
+        ancho_nombre = max(m.measure(_name(e), tam, weight='semibold') for e in labels)
+        tam_n = tam * min(1.0, max(0.7, libre / ancho_nombre))
+        for i, (etiqueta, v, parte, color) in enumerate(zip(labels, values, partes, colores)):
+            yc = tope - paso * (i + 0.5)
+            fuerte = i == mayor
+            y1, y2 = (yc + 0.075, yc - 0.085) if doble else (yc, yc)
+            m.canvas.plot([x0 + 0.05], [y1], marker=CIRCLE, markersize=m.pt(5.0), color=color,
+                          markeredgewidth=0, linestyle='none')
+            m.text(x1, y1, f"{parte:.1f} %", tam + 0.4, st.text, weight='semibold', ha='right',
+                   va='center', on=eje)
+            simbolo = _symbol(etiqueta) if "(" in etiqueta else ""
+            letra = dict(serif=True, italic=True) if not reporte else {}
+            if doble:
+                m.text(x1, y2, f"{v:.1f} m³/min", tam - 1.0, st.muted, ha='right', va='center',
+                       on=eje)
+                if simbolo:
+                    m.text(x0 + 0.17, y2, simbolo, tam - 1.0, st.muted, va='center', on=eje,
+                           **letra)
+            else:
+                m.text(x_val, y2, f"{v:.1f}", tam - 0.4, st.muted, ha='right', va='center',
+                       on=eje)
+            m.text(x0 + 0.17, y1, _name(etiqueta), tam_n,
+                   st.primary if reporte and fuerte else st.text,
+                   weight='semibold' if fuerte else 'normal', va='center', on=eje, max_w=libre)
+            if i:
+                m.rule(x0, x1, yc + paso / 2, st.background if reporte else st.grid_color,
+                       0.9 if reporte else 0.7)
+        if pie:
+            m.rule(x0, x1, tope - n * paso, st.text, 0.5)
+            nota = f"{t('comparison.total_block', lang)}: {_figure_text(data['total'], True)} m³/min"
+            m.text(x0, tope - n * paso - 0.19, "  ·  ".join([nota] + ([fugas] if fugas else [])),
+                   6.8, st.muted, on=eje, max_w=x1 - x0)
+
+    rotulo = [t("comparison.eyebrow", lang)] + ([_short_standard(norma)] if norma else [])
+    m = Frame(style, figsize, pintar, eyebrow="  ·  ".join(rotulo), title=title,
+              subtitle=t("breakdown.subtitle" if conocido else "breakdown.subtitle_all", lang),
+              cite=t("dashboard.standard", lang, name=norma) if norma else "",
+              side=1.62 if reporte and ancha else 0.0)
+    return m.fig, m.ax
+
+
+def _breakdown_on_axes(ax, components, values, labels, title: str, style: VentPyStyle,
+                       figsize, compact: bool) -> Tuple[Any, Any]:
+    """The ring on an axes of the caller (or alone, when compact): no frame."""
+    colors = [style.colors.get(c, style.neutral) for c in components]
     fig, ax = _axes(ax, figsize, style)
     total = sum(values)
     wedges, texts, autotexts = ax.pie(
@@ -626,11 +823,14 @@ def plot_altitude_corrections(
     """
     Plot altitude correction factors for ventilation calculations.
 
-    Shows:
-    - Atmospheric pressure ratio
-    - Air density ratio
+    Four panels in the frame of the style's theme:
+    - Atmospheric pressure ratio and air density ratio
     - Volume correction factor
-    - Diesel derating factor
+    - Diesel derating factor (turbocharged and naturally aspirated)
+    - Oxygen partial pressure
+
+    Each panel marks its reading at 4000 m a.s.l. (at the upper end of the range
+    when 4000 m is outside it).
 
     Args:
         altitude_range: (min, max) altitude in masl
@@ -641,7 +841,7 @@ def plot_altitude_corrections(
         lang: Language of the chart texts: English (default) or Spanish, as a two-letter ISO code
 
     Returns:
-        Tuple of (figure, axes)
+        Tuple of (figure, 2 x 2 array of axes)
     """
     _check_numpy()
     if title is None:
@@ -652,58 +852,97 @@ def plot_altitude_corrections(
 
     # Cada punto sale de las funciones de atmósfera de VentPy
     p0 = calculate_pressure_kpa(0.0)
-    pressure_ratio = np.array([calculate_pressure_kpa(a) / p0 for a in altitudes])
-    density_ratio = np.array([calculate_density_ratio(a) for a in altitudes])
-    volume_factor = np.array([calculate_volume_correction_factor(a) for a in altitudes])
-    derate_turbo = np.array([calculate_diesel_derate_factor(a, True) for a in altitudes])
-    derate_natural = np.array([calculate_diesel_derate_factor(a, False) for a in altitudes])
-    o2_kpa = np.array([calculate_o2_partial_pressure_kpa(a) for a in altitudes])
 
-    fig, axes = _figure(style, figsize, 2, 2)
-    _suptitle(fig, style, title, extra=1)
-    principal, segundo = style.colors['total'], style.colors['governing']
-    rayas = (0, (4, 2))
+    def presion(a):
+        return calculate_pressure_kpa(a) / p0
 
-    def panel(ax, clave_titulo, clave_eje):
-        _style_axes(ax, style, t(clave_titulo, lang), t("axis.altitude", lang),
-                    t(clave_eje, lang), title_size=style.label_fontsize + 1)
-        ax.set_xlim(altitude_range)
+    def turbo(a):
+        return 100 * calculate_diesel_derate_factor(a, True)
 
-    # Plot 1: Pressure and Density Ratios
-    ax1 = axes[0, 0]
-    ax1.plot(altitudes, pressure_ratio, color=principal, label=t("altitude.pressure", lang))
-    ax1.plot(altitudes, density_ratio, color=segundo, linestyle=rayas,
-             label=t("altitude.density", lang))
-    panel(ax1, "altitude.relative_title", "altitude.ratio")
-    ax1.legend(fontsize=style.legend_fontsize, loc='lower left')
+    def natural(a):
+        return 100 * calculate_diesel_derate_factor(a, False)
 
-    # Plot 2: Volume Correction Factor
-    ax2 = axes[0, 1]
-    ax2.plot(altitudes, volume_factor, color=principal)
-    ax2.fill_between(altitudes, 1.0, volume_factor, alpha=0.12, color=principal, linewidth=0)
-    panel(ax2, "altitude.volume_title", "altitude.factor")
-    if altitude_range[0] <= 4000 <= altitude_range[1]:
-        f4000 = calculate_volume_correction_factor(4000.0)
-        ax2.plot([4000], [f4000], marker=CIRCLE, color=segundo, linestyle='none', markersize=7)
-        _halo(ax2.annotate(t("altitude.at_4000", lang, factor=f4000), xy=(4000, f4000),
-                           xytext=(-8, 6), textcoords='offset points', ha='right',
-                           va='bottom', fontsize=style.tick_fontsize, fontweight='bold'),
-              style)
+    bajo, alto = sorted(float(a) for a in altitude_range)
+    ref = 4000.0 if bajo <= 4000.0 <= alto else alto
+    reporte = style.theme == 'report'
+    ejes: Dict[int, Any] = {}
 
-    # Plot 3: Diesel De-rating
-    ax3 = axes[1, 0]
-    ax3.plot(altitudes, derate_turbo * 100, color=principal, label=t("altitude.turbo", lang))
-    ax3.plot(altitudes, derate_natural * 100, color=segundo, linestyle=rayas,
-             label=t("altitude.natural", lang))
-    panel(ax3, "altitude.derate_title", "altitude.power")
-    ax3.legend(fontsize=style.legend_fontsize, loc='lower left')
+    def cota(a):
+        return thousands(a) if float(a).is_integer() else f"{a:g}"
 
-    # Plot 4: O2 partial pressure
-    ax4 = axes[1, 1]
-    ax4.plot(altitudes, o2_kpa, color=principal)
-    panel(ax4, "altitude.o2_title", "altitude.o2")
+    en_ref = cota(ref)
 
-    return fig, axes
+    # (título, [(función, etiqueta de la línea, nombre corto, formato de la lectura)])
+    paneles = [
+        ("altitude.relative_title", [(presion, "altitude.pressure", "altitude.pressure", "{:.2f}"),
+                                     (calculate_density_ratio, "altitude.density",
+                                      "altitude.density", "{:.2f}")]),
+        ("altitude.volume_title", [(calculate_volume_correction_factor, None, None, "{:.2f}×")]),
+        ("altitude.derate_title", [(turbo, "altitude.turbo", "altitude.turbo_short", "{:.0f} %"),
+                                   (natural, "altitude.natural", "altitude.natural_short",
+                                    "{:.0f} %")]),
+        ("altitude.o2_title", [(calculate_o2_partial_pressure_kpa, None, None, "{:.1f} kPa")]),
+    ]
+    curvas = [[np.array([f(float(a)) for a in altitudes]) for f, *_ in series]
+              for _, series in paneles]
+
+    def pintar(m):
+        st = m.style
+        x, y, w, h = m.body
+        hueco = 0.1 if reporte else 0.16
+        cw, ch = (w - hueco) / 2, (h - hueco) / 2
+        borde = 0.16 if reporte else 0.0
+        fondo = st.surface if reporte else st.background
+        trazos = [(st.primary, '-'), (st.accent, (0, (4, 2)))]
+        from matplotlib.ticker import MaxNLocator
+        for i, ((clave, series), ys) in enumerate(zip(paneles, curvas)):
+            fila, columna = divmod(i, 2)
+            px, py = x + columna * (cw + hueco), y + (1 - fila) * (ch + hueco)
+            if reporte:
+                m.box(px, py, cw, ch)
+                m.text(px + borde, py + ch - 0.21, t(clave, lang), 6.8, st.primary,
+                       weight='semibold', max_w=cw - 2 * borde)
+            else:
+                m.text(px, py + ch - 0.17, t(clave, lang), 7.8, st.text, weight='bold',
+                       serif=True, max_w=cw)
+            # bajo el título, la lectura a la altitud de referencia (y el trazo de cada línea)
+            muestras = []
+            for (f, _, corto, formato), (color, trazo) in zip(series, trazos):
+                lectura = formato.format(f(ref))
+                if corto:
+                    muestras.append((f"{t(corto, lang)} {lectura}", color,
+                                     'line' if trazo == '-' else 'dash'))
+                else:
+                    muestras.append((t("altitude.reading", lang, value=lectura, at=en_ref),
+                                     st.accent, 'point'))
+            m.key(px + borde, py + ch - 0.39, muestras, cw - 2 * borde, size=6.0)
+            eje = m.axes(px + borde + 0.3, py + (0.27 if reporte else 0.2),
+                         cw - 2 * borde - 0.36, ch - (0.27 if reporte else 0.2) - 0.54,
+                         f"panel{i}")
+            ejes[i] = eje
+            piso, techo = min(v.min() for v in ys), max(v.max() for v in ys)
+            aire = 0.1 * (techo - piso) or 1.0
+            eje.set_xlim(bajo, alto if alto > bajo else bajo + 1.0)
+            eje.set_ylim(piso - aire, techo + aire)
+            m.style_axes(eje, size=6.0)
+            eje.xaxis.set_major_locator(MaxNLocator(5))
+            eje.yaxis.set_major_locator(MaxNLocator(3))
+            for (f, etiqueta, _, _), v, (color, trazo) in zip(series, ys, trazos):
+                eje.plot(altitudes, v, color=color, linestyle=trazo, linewidth=m.pt(2.0),
+                         **(dict(label=t(etiqueta, lang)) if etiqueta else {}))
+            if i == 1:
+                eje.fill_between(altitudes, piso - aire, ys[0], alpha=0.1, color=st.primary,
+                                 linewidth=0)
+            eje.axvline(ref, color=st.muted, linewidth=m.pt(0.7), linestyle=(0, (1, 2.2)),
+                        zorder=2)
+            for (f, *_), (color, _) in zip(series, trazos):
+                eje.plot([ref], [f(ref)], marker=CIRCLE, linestyle='none', markersize=m.pt(5.2),
+                         markerfacecolor=color if len(series) > 1 else st.accent,
+                         markeredgecolor=fondo, markeredgewidth=m.pt(1.2), zorder=5)
+
+    m = Frame(style, figsize, pintar, eyebrow=t("altitude.eyebrow", lang), title=title,
+              subtitle=t("altitude.subtitle", lang, low=cota(bajo), high=cota(alto), at=en_ref))
+    return m.fig, np.array([ejes[i] for i in range(4)], dtype=object).reshape(2, 2)
 
 
 # =============================================================================
@@ -973,7 +1212,7 @@ def generate_html_report(
         result: VentilationDemandResult
         title: Report title (default: the standard title in ``lang``)
         include_charts: Whether to embed charts as base64 images
-        style: VentPyStyle configuration
+        style: VentPyStyle configuration; the page takes its colours and fonts from it
         lang: Language of the report texts: English (default) or Spanish, as a two-letter ISO code
         
     Returns:
@@ -983,7 +1222,13 @@ def generate_html_report(
     labels = get_flow_labels(lang=lang)
     if title is None:
         title = t("report.title", lang)
-    
+
+    # Colores y fuentes del estilo: el reporte sigue la misma paleta que los gráficos
+    st = style
+    fuente = ", ".join(list(st.font_family) + ["sans-serif"])
+    titular = ", ".join(list(st.serif_family) + ["serif"]) if st.theme == 'editorial' else fuente
+    tinta = _ink_on(st.primary)
+
     # Start HTML
     html_parts = [
         "<!DOCTYPE html>",
@@ -992,22 +1237,23 @@ def generate_html_report(
         "  <meta charset='UTF-8'>",
         f"  <title>{title}</title>",
         "  <style>",
-        "    body { font-family: Segoe UI, Helvetica Neue, Arial, sans-serif; color: #1C2B33; margin: 40px; background: #F4F6F7; }",
-        "    .container { max-width: 1000px; margin: auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }",
-        "    h1 { color: #0B3C5D; border-bottom: 3px solid #155C80; padding-bottom: 10px; }",
-        "    h2 { color: #155C80; margin-top: 30px; }",
+        f"    body {{ font-family: {fuente}; color: {st.text}; margin: 40px; background: {st.surface}; }}",
+        f"    .container {{ max-width: 1000px; margin: auto; background: {st.background}; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}",
+        f"    h1, h2 {{ font-family: {titular}; }}",
+        f"    h1 {{ color: {st.primary}; border-bottom: 3px solid {st.accent}; padding-bottom: 10px; }}",
+        f"    h2 {{ color: {st.primary}; margin-top: 30px; }}",
         "    table { width: 100%; border-collapse: collapse; margin: 20px 0; }",
-        "    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }",
-        "    th { background-color: #155C80; color: white; }",
-        "    tr:hover { background-color: #f5f5f5; }",
-        "    .highlight { font-size: 1.5em; color: #0B3C5D; font-weight: bold; }",
-        "    .warning { background: #FFF3CD; border-left: 4px solid #FFC107; padding: 10px; margin: 10px 0; }",
-        "    .metric-box { display: inline-block; background: #EAF2F6; padding: 15px 25px; margin: 10px; border-radius: 8px; text-align: center; }",
-        "    .metric-value { font-size: 2em; color: #0B3C5D; font-weight: bold; }",
-        "    .metric-label { color: #666; font-size: 0.9em; }",
+        f"    th, td {{ padding: 12px; text-align: left; border-bottom: 1px solid {st.rule}; }}",
+        f"    th {{ background-color: {st.primary}; color: {tinta}; }}",
+        f"    tr:hover {{ background-color: {st.surface}; }}",
+        f"    .highlight {{ font-size: 1.5em; color: {st.primary}; font-weight: bold; }}",
+        f"    .warning {{ background: {_mix(st.warning, st.background, 0.18)}; border-left: 4px solid {st.warning}; padding: 10px; margin: 10px 0; }}",
+        f"    .metric-box {{ display: inline-block; background: {st.tint}; padding: 15px 25px; margin: 10px; border-radius: 8px; text-align: center; }}",
+        f"    .metric-value {{ font-size: 2em; color: {st.primary}; font-weight: bold; }}",
+        f"    .metric-label {{ color: {st.muted}; font-size: 0.9em; }}",
         "    .chart-container { text-align: center; margin: 20px 0; }",
-        "    .chart-container img { max-width: 100%; border: 1px solid #ddd; border-radius: 4px; }",
-        "    .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; color: #666; font-size: 0.9em; }",
+        f"    .chart-container img {{ max-width: 100%; border: 1px solid {st.rule}; border-radius: 4px; }}",
+        f"    .footer {{ margin-top: 40px; padding-top: 20px; border-top: 1px solid {st.rule}; color: {st.muted}; font-size: 0.9em; }}",
         "  </style>",
         "</head>",
         "<body>",
@@ -1043,9 +1289,9 @@ def generate_html_report(
             )
     
     html_parts.extend([
-        f"    <tr style='font-weight: bold; background: #EAF2F6;'><td>{labels['governing']}</td><td>{data['governing']:.2f}</td><td>{data['governing'] * 35.3147:.0f}</td><td>100%</td></tr>",
+        f"    <tr style='font-weight: bold; background: {st.tint};'><td>{labels['governing']}</td><td>{data['governing']:.2f}</td><td>{data['governing'] * 35.3147:.0f}</td><td>100%</td></tr>",
         f"    <tr><td>{t('leakage', lang)}</td><td>{data['leakage']:.2f}</td><td>{data['leakage'] * 35.3147:.0f}</td><td>-</td></tr>",
-        f"    <tr style='font-weight: bold; background: #0B3C5D; color: white;'><td>{t('report.total_row', lang)}</td><td>{data['total']:.2f}</td><td>{data['total'] * 35.3147:.0f}</td><td>-</td></tr>",
+        f"    <tr style='font-weight: bold; background: {st.primary}; color: {tinta};'><td>{t('report.total_row', lang)}</td><td>{data['total']:.2f}</td><td>{data['total'] * 35.3147:.0f}</td><td>-</td></tr>",
         "  </table>",
     ])
     
@@ -1064,7 +1310,7 @@ def generate_html_report(
         try:
             fig_bar, _ = plot_flow_comparison(result, style=style, lang=lang)
             buf = io.BytesIO()
-            fig_bar.savefig(buf, format='png', dpi=100, bbox_inches='tight')
+            fig_bar.savefig(buf, format='png', dpi=100)
             buf.seek(0)
             import base64
             img_data = base64.b64encode(buf.read()).decode('utf-8')
@@ -1075,9 +1321,9 @@ def generate_html_report(
         
         # Generate pie chart
         try:
-            fig_pie, _ = plot_flow_breakdown(result, style=style, figsize=(6, 6), lang=lang)
+            fig_pie, _ = plot_flow_breakdown(result, style=style, figsize=(10, 6), lang=lang)
             buf = io.BytesIO()
-            fig_pie.savefig(buf, format='png', dpi=100, bbox_inches='tight')
+            fig_pie.savefig(buf, format='png', dpi=100)
             buf.seek(0)
             img_data = base64.b64encode(buf.read()).decode('utf-8')
             plt.close(fig_pie)
@@ -1147,6 +1393,22 @@ def quick_dashboard(result, **kwargs) -> Tuple[Any, List[Any]]:
 # Personal, diésel y sensibilidad
 # =============================================================================
 
+def _line_color(style: VentPyStyle, standard) -> Optional[str]:
+    return style.standard_colors.get(standard)
+
+
+def _apart(lines: Sequence[Sequence[float]]) -> List[float]:
+    """Shift of each line, in line widths, so that lines that coincide do not hide each other.
+
+    A line that never meets another one stays in its place.
+    """
+    juntas = [i for i, a in enumerate(lines)
+              if any(j != i and any(math.isclose(p, q) for p, q in zip(a, b))
+                     for j, b in enumerate(lines))]
+    return [(len(juntas) - 1) / 2 - juntas.index(i) if i in juntas else 0.0
+            for i in range(len(lines))]
+
+
 @_styled
 def plot_personnel_flow_vs_altitude(
     standards: Sequence[Any] = ALL_STANDARDS,
@@ -1161,32 +1423,97 @@ def plot_personnel_flow_vs_altitude(
 ) -> Tuple[Any, Any]:
     """Airflow per person (m³/min) against altitude, one stepped line per standard.
 
-    Standards that ask for the same airflow would hide each other, so each line is
-    drawn a couple of points apart from the next one (the data is not changed).
+    Standards that ask for the same airflow would hide each other, so the lines that
+    coincide somewhere are drawn a couple of points apart (the data is not changed).
+
+    The chart comes in the frame of the style's theme. Report theme: a side panel
+    with the highest requirement and the range of each standard, which also names
+    the lines. Editorial theme: each line is named at its right end. With ``ax``
+    there is no frame: only the lines are drawn on that axes.
     """
     _check_numpy()
     if title is None:
         title = t("personnel.title", lang)
-    fig, ax = _axes(ax, figsize, style)
     altitudes = np.linspace(altitude_range[0], altitude_range[1], num_points)
-    citas = []
-    from matplotlib.transforms import ScaledTranslation
-    for i, s in enumerate(standards):
+    # (norma, país, caudal por persona en cada altitud, nombre de la norma)
+    series = []
+    for s in standards:
         cfg = RegulatoryConfig.for_standard(s)
-        y = [calculate_personnel_flow(1, float(a), cfg).flow_per_person_base for a in altitudes]
-        corrimiento = ((len(standards) - 1) / 2 - i) * 2.0 / 72   # un grosor de línea, en pulgadas
+        series.append((s, standard_label(s, lang=lang),
+                       [calculate_personnel_flow(1, float(a), cfg).flow_per_person_base
+                        for a in altitudes], cfg.standard_name))
+    if ax is not None:
+        return _personnel_on_axes(ax, series, altitudes, altitude_range, title, style, lang)
+    reporte = style.theme == 'report'
+    maximo = max((max(ys) for _, _, ys, _ in series), default=0.0)
+    pasos = _apart([ys for _, _, ys, _ in series])
+    from matplotlib.transforms import ScaledTranslation
+
+    def pintar(m):
+        st = m.style
+        x, y, w, h = m.body
+        if reporte:
+            m.box(x, y, w, h)
+            eje = m.axes(x + 0.5, y + 0.42, w - 0.5 - 0.22, h - 0.42 - 0.22)
+        else:
+            eje = m.axes(x + 0.4, y + 0.4, w - 0.4 - 1.25, h - 0.4 - 0.26)
+        eje.set_xlim(*altitude_range)
+        eje.set_ylim(0, (maximo or 1.0) * 1.12)
+        m.style_axes(eje, t("axis.altitude", lang), t("personnel.axis", lang))
+        lineas = []
+        for i, (s, nombre, ys, _) in enumerate(series):
+            linea, = eje.plot(altitudes, ys, drawstyle='steps-post', linewidth=m.pt(2.0),
+                              color=_line_color(st, s), label=nombre)
+            # un grosor de línea entre las normas que coinciden: así no se tapan
+            corrimiento = pasos[i] * m.pt(2.0) / 72
+            linea.set_transform(eje.transData + ScaledTranslation(0, corrimiento,
+                                                                  m.fig.dpi_scale_trans))
+            lineas.append(linea)
+        if not reporte:
+            # el corrimiento decide el orden de los nombres de las líneas que terminan juntas
+            m.end_labels(eje, [(altitudes[-1], ys[-1] + 1e-6 * paso, nombre,
+                                m.legible(l.get_color()), f"{ys[-1]:g} m³/min")
+                               for (_, nombre, ys, _), l, paso in zip(series, lineas, pasos)])
+            return
+        # el panel nombra las líneas en el orden en que terminan, de arriba abajo
+        orden = sorted(range(len(series)), key=lambda i: (-series[i][2][-1], -pasos[i]))
+        filas = []
+        for i in orden:
+            _, nombre, ys, _ = series[i]
+            rango = f"{min(ys):g} – {max(ys):g}" if min(ys) != max(ys) else f"{ys[0]:g}"
+            filas.append((nombre, rango, lineas[i].get_color()))
+        quienes = [nombre for _, nombre, ys, _ in series if max(ys) == maximo]
+        _side_panel(m, t("personnel.max_block", lang), [(f"{maximo:g}", "m³/min")],
+                    ["  ·  ".join(quienes)] if len(series) > 1 else [],
+                    t("personnel.range_block", lang), filas)
+
+    m = Frame(style, figsize, pintar,
+              eyebrow="  ·  ".join([t("demand.standards_eyebrow", lang),
+                                    _name(t("flow.personnel", lang))]),
+              title=title, subtitle=t("personnel.subtitle", lang),
+              cite=" · ".join(nombre for *_, nombre in series),
+              side=1.62 if reporte else 0.0)
+    return m.fig, m.ax
+
+
+def _personnel_on_axes(ax, series, altitudes, altitude_range, title: str, style: VentPyStyle,
+                       lang: str) -> Tuple[Any, Any]:
+    """The stepped lines on an axes of the caller: no frame."""
+    fig = ax.figure
+    from matplotlib.transforms import ScaledTranslation
+    pasos = _apart([y for _, _, y, _ in series])
+    for i, (s, nombre, y, _) in enumerate(series):
+        corrimiento = pasos[i] * 2.0 / 72   # un grosor de línea, en pulgadas
         linea, = ax.plot(altitudes, y, drawstyle='steps-post', linewidth=2,
-                         color=style.standard_colors.get(s),
-                         label=standard_label(s, lang=lang))
+                         color=_line_color(style, s), label=nombre)
         # después de trazar: así los límites del eje salen de los datos, sin el corrimiento
         linea.set_transform(ax.transData + ScaledTranslation(0, corrimiento,
                                                              fig.dpi_scale_trans))
-        citas.append(cfg.standard_name)
     _style_axes(ax, style, title, t("axis.altitude", lang), t("personnel.axis", lang))
     ax.set_xlim(altitude_range)
     ax.set_ylim(bottom=0)
     _name_lines(ax, style)
-    _cite(fig, " · ".join(citas), style)
+    _cite(fig, " · ".join(nombre for *_, nombre in series), style)
     return fig, ax
 
 
@@ -1208,28 +1535,30 @@ def plot_diesel_flow(
     With ``altitude_masl`` it adds, as a dashed line, the airflow from the regulatory factor
     corrected for altitude: the optional engineering criterion that ``VentilationGovernor``
     applies with ``altitude_correction=True`` (``diesel.hp_factor_corrected``); no standard
-    asks for it. The legend title notes the engine derating factor at that altitude.
+    asks for it. A note gives the engine derating factor at that altitude.
+
+    The chart comes in the frame of the style's theme, and each standard is named once
+    with its factor in m³/min per HP: in the side panel (report theme) or at the right
+    end of its line (editorial theme). With ``ax`` there is no frame: only the lines are
+    drawn on that axes, with a legend. The figure grows a little to hold the citations
+    of several standards.
     """
     _check_numpy()
     if title is None:
         title = t("diesel.title", lang)
-    fig, ax = _axes(ax, figsize, style)
     potencias = np.linspace(hp_range[0], hp_range[1], num_points)
-    citas = []
+    # (norma, país, caudal en cada potencia, cita, factor de la norma, factor corregido)
+    series = []
     derrateo = None
-    nombres = []
     for s in standards:
         cfg = RegulatoryConfig.for_standard(s)
-        y, ref = [], ""
+        y, ref, factor, corregido = [], "", 0.0, None
         for hp in potencias:
             flota = DieselFleet()
             flota.add_equipment("EQ", float(hp), 1.0, 1.0)
             r = calculate_diesel_flow(flota, cfg)
             y.append(r.q_diesel)
-            ref = r.regulation_ref
-        ax.plot(potencias, y, linewidth=2, color=style.standard_colors.get(s),
-                label=standard_label(s, lang=lang))
-        nombres.append(standard_label(s, lang=lang))
+            ref, factor = r.regulation_ref, r.hp_factor_base
         if altitude_masl is not None:
             entrada = VentilationInput()
             entrada.zone_type = ZoneType.GeneralMine
@@ -1240,40 +1569,102 @@ def plot_diesel_flow(
             flota.add_equipment("EQ", float(potencias[-1]), 1.0, 1.0)
             entrada.diesel_fleet = flota
             d = VentilationGovernor(cfg).calculate_total_demand(entrada).diesel
-            # el factor no depende de la potencia: Q = HP × factor corregido
-            ax.plot(potencias, potencias * d.hp_factor_corrected, linewidth=1.6,
-                    linestyle=(0, (4, 2)), color=style.standard_colors.get(s),
-                    label=t("diesel.at_altitude", lang, label=standard_label(s, lang=lang),
-                            altitude=altitude_masl))
-            nombres.append(standard_label(s, lang=lang))
-            derrateo = d.altitude_derate_factor
-        citas.append(f"{standard_label(s, lang=lang)}: {ref}")
+            corregido, derrateo = d.hp_factor_corrected, d.altitude_derate_factor
+        series.append((s, standard_label(s, lang=lang), y, ref, factor, corregido))
+    citas = [f"{nombre}: {ref}" for _, nombre, _, ref, _, _ in series]
+    nota = ""
+    if derrateo is not None:
+        citas.append(t("diesel.altitude_cite", lang, altitude=altitude_masl))
+        nota = t("diesel.derate", lang, altitude=altitude_masl,
+                 factor=f"{derrateo:.2f}".replace(".", t("decimal_sep", lang)))
+    if ax is not None:
+        return _diesel_on_axes(ax, series, potencias, hp_range, altitude_masl, nota,
+                               " · ".join(citas), title, style, lang)
+    reporte = style.theme == 'report'
+    por_hp = t("diesel.per_hp", lang)
+    # las citas de varias normas ocupan varias líneas: la figura crece para darles sitio
+    de_mas = 0.115 * max(0, len(textwrap.wrap(" · ".join(citas), 100)) - 2)
+    if nota and not reporte:
+        de_mas += 0.14                       # la nota de altitud alarga la bajada
+    figsize = (figsize[0], figsize[1] + de_mas * figsize[0] / WIDTH)
+
+    def pintar(m):
+        st = m.style
+        x, y, w, h = m.body
+        # con altitud, una clave explica los dos trazos; los países se nombran una sola vez
+        trazos = [(t("diesel.regulatory", lang), st.muted, 'line'),
+                  (t("diesel.corrected", lang, altitude=altitude_masl), st.muted, 'dash')] if (
+                      derrateo is not None) else []
+        if reporte:
+            m.box(x, y, w, h)
+            filas = m.key(x + 0.2, y + h - 0.2, trazos, w - 0.4) if trazos else 0
+            eje = m.axes(x + 0.58, y + 0.42, w - 0.58 - 0.22, h - 0.42 - 0.2 - 0.19 * filas)
+        else:
+            if trazos:
+                m.key(x, y + h - 0.07, trazos, w)
+            eje = m.axes(x + 0.45, y + 0.4, w - 0.45 - 1.3,
+                         h - 0.4 - 0.26 - (0.22 if trazos else 0.0))
+        techo = max([1.0] + [float(v) for _, _, ys, *_ in series for v in ys]
+                    + [float(potencias[-1]) * c for *_, c in series if c is not None])
+        eje.set_xlim(*hp_range)
+        eje.set_ylim(0, techo * 1.06)
+        m.style_axes(eje, t("diesel.power_axis", lang), t("axis.airflow", lang))
+        lineas = []
+        for s, nombre, ys, _, _, corregido in series:
+            linea, = eje.plot(potencias, ys, linewidth=m.pt(2.0), color=_line_color(st, s),
+                              label=nombre)
+            lineas.append(linea)
+            if corregido is not None:
+                # el factor no depende de la potencia: Q = HP × factor corregido
+                eje.plot(potencias, potencias * corregido, linewidth=m.pt(1.5),
+                         linestyle=(0, (4, 2)), color=linea.get_color(),
+                         label=t("diesel.at_altitude", lang, label=nombre,
+                                 altitude=altitude_masl))
+
+        def factores(factor, corregido):
+            return f"{factor:.2f}" + (f" → {corregido:.2f}" if corregido is not None else "")
+
+        if not reporte:
+            m.end_labels(eje, [
+                (potencias[-1], ys[-1], nombre, m.legible(l.get_color()),
+                 factores(factor, corregido) + ("" if corregido is not None else f" {por_hp}"))
+                for (_, nombre, ys, _, factor, corregido), l in zip(series, lineas)])
+            return
+        # el panel: el factor de cada norma, de mayor a menor (como terminan las líneas)
+        orden = sorted(range(len(series)), key=lambda i: -series[i][4])
+        _block(m, *m.side, t("diesel.factor_block", lang),
+               [(series[i][1], factores(*series[i][4:]), lineas[i].get_color()) for i in orden],
+               tone='primary', unit=por_hp, foot=nota)
+
+    bajada = t("diesel.subtitle", lang)
+    m = Frame(style, figsize, pintar,
+              eyebrow="  ·  ".join([t("demand.standards_eyebrow", lang),
+                                    _name(t("flow.diesel", lang))]),
+              title=title, subtitle=f"{bajada} · {nota}" if nota and not reporte else bajada,
+              cite=" · ".join(citas), side=1.62 if reporte else 0.0)
+    return m.fig, m.ax
+
+
+def _diesel_on_axes(ax, series, potencias, hp_range, altitude_masl, nota: str, cita: str,
+                    title: str, style: VentPyStyle, lang: str) -> Tuple[Any, Any]:
+    """The lines on an axes of the caller, with a legend: no frame."""
+    fig = ax.figure
+    for s, nombre, y, _, _, corregido in series:
+        ax.plot(potencias, y, linewidth=2, color=_line_color(style, s), label=nombre)
+        if corregido is not None:
+            ax.plot(potencias, potencias * corregido, linewidth=1.6, linestyle=(0, (4, 2)),
+                    color=_line_color(style, s),
+                    label=t("diesel.at_altitude", lang, label=nombre, altitude=altitude_masl))
     _style_axes(ax, style, title, t("diesel.power_axis", lang), t("axis.airflow", lang))
     ax.set_xlim(hp_range)
     ax.set_ylim(bottom=0)
-    if derrateo is None:
+    if not nota:
         _name_lines(ax, style)
     else:
-        citas.append(t("diesel.altitude_cite", lang, altitude=altitude_masl))
-        factor = f"{derrateo:.2f}".replace(".", t("decimal_sep", lang))
-        nota = t("diesel.derate", lang, altitude=altitude_masl, factor=factor)
-        if _own(ax):
-            # cada línea lleva el país en su extremo; la leyenda solo explica el trazo
-            _name_lines(ax, style, texts=nombres)
-            from matplotlib.lines import Line2D
-            trazos = [Line2D([], [], color=style.muted_text_color, linewidth=2,
-                             label=t("diesel.regulatory", lang)),
-                      Line2D([], [], color=style.muted_text_color, linewidth=1.6,
-                             linestyle=(0, (4, 2)),
-                             label=t("diesel.corrected", lang, altitude=altitude_masl))]
-            leyenda = ax.legend(handles=trazos, fontsize=style.legend_fontsize, title=nota,
-                                title_fontsize=style.legend_fontsize, loc='upper left',
-                                alignment='left')
-        else:
-            leyenda = ax.legend(fontsize=style.legend_fontsize, ncol=2, title=nota,
-                                title_fontsize=style.legend_fontsize)
+        leyenda = ax.legend(fontsize=style.legend_fontsize, ncol=2, title=nota,
+                            title_fontsize=style.legend_fontsize)
         leyenda.get_title().set_color(style.muted_text_color)
-    _cite(fig, " · ".join(citas), style)
+    _cite(fig, cita, style)
     return fig, ax
 
 
@@ -1294,6 +1685,10 @@ def plot_demand_sensitivity(
 
     ``build_input`` takes a dict with the values (those of ``base`` with one changed)
     and returns the ``VentilationInput``; each bar is one Governor calculation.
+
+    The chart comes in the frame of the style's theme; in the report theme a side panel
+    gives the base airflow and the change of the total per parameter, in percent. With
+    ``ax`` there is no frame: only the bars are drawn on that axes.
     """
     if not 0 < variation < 1:
         raise ValueError("variation must be between 0 and 1 (for example 0.2 = ±20 %)")
@@ -1313,10 +1708,118 @@ def plot_demand_sensitivity(
         q_alto = q_total({**base, clave: valor * (1 + variation)})
         filas.append((abs(q_alto - q_bajo), clave, q_bajo, q_alto))
     filas.sort()   # la mayor amplitud queda arriba (última posición del eje y)
-
-    fig, ax = _axes(ax, figsize, style)
     pct = round(variation * 100)
-    baja, sube = style.colors['personnel'], style.colors['governing']
+    cita = f"{t('sensitivity.base', lang, q=q0)} · {config.standard_name}"
+    if ax is not None:
+        return _sensitivity_on_axes(ax, filas, q0, pct, title, cita, style, lang)
+    reporte = style.theme == 'report'
+    n = len(filas)
+
+    def cambio(q):
+        return f"{100 * (q - q0) / q0:+.0f}".replace("-", "−") if q0 else "–"
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        baja, sube = st.primary, st.accent
+        muestras = [(f"−{pct} %", baja, 'line'), (f"+{pct} %", sube, 'line')]
+        tam = 6.8
+        tope = (0.3 if reporte else 0.36) * w
+        nombres = [m.wrap(str(f[1]), tope, tam) for f in filas]
+        w_nom = min(max(m.measure(l, tam) for s in nombres for l in s.split("\n")), tope)
+        if reporte:
+            m.box(x, y, w, h)
+            m.key(x + 0.2, y + h - 0.2, muestras, w - 0.4)
+            ex, ey = x + 0.2 + w_nom + 0.1, y + 0.45
+            ew, eh = x + w - 0.2 - ex, h - 0.45 - 0.36
+        else:
+            m.key(x, y + 0.06, muestras, w)
+            ex, ey = x + w_nom + 0.1, y + 0.44
+            ew, eh = x + w - 0.05 - ex, h - 0.44 - 0.5
+        eje = m.axes(ex, ey, ew, eh)
+        qs = [q0] + [q for f in filas for q in f[2:]]
+        bajo, alto = min(qs), max(qs)
+        tramo = (alto - bajo) or max(1.0, 0.01 * abs(q0))
+        # sitio para el valor en la punta de la barra más larga de cada lado
+        parte = min(0.3, (max(m.measure(thousands(q), tam) for q in qs) + 0.12) / ew)
+        aire = tramo * parte / (1 - 2 * parte)
+        arriba = n - 0.4 + (0.6 if reporte else 0.0)
+        eje.set_xlim(bajo - aire, alto + aire)
+        eje.set_ylim(-0.6, arriba)
+        m.style_axes(eje, t("sensitivity.axis", lang))
+        eje.yaxis.grid(False)
+        if not reporte:
+            eje.xaxis.grid(True, color=st.grid_color, linewidth=0.7 * k)
+            eje.spines['bottom'].set_visible(False)
+            eje.tick_params(axis='x', length=0)
+        from matplotlib.ticker import MaxNLocator
+        eje.xaxis.set_major_locator(MaxNLocator(5))
+        eje.set_yticks(range(n))
+        eje.set_yticklabels(nombres, fontsize=tam * k, color=st.text, linespacing=1.1)
+
+        grosor = 0.5
+        caja = eje.get_position()
+        ancho_fig, alto_fig = m.fig.get_size_inches()
+        ux = (alto - bajo + 2 * aire) / (caja.width * ancho_fig)
+        uy = (arriba + 0.6) / (caja.height * alto_fig)
+        radio = grosor / 2 / uy * ux
+        for i, (_, _, q_bajo, q_alto) in enumerate(filas):
+            barras = [m.bar(eje, q0, q, i, grosor, color, label=etiqueta if i == 0 else None,
+                            rounded=False)
+                      for q, color, etiqueta in ((q_bajo, baja, muestras[0][0]),
+                                                 (q_alto, sube, muestras[1][0]))]
+            izquierda, derecha = min(q0, q_bajo, q_alto), max(q0, q_bajo, q_alto)
+            if reporte and derecha - izquierda > 2 * radio:
+                # extremos redondos: las dos semibarras se recortan con el contorno del par
+                contorno = mpatches.FancyBboxPatch(
+                    (izquierda, i - grosor / 2), derecha - izquierda, grosor,
+                    boxstyle=f"round,pad=0,rounding_size={radio}", mutation_aspect=uy / ux,
+                    transform=eje.transData)
+                for barra in barras:
+                    barra.set_clip_path(contorno)
+            # el caudal que resulta, en la punta de cada semibarra
+            for q in (q_bajo, q_alto):
+                if q != q0:
+                    eje.annotate(thousands(q), xy=(q, i), xytext=((4 if q > q0 else -4) * k, 0),
+                                 textcoords='offset points', va='center',
+                                 ha='left' if q > q0 else 'right', fontsize=(tam - 0.2) * k,
+                                 color=st.text, **m.font())
+        # el caudal base: una línea con su valor
+        if reporte:
+            eje.plot([q0, q0], [-0.6, n - 0.1], color=st.text, linewidth=0.9 * k, zorder=4)
+            m.tag(eje, t("sensitivity.base_tag", lang, value=_figure_text(q0)), (q0, n - 0.1),
+                  st.text, size=5.8)
+        else:
+            eje.plot([q0, q0], [-0.6, arriba + 0.36 * m.scale * uy], color=st.text,
+                     linewidth=0.9 * k, zorder=4, clip_on=False)
+            xq = ex + ew * (q0 - bajo + aire) / (alto - bajo + 2 * aire)
+            a_la_derecha = xq - x < 1.5
+            lado = dict(ha='left' if a_la_derecha else 'right')
+            xt = xq + (0.08 if a_la_derecha else -0.08)
+            m.text(xt, ey + eh + 0.24, t("sensitivity.base_block", lang), 9.0,
+                   m.legible(st.accent), weight='bold', serif=True, on=eje, **lado)
+            m.text(xt, ey + eh + 0.07, f"{_figure_text(q0)} m³/min", 8.0, st.text, on=eje, **lado)
+        if not reporte:
+            return
+        _side_panel(m, t("sensitivity.base_block", lang), [(_figure_text(q0), "m³/min")],
+                    [t("sensitivity.each", lang, percent=pct)],
+                    t("sensitivity.swing_block", lang),
+                    [(str(clave), f"{cambio(q_bajo)} / {cambio(q_alto)} %", None)
+                     for _, clave, q_bajo, q_alto in reversed(filas)])
+
+    m = Frame(style, figsize, pintar,
+              eyebrow="  ·  ".join([t("sensitivity.eyebrow", lang),
+                                    _short_standard(config.standard_name)]),
+              title=title, subtitle=t("sensitivity.subtitle", lang, percent=pct), cite=cita,
+              side=1.62 if reporte else 0.0)
+    return m.fig, m.ax
+
+
+def _sensitivity_on_axes(ax, filas, q0: float, pct: int, title: str, cita: str,
+                         style: VentPyStyle, lang: str) -> Tuple[Any, Any]:
+    """The tornado on an axes of the caller: no frame."""
+    fig = ax.figure
+    baja, sube = style.primary, style.accent
     for y, (_, clave, q_bajo, q_alto) in enumerate(filas):
         ax.barh(y, q_bajo - q0, left=q0, height=0.55, color=baja,
                 edgecolor=style.bar_edgecolor, linewidth=0,
@@ -1341,7 +1844,7 @@ def plot_demand_sensitivity(
     ax.margins(x=0.12)
     ax.set_ylim(-0.6, len(filas) - 0.4)
     ax.legend(fontsize=style.legend_fontsize, loc='lower right', ncols=2)
-    _cite(fig, f"{t('sensitivity.base', lang, q=q0)} · {config.standard_name}", style)
+    _cite(fig, cita, style)
     return fig, ax
 
 

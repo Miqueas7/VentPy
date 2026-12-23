@@ -51,18 +51,42 @@ from this version. **Results for the same input are different from 0.4.0.**
 
 ### Charts redesigned
 
-- One style for the 21 charts, the dashboard and the HTML report: a
-  colour-blind-safe palette, names at the end of each line instead of
-  legends, a single accent for the term that governs, and status shown with a
-  symbol as well as a colour. They read at 16 cm wide.
-- `plot_flow_comparison` uses horizontal bars and marks the governing term.
-  `plot_flow_breakdown` is a ring with the governing airflow in the centre
-  and shows the terms that add up to it. `plot_duct_options` has three
-  stacked panels (cost, pressure drop, velocity) instead of a twin axis.
+- Two themes for the 21 charts, the dashboard and the HTML report:
+  `VentPyStyle.report()` (the default, a data sheet with a title block, a card
+  for the plot and side panels with the key figure) and
+  `VentPyStyle.editorial()` (serif titles on a paper background). Each figure
+  carries its title, a one-line reading, the citation and the key result, and
+  reads at 16 cm wide.
+- Colours are set by role, not chart by chart: `primary`, `accent`,
+  `background`, `surface`, `text`, `muted`, `ok`, `warning`, `alert` and
+  `series`. `VentPyStyle.report(accent="#C2410C", primary="#1C1917")` recolours
+  every chart; the lighter tones are derived from the roles. A value that is
+  not a hex colour raises `ValueError`. `viz.set_default_style(style)` sets the
+  style for the session and `style=` does it for one chart.
+- With `ax=` a chart is drawn on the given axes without the frame, as before.
 - With `lang="es"` the dashboard translates the governing factor.
-- The default colours of `VentPyStyle` changed; new optional fields
-  `muted_text_color`, `axis_color`, `muted_color`, `font_family` and
-  `cycle_colors`, and `compact` in `plot_flow_breakdown`.
+
+**What changes for code that inspects the figures**
+
+- Titles are in the frame: read them with `fig.get_suptitle()`, not
+  `ax.get_title()`. `fig.axes[0]` is the frame canvas.
+- `create_dashboard` returns two axes (bars and canvas) instead of four.
+- `plot_flow_comparison`, `plot_coverage`, `plot_station_velocities` and
+  `plot_pressure_losses` draw horizontal rows; the last three no longer fill
+  `ax.containers`.
+- `plot_flow_breakdown` is a ring with the governing airflow in the centre;
+  `compact=True` gives the small version with a legend.
+- `plot_gas_limits` is a gas by standard table. A limit that a standard gives
+  in another unit (the CH4 ceiling: ppm in Peru, % by volume in Chile and
+  Colombia) is converted to the unit of its row.
+- `plot_duct_options` still returns `(fig, (ax_cost, ax_hydraulics))`, with
+  the costs as lines and pressure drop and velocity in their own panels.
+- `plot_balance_by_year`: default `figsize` is (12, 8) instead of (12, 6).
+- `plot_blasting_flow_vs_time`: the default sweep is every minute instead of
+  every five.
+- `plot_dust_flow`: the footer cites the article of each standard.
+  `plot_fan_altitude` cites McPherson for the density correction.
+- `plot_network`: the non-convergence notice is in the figure title.
 
 ### English only
 

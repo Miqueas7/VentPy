@@ -189,7 +189,10 @@ def _sin_superposicion(fig, cita):
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
     caja = cita.get_window_extent(r)
+    marco = getattr(fig, "_ventpy_frame", None)
     for ax in fig.axes:
+        if marco is not None and ax is marco.canvas:   # el lienzo del marco lleva la propia cita
+            continue
         assert not caja.overlaps(ax.get_tightbbox(r)), ax.get_title()
 
 
@@ -198,7 +201,7 @@ def test_cita_no_tapa_el_eje_ni_al_cambiar_el_ancho(viz, tmp_path):
     cita = fig._ventpy_cita[1]
     _sin_superposicion(fig, cita)
     viz.savefig(str(tmp_path / "d.png"), fig=fig, width_cm=16, dpi=80)
-    _sin_superposicion(fig, cita)
+    _sin_superposicion(fig, fig._ventpy_cita[1])   # el marco vuelve a escribir la cita
 
 
 # --- Criterios por separado y gases --------------------------------------------
@@ -293,9 +296,9 @@ def test_gases_alturas_y_unidades(viz):
     unidades = {g.unit for g in ventpy.gas_limits(RegulatoryStandard.DS024_Peru)}
     assert len(axes) == len(unidades)
     co_peru = ventpy.lmp_for(RegulatoryStandard.DS024_Peru, ventpy.GasType.CO).twa_8h
-    alturas = [c.patches[0].get_height() for c in axes[0].containers
-               if c.get_label() == "Peru:CO"]
-    assert alturas == [co_peru]
+    # con el marco, cada límite es una celda: su cifra y una barra relativa al mayor del gas
+    celdas = [p for p in axes[0].patches if p.get_label() == "Peru:CO"]
+    assert len(celdas) == 1 and f"{co_peru:g}" in [t.get_text() for t in axes[0].texts]
     with pytest.raises(ValueError):
         viz.plot_gas_limits(limit="xx")
 
@@ -396,11 +399,17 @@ def test_ducto_marca_elegido_y_rechazados(viz):
     p, e = _ducto()
     r = ventpy.DuctSizingCalculator.calculate_full(p, ventpy.AtmosphericParams(), e)
     fig, (ax_cost, ax_hyd) = viz.plot_duct_options(r)
-    energia = ax_cost.containers[0]
-    assert len(energia.patches) == len(r.options)
-    for barra, op in zip(energia.patches, r.options):
-        assert barra.get_height() == pytest.approx(op.energy_cost)
-        assert bool(barra.get_hatch()) == bool(op.rejection_reason)
+    # los costos van en líneas (energía, capital y total), una marca por diámetro
+    energia = _linea(ax_cost, "Energy")
+    assert list(energia.get_ydata()) == pytest.approx([op.energy_cost for op in r.options])
+    # las rechazadas van atenuadas (marca hueca), sin rayado
+    assert not any(p.get_hatch() for ax in fig.axes for p in ax.patches)
+    from matplotlib.colors import to_rgba
+    marcas = [l for l in ax_hyd.get_lines() if l.get_label() == "_options"]
+    assert len(marcas) == len(r.options)
+    huecas = [to_rgba(m.get_markerfacecolor()) == to_rgba(viz.DEFAULT_STYLE.surface)
+              for m in marcas]
+    assert huecas == [bool(op.rejection_reason) for op in r.options]
     assert any(f"{r.selected_diameter_m:.2f} m" in t.get_text() for t in ax_cost.texts)
 
 
@@ -442,15 +451,18 @@ def test_cobertura_colores_por_estado(viz):
     r = ventpy.CoverageCalculator.analyze_survey(
         [_zona("Rampa 4200", 350.0), _zona("Frente N-02", 210.0)], ventpy.RegulatoryConfig.peru())
     fig, ax = viz.plot_coverage(r)
-    requerido, medido = ax.containers[0], ax.containers[1]
-    assert [b.get_height() for b in requerido] == [z.q_required_m3min for z in r.zones]
-    assert [b.get_height() for b in medido] == [z.q_measured_m3min for z in r.zones]
-    frente = medido.patches[1]
+    # con el marco: una barra horizontal por zona (lo medido) y una marca en lo requerido
+    medido = [p for p in ax.patches if p.get_label() in ("Rampa 4200", "Frente N-02")]
+    requerido = [l.get_xdata()[0] for l in ax.get_lines() if l.get_label() == "Required"]
+    assert requerido == [z.q_required_m3min for z in r.zones]
+    assert [b.get_width() for b in medido] == pytest.approx(
+        [z.q_measured_m3min for z in r.zones])
+    frente = medido[1]
     assert not r.zones[1].compliant
     assert frente.get_facecolor() == to_rgba(viz.DEFAULT_STYLE.status_colors["deficit"])
     z0 = r.zones[0]
     assert z0.compliant and not z0.near_deficit_warning and not z0.overventilated
-    assert medido.patches[0].get_facecolor() == to_rgba(viz.DEFAULT_STYLE.status_colors["ok"])
+    assert medido[0].get_facecolor() == to_rgba(viz.DEFAULT_STYLE.status_colors["ok"])
 
 
 def test_estaciones_franja_de_la_norma(viz):
@@ -459,11 +471,12 @@ def test_estaciones_franja_de_la_norma(viz):
         [_zona("Tajo", velocidades=[25.0, 10.0, 200.0])], chile)
     fig, ax = viz.plot_station_velocities(r, chile, lang="es")
     franja = next(p for p in ax.patches if p.get_label().startswith("Rango"))
-    y0, y1 = franja.get_y(), franja.get_y() + franja.get_height()
-    assert (y0, y1) == ventpy.CoverageCalculator.velocity_limits(ventpy.CoverageParams(), chile)
+    # con el marco la velocidad va en el eje horizontal: una fila por zona
+    x0, x1 = franja.get_x(), franja.get_x() + franja.get_width()
+    assert (x0, x1) == ventpy.CoverageCalculator.velocity_limits(ventpy.CoverageParams(), chile)
     puntos = ax.collections[0]
-    assert list(puntos.get_offsets()[:, 1]) == [25.0, 10.0, 200.0]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["Tajo/E1", "Tajo/E2", "Tajo/E3"]
+    assert list(puntos.get_offsets()[:, 0]) == [25.0, 10.0, 200.0]
+    assert [t.get_text() for t in ax.texts] == ["Tajo", "E1 25", "E2 ▼ 10", "E3 ▲ 200"]
 
 
 def test_estaciones_mexico_sin_maximo(viz):
@@ -535,10 +548,12 @@ def test_curvas_sistema_formula(viz):
 def test_perdidas_pareto_ordenado(viz):
     r = _red_dos_mallas()
     fig, ax = viz.plot_pressure_losses(r, lang="es")
-    alturas = [b.get_height() for b in ax.containers[0]]
+    # con el marco, una fila por ramal: barras horizontales, de arriba abajo
+    barras = sorted((p for p in ax.patches if p.get_gid()), key=lambda p: p.get_y())
+    alturas = [b.get_width() for b in barras]
     assert alturas == sorted(alturas, reverse=True)
-    assert sorted(alturas) == sorted(abs(b.pressure_drop_pa) for b in r.branches)
-    acumulado = _linea(fig.axes[1], "% acumulado").get_ydata()
+    assert sorted(alturas) == pytest.approx(sorted(abs(b.pressure_drop_pa) for b in r.branches))
+    acumulado = _linea(fig.axes[2], "% acumulado").get_xdata()
     assert acumulado[-1] == pytest.approx(100.0, abs=1e-9)
 
 
@@ -549,9 +564,10 @@ def test_perdidas_friccion_y_choque(viz):
     p.singularities = [salida]
     r = ventpy.AtkinsonCalculator.calculate(p, ventpy.AtmosphericParams(), 3000.0)
     fig, ax = viz.plot_pressure_losses([r])
-    friccion, choque = ax.containers[0].patches[0], ax.containers[1].patches[0]
-    assert friccion.get_height() + choque.get_height() == pytest.approx(r.pressure_drop_pa)
-    assert choque.get_height() > 0
+    friccion = next(p for p in ax.patches if p.get_gid() == "GAL:friction")
+    choque = next(p for p in ax.patches if p.get_gid() == "GAL:shock")
+    assert friccion.get_width() + choque.get_width() == pytest.approx(r.pressure_drop_pa)
+    assert choque.get_width() > 0
 
 
 def test_red_ramal_con_aviso_en_rojo(viz):
@@ -579,11 +595,12 @@ def test_red_sin_area_va_en_gris_y_no_convergida(viz):
     sp = ventpy.SolverParams()
     sp.max_iterations = 1
     r = ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams(), sp)
-    assert "no convergió" in viz.plot_network(r, lang="es")[1].get_title()
+    # con marco, el título es el de la figura
+    assert "no convergió" in viz.plot_network(r, lang="es")[0].get_suptitle()
     fig, ax = viz.plot_network(r)
-    assert "did not converge" in ax.get_title()
+    assert "did not converge" in fig.get_suptitle()
     p1 = next(p for p in ax.patches if p.get_gid() == "P1")
-    assert p1.get_edgecolor() == to_rgba("#9E9E9E")
+    assert p1.get_edgecolor() == to_rgba(viz.DEFAULT_STYLE.neutral)
 
 
 def test_perfil_serie_suma_caidas(viz):
@@ -722,7 +739,9 @@ def test_el_termino_que_gobierna_se_destaca(viz):
     assert "Q_Vel" in _textos_de(ax.figure.axes[0])
     # y la distribución muestra ese término, no los que no gobiernan
     fig, ax = viz.plot_flow_breakdown(r)
-    assert [t.get_text() for t in ax.texts if "Q_" in t.get_text()] == ["Minimum velocity (Q_Vel)"]
+    # (con el marco, el nombre y el símbolo de cada término van en textos separados)
+    assert [t.get_text() for t in ax.texts if "Q_" in t.get_text()] == ["Q_Vel"]
+    assert "Minimum velocity" in _textos_de(ax) and "Personnel" not in _textos_de(ax)
     # gobierna la suma personal + diésel: las dos barras, y la velocidad queda tenue
     vi.num_workers = 15
     flota = ventpy.DieselFleet()
@@ -746,7 +765,7 @@ def test_los_nombres_junto_a_las_lineas_no_se_pisan(viz):
     r = fig.canvas.get_renderer()
     from matplotlib.text import Text   # la caja del texto solo, sin su línea guía
     cajas = [Text.get_window_extent(t, r) for t in ax.texts]
-    assert len(cajas) == 5
+    assert len(cajas) == 6                       # cinco nombres y la pérdida de presión
     for i, a in enumerate(cajas):
         assert a.x1 <= fig.bbox.x1 + 1          # ninguna se sale del lienzo
         assert not any(a.overlaps(b) for b in cajas[i + 1:])
@@ -846,8 +865,9 @@ def test_diesel_a_la_altitud_usa_el_factor_corregido_del_governor(viz):
     xs, ys = alta.get_xdata(), alta.get_ydata()
     assert list(ys) == pytest.approx([x * d.hp_factor_corrected for x in xs])
     assert _linea(ax, "Perú").get_ydata()[0] < ys[0]
-    assert (f"{d.altitude_derate_factor:.2f}".replace(".", ",")
-            in ax.get_legend().get_title().get_text())
+    # con el marco, la nota del motor va en el panel lateral (antes, en el título de la leyenda)
+    nota = next(s for s in _textos_de(*fig.axes) if s.startswith("A 4500 msnm el motor rinde"))
+    assert f"{d.altitude_derate_factor:.2f}".replace(".", ",") in nota
 
 
 def test_ducto_dibuja_la_velocidad_maxima(viz):
@@ -944,47 +964,32 @@ CASOS = {
 # Títulos y etiquetas de ejes tal como salían antes de existir `lang` (capturados del código).
 # Con el marco común, el título va en la figura y los paneles ya no tienen ejes con nombre.
 TITULOS_ES = {'create_dashboard': ['La mina requiere 138 m³/min de aire'],
- 'plot_altitude_corrections': ['Factores de corrección por altitud',
-                               'Presión y densidad relativas',
-                               'Altitud [msnm]',
-                               'Relación [-]',
-                               'Factor de corrección volumétrica',
-                               'Altitud [msnm]',
-                               'Factor [-]',
-                               'Pérdida de potencia del motor diésel',
-                               'Altitud [msnm]',
-                               'Potencia disponible [%]',
-                               'Disponibilidad de oxígeno',
-                               'Altitud [msnm]',
-                               'Presión parcial de O₂ [kPa]'],
+ 'plot_altitude_corrections': ['Factores de corrección por altitud'],
  'plot_balance_by_year': ['Balance de aire por año', 'Caudal [m³/min]', 'Año', 'Cobertura [%]'],
  'plot_blasting_flow_vs_time': ['Caudal de voladura según el tiempo de dilución',
                                 'Tiempo de dilución [min]',
                                 'Caudal [m³/min]'],
- 'plot_coverage': ['Cobertura por zona', 'Caudal [m³/min]'],
+ 'plot_coverage': ['Cobertura por zona'],
  'plot_demand_sensitivity': ['Sensibilidad del caudal total', 'Caudal total [m³/min]'],
  'plot_diesel_flow': ['Caudal diésel según la potencia',
                       'Potencia del equipo [HP]',
                       'Caudal [m³/min]'],
  'plot_duct_options': ['Selección de ducto',
                        'Costo',
+                       'Caída de presión [Pa]',
                        'Diámetro [m]',
-                       'Velocidad [m/s]',
-                       'Caída de presión [Pa]'],
+                       'Velocidad [m/s]'],
  'plot_dust_flow': ['Caudal de polvo',
-                    'Según la supresión',
                     'Eficiencia de supresión [%]',
                     'Caudal [m³/min]',
-                    'Según el contenido de sílice',
-                    'Sílice cristalina [%]',
-                    'Caudal [m³/min]'],
+                    'Sílice cristalina [%]'],
  'plot_fan_altitude': ['Curva del ventilador según la altitud', 'Caudal [m³/min]', 'Presión [Pa]'],
  'plot_fan_operating_point': ['Punto de operación del ventilador',
                               'Caudal [m³/min]',
                               'Presión [Pa]'],
  'plot_flow_breakdown': ['Distribución de la demanda de ventilación'],
  'plot_flow_comparison': ['Comparación de caudales de ventilación'],
- 'plot_gas_limits': ['Límites de exposición por norma (8 horas)', 'ppm', 'mínimo', '% en volumen'],
+ 'plot_gas_limits': ['Límites de exposición por norma (8 horas)'],
  'plot_leakage': ['Caudal en el ventilador según las fugas',
                   'Factor de fugas [%]',
                   'Caudal [m³/min]'],
@@ -1152,12 +1157,17 @@ def test_textos_con_valores_por_idioma(viz):
                for t in ax.texts)
     fig, ax = viz.plot_fan_altitude(curva, altitudes_masl=(0, 4000))
     assert _linea(ax, "4000 m a.s.l.")
-    assert ax.get_legend().get_title().get_text() == "Air at 15 °C"
+    # con marco, la condición del aire va en la bajada; con ax=, en el título de la leyenda
+    assert any("air at 15 °C" in t.get_text() for t in fig.findobj(matplotlib.text.Text))
+    _, suelto = plt.subplots()
+    viz.plot_fan_altitude(curva, altitudes_masl=(0, 4000), ax=suelto)
+    assert suelto.get_legend().get_title().get_text() == "Air at 15 °C"
     peru = RegulatoryStandard.DS024_Peru
     fig, ax = viz.plot_diesel_flow(num_points=3, standards=(peru,), altitude_masl=4500.0)
     assert _linea(ax, "Peru at 4500 m a.s.l.")
-    titulo = ax.get_legend().get_title().get_text()
-    assert titulo.startswith("At 4500 m a.s.l. the engine delivers 0.") and "," not in titulo
+    # con el marco, la nota del motor va en el panel lateral (antes, en el título de la leyenda)
+    nota = next(s for s in _textos_de(*fig.axes) if s.startswith("At 4500 m a.s.l."))
+    assert nota.startswith("At 4500 m a.s.l. the engine delivers 0.") and "," not in nota
     assert "Altitude correction at 4500 m a.s.l.: optional engineering criterion" in (
         fig._ventpy_cita[0])
     # sin raíz indicada, el esquema reconoce el nodo de superficie en cualquiera de los idiomas

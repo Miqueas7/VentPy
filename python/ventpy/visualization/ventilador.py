@@ -4,29 +4,23 @@ from __future__ import annotations
 
 import math
 import textwrap
+import warnings
 from typing import Any, List, Optional, Sequence, Tuple
 
 from .._ventpy_core import FanCalculator, calculate_density_kg_m3
 from ._base import (
     DEFAULT_STYLE,
     VentPyStyle,
-    _axes,
-    _check_matplotlib,
     _check_numpy,
     _cite,
-    _halo,
-    _log_scale,
     _mix,
-    _name_lines,
-    _no_data,
-    _own,
     _reference,
+    _spread,
     _style_axes,
     _styled,
-    _suptitle,
     _title,
+    mpatches,
     np,
-    plt,
 )
 from ._frame import Frame, thousands
 from ._i18n import CIRCLE, t
@@ -291,6 +285,65 @@ def _fan_on_axes(ax, curve, result, r, num_points: int, title: str, style: VentP
     return fig, ax
 
 
+_FAN_LAWS = "McPherson (2009), Ch. 10 'Fans': eq. 10.28 (fan laws, density)"
+
+
+def _ramp(colors: Sequence[str], n: int) -> List[str]:
+    """``n`` tones spread along ``colors`` (light to dark); a single one is the darkest."""
+    from matplotlib.colors import to_hex
+    tonos = [to_hex(c) for c in colors]
+    if n <= 1 or len(tonos) == 1:
+        return [tonos[-1]] * n
+    salida = []
+    for i in range(n):
+        lugar = i * (len(tonos) - 1) / (n - 1)
+        j = min(int(lugar), len(tonos) - 2)
+        salida.append(_mix(tonos[j + 1], tonos[j], lugar - j))
+    return salida
+
+
+def _altitudes(curve, altitudes_masl: Sequence[float], temperature_c: float, style: VentPyStyle,
+               qs: Sequence[float], lang: str) -> List[Tuple[float, float, List[float], str, str]]:
+    """(altitude, density, pressures, colour, legend name) of each curve, in the given order."""
+    orden = sorted(range(len(altitudes_masl)), key=lambda i: altitudes_masl[i])
+    tonos = _ramp(style.altitude_colors, len(orden))
+    filas = []
+    for i, a in enumerate(altitudes_masl):
+        rho = calculate_density_kg_m3(float(a), temperature_c)
+        # el tono sigue el orden de las altitudes: la más baja, el más claro
+        filas.append((float(a), rho, _curva(curve, rho, qs), tonos[orden.index(i)],
+                      t("fan_altitude.line", lang, altitude=a)))
+    return filas
+
+
+def _end_names(m, ax, items: Sequence[Tuple[float, float, str, str, str]],
+               note_dx: float = 0.0) -> None:
+    """Name each curve at its right end, on one line: ``(px, py, name, colour, note)``.
+
+    Like ``Frame.end_labels`` but for names with figures (sans) and many curves: one
+    line per curve; ``note`` goes ``note_dx`` design inches to the right of the name.
+    """
+    k, px = m.k, m.fig.dpi / 72
+    alto = 6.6 * 1.5 * k * px
+    centros = [ax.transData.transform((x, y))[1] for x, y, *_ in items]
+    caja = ax.get_window_extent()
+    nuevos = _spread(centros, alto, caja.y0 + alto / 2, caja.y1 - alto / 2)
+    a_datos = ax.transData.inverted()
+    lado = ax.get_yaxis_transform()
+    for (x, y, nombre, color, nota), centro in zip(items, nuevos):
+        yd = a_datos.transform((0, centro))[1]
+        ax.annotate(nombre, xy=(x, y), xytext=(1.04, yd), textcoords=lado, ha='left',
+                    va='center', fontsize=6.6 * k, color=color, annotation_clip=False,
+                    **m.font('semibold', s=nombre),
+                    arrowprops=dict(arrowstyle='-', color=color, linewidth=0.8 * k,
+                                    shrinkA=3 * k, shrinkB=2 * k, relpos=(0, 0.5)))
+        if nota:
+            ax.annotate(nota, xy=(1.04, yd), xycoords=lado,
+                        xytext=(note_dx * 72 * m.scale, 0), textcoords='offset points',
+                        ha='left', va='center', fontsize=6.2 * k, color=m.style.muted,
+                        annotation_clip=False, **m.font())
+
+
 @_styled
 def plot_fan_altitude(
     curve: Any,
@@ -306,34 +359,172 @@ def plot_fan_altitude(
 ) -> Tuple[Any, Any]:
     """The same curve at the air density of each altitude (fan laws).
 
-    Curves go from light (the lowest altitude) to dark (the highest).
+    Curves go from light (the lowest altitude) to dark (the highest), each one named at
+    its right end. With two or more altitudes the chart marks the pressure lost at the
+    highest one against the lowest (the same share at every airflow).
+
+    The chart comes in the frame of the style's theme (report: a card and a side panel
+    with the loss and the air density at each altitude; editorial: a ruled sheet). With
+    ``ax`` there is no frame: only the curves and a legend, on that axes.
     """
     _check_numpy()
     if title is None:
         title = t("fan_altitude.title", lang)
     qs = _caudales(curve, num_points)
-    fig, ax = _axes(ax, figsize, style)
-    colores = style.altitude_colors
-    orden = sorted(range(len(altitudes_masl)), key=lambda i: altitudes_masl[i])
-    for i, a in enumerate(altitudes_masl):
-        rho = calculate_density_kg_m3(float(a), temperature_c)
-        # el tono sigue el orden de las altitudes, repartido en toda la rampa
-        paso = orden.index(i) * (len(colores) - 1) // max(len(altitudes_masl) - 1, 1)
-        ax.plot(qs, _curva(curve, rho, qs), linewidth=2, color=colores[min(paso, len(colores) - 1)],
-                label=t("fan_altitude.line", lang, altitude=a))
+    filas = _altitudes(curve, altitudes_masl, temperature_c, style, qs, lang)
+    if ax is not None:
+        return _altitude_on_axes(ax, qs, filas, temperature_c, title, style, lang)
+
+    def nombre(altitud):
+        return t("fan_altitude.name", lang, altitude=thousands(altitud))
+
+    reporte = style.theme == 'report'
+    por_altitud = sorted(filas, key=lambda f: f[0])
+    baja, alta = por_altitud[0], por_altitud[-1]
+    perdida = 100 * (1 - alta[1] / baja[1]) if alta[0] > baja[0] else None
+    i_pico = max(range(len(qs)), key=lambda i: baja[2][i])
+    p_max = max(max(f[2]) for f in filas)
+    q0, q1 = min(qs), max(qs)
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        fondo = st.surface if reporte else st.background
+        nombres = [nombre(f[0]) for f in filas]
+        ancho_nombre = max(m.measure(n, 6.6, weight='semibold') for n in nombres)
+        notas = [] if reporte else [f"{f[1]:.3f} kg/m³" for f in filas]
+        derecha = 0.3 + ancho_nombre + (0.12 + max(m.measure(n, 6.2) for n in notas)
+                                        if notas else 0.0) + (0.12 if reporte else 0.0)
+        if reporte:
+            m.box(x, y, w, h)
+            ex, ey, ew, eh = x + 0.52, y + 0.42, w - 0.52 - derecha, h - 0.42 - 0.2
+        else:
+            ex, ey, ew, eh = x + 0.4, y + 0.4, w - 0.4 - derecha, h - 0.4 - 0.24
+        eje = m.axes(ex, ey, ew, eh)
+        # aire libre arriba para la lectura de la pérdida
+        aire = (0.36 if reporte else 0.46) if perdida is not None else 0.1
+        techo = p_max / max(0.5, 1 - aire / eh)
+        x0, x1 = q0 - 0.04 * (q1 - q0), q1 + 0.01 * (q1 - q0)
+        eje.set_xlim(x0, x1)
+        eje.set_ylim(0, techo)
+        m.style_axes(eje, t("axis.airflow", lang), t("axis.pressure", lang))
+
+        finales = []
+        for (altitud, rho, ps, color, etiqueta), rotulo, nota in zip(
+                filas, nombres, notas or [""] * len(filas)):
+            eje.plot(qs, ps, color=color, linewidth=2.2 * k, label=etiqueta, zorder=3)
+            finales.append((qs[-1], ps[-1], rotulo, m.legible(color, fondo), nota))
+        _end_names(m, eje, finales, ancho_nombre + 0.12)
+
+        if perdida is not None:
+            q, alto, bajo = qs[i_pico], baja[2][i_pico], alta[2][i_pico]
+            eje.add_patch(mpatches.FancyArrowPatch(
+                (q, bajo), (q, alto), arrowstyle='<|-|>', mutation_scale=6 * k,
+                color=st.text, linewidth=0.8 * k, shrinkA=2.5 * k, shrinkB=2.5 * k, zorder=4))
+            cx = ex + (q - x0) / (x1 - x0) * ew
+            cy = ey + alto / techo * eh
+            if reporte:
+                texto = f"\u2212{perdida:.0f} %"
+                medio = m.measure(texto, 6.6, weight='semibold') / 2 + 0.06
+                # en el eje de datos: sobre el lienzo la cruzaría la rejilla
+                m.pill(min(max(cx, ex + medio), ex + ew - medio), cy + 0.17, texto, st.accent,
+                       size=6.6, on=eje)
+            else:
+                a_la_derecha = cx < ex + 0.5 * ew
+                lado = dict(ha='left' if a_la_derecha else 'right', va='top')
+                cx += 0.06 if a_la_derecha else -0.06
+                # sobre el color de la hoja: las líneas de la rejilla no tachan el texto
+                lado['bbox'] = dict(facecolor=fondo, edgecolor='none', pad=1.5 * k)
+                m.text(cx, ey + eh - 0.02, t("fan_altitude.loss", lang), 9.2,
+                       m.legible(st.accent), weight='bold', serif=True, zorder=5, on=eje,
+                       **lado)
+                m.text(cx, ey + eh - 0.2, t("fan_altitude.reading", lang, percent=perdida,
+                                            high=nombre(alta[0]), low=nombre(baja[0])),
+                       7.6, st.text, zorder=5, on=eje, **lado)
+        if not reporte:
+            return
+
+        # Panel lateral: la pérdida y la densidad del aire a cada altitud
+        sx, sy, sw, sh = m.side
+        alto = min(1.14, 0.5 * (sh - 0.1))
+        if perdida is not None:
+            m.stat(sx, sy + sh - alto, sw, alto, t("fan_altitude.loss", lang),
+                   [(f"\u2212{perdida:.0f}", "%")],
+                   [t("fan_altitude.at", lang, name=nombre(alta[0])),
+                    t("fan_altitude.versus", lang, name=nombre(baja[0]))],
+                   big=26 * min(1.0, alto / 1.14))
+        else:
+            m.stat(sx, sy + sh - alto, sw, alto, t("fan_altitude.density", lang),
+                   [(f"{alta[1]:.3f}", "kg/m³")], [t("fan_altitude.at", lang,
+                                                    name=nombre(alta[0]))],
+                   big=26 * min(1.0, alto / 1.14))
+        alto_t = min(sh - alto - 0.1, 0.27 * len(por_altitud) + 0.12)
+        m.table(sx, sy + sh - alto - 0.1 - alto_t, sw, alto_t,
+                [(nombre(f[0]), f"{f[1]:.3f} kg/m³") for f in por_altitud])
+        cx, cy, cw, ch = m.corner
+        m.box(cx + cw - 0.46, cy + ch - 0.46, 0.46, 0.46, st.primary)
+        m.icon('fan', cx + cw - 0.23, cy + ch - 0.23, 0.34, m.ink(st.primary))
+
+    ventilador = t("fan.name", lang, fan_id=curve.fan_id) if getattr(curve, 'fan_id', "") else ""
+    bajada = t("fan_altitude.subtitle", lang, temperature=temperature_c)
+    m = Frame(style, figsize, pintar,
+              eyebrow="  ·  ".join([t("fan_altitude.eyebrow", lang)]
+                                   + ([ventilador] if ventilador else [])),
+              title=title,
+              subtitle=bajada if reporte or not ventilador else f"{ventilador}  ·  {bajada}",
+              cite=_FAN_LAWS, side=1.62 if reporte else 0.0, corner=0.46 if reporte else 0.0)
+    return m.fig, m.ax
+
+
+def _altitude_on_axes(ax, qs, filas, temperature_c: float, title: str, style: VentPyStyle,
+                      lang: str) -> Tuple[Any, Any]:
+    """The curves by altitude on an axes of the caller: lines and a legend, no frame."""
+    for _altitud, _rho, ps, color, etiqueta in filas:
+        ax.plot(qs, ps, linewidth=2, color=color, label=etiqueta)
     _style_axes(ax, style, title, t("axis.airflow", lang), t("axis.pressure", lang),
                 grid="both")
     ax.set_xlim(min(qs), max(qs))
     ax.set_ylim(bottom=0)
-    aire = t("fan_altitude.air", lang, temperature=temperature_c)
-    if _own(ax):
-        _name_lines(ax, style)
-        # sin entradas: la leyenda queda como una nota con la condición del aire
-        leyenda = ax.legend(handles=[], title=aire, loc='lower left', frameon=False)
-        leyenda.get_title().set_color(style.muted_text_color)
+    ax.legend(fontsize=style.legend_fontsize,
+              title=t("fan_altitude.air", lang, temperature=temperature_c))
+    return ax.figure, ax
+
+
+def _compact(value: float, top: float) -> str:
+    """Tick number of an axis that reaches ``top``: 8 000, or 8 k and 1 M on a wide one."""
+    for desde, divisor, sufijo in ((1e6, 1e6, "M"), (1e3, 1e3, "k")):
+        if abs(value) >= desde and top >= 1e4:
+            return f"{value / divisor:g}\u2009{sufijo}"
+    return thousands(value, 0) if float(value).is_integer() else f"{value:g}"
+
+
+def _scale(ax, values: Sequence[float], low: float = 1.8) -> None:
+    """Explicit limits for ``values``; logarithmic when they span close to a decade."""
+    from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator, NullFormatter, NullLocator
+    positivos = [v for v in values if v > 0] or [1.0]
+    bajo, alto = min(positivos), max(positivos)
+    if alto / bajo > 8:
+        ax.set_yscale('log')
+        ax.set_ylim(bajo / low, alto * 1.5)
+        decadas = math.log10(alto * 1.5 * low / bajo)
+        ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1,) if decadas >= 2 else (1, 2, 5),
+                                              numticks=5))
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.yaxis.set_minor_formatter(NullFormatter())
     else:
-        ax.legend(fontsize=style.legend_fontsize, title=aire)
-    return fig, ax
+        ax.set_yscale('linear')
+        ax.set_ylim(0, alto * 1.22)
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=3))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos=None: _compact(v, alto)))
+
+
+def _reason(option: Any) -> str:
+    """Why an option was rejected: 'velocity', 'pressure', 'other' or '' (feasible)."""
+    if not option.rejection_reason:
+        return ""
+    if not getattr(option, 'velocity_ok', True):
+        return "velocity"
+    return "pressure" if not getattr(option, 'pressure_ok', True) else "other"
 
 
 @_styled
@@ -346,103 +537,248 @@ def plot_duct_options(
     *,
     lang: str = "en",
 ) -> Tuple[Any, Tuple[Any, Any]]:
-    """Costs (energy + capital) and hydraulics (velocity, pressure drop) per diameter.
+    """Selection sheet of a duct: costs, pressure drop and velocity per diameter.
 
-    Three panels share the diameters: costs, pressure drop and velocity (the returned
-    axes are the first and the last; the pressure drop is ``fig.axes[2]``). Rejected
-    options are hatched and the column of the selected diameter is shaded. With
+    Three panels share the diameters: costs (energy, capital and total), pressure drop
+    and velocity. The returned axes are the first and the last; the pressure drop is
+    ``fig.axes[2]``. The selected diameter is highlighted in the three panels and the
+    rejected options are faded, under a note with the reason. A side panel reads the
+    selected option: diameter, costs, pressure drop and velocity. With
     ``max_velocity_mps`` (the one in ``DuctSizingParams``) it draws that velocity limit.
+
+    A technical selection has no costs: the cost axes is then a strip that says so.
+    Without a feasible option the chart says it and a ``UserWarning`` is raised.
     """
     if title is None:
         title = t("duct.title", lang)
-    fig = plt.figure(figsize=figsize, layout='constrained', facecolor=style.figure_facecolor)
-    fig._ventpy_own = True
-    rejilla = fig.add_gridspec(3, 1, height_ratios=(1.5, 1, 1))
-    # el orden de creación se conserva (costos, velocidad, caída); el de lectura es
-    # costos arriba, caída de presión al medio y velocidad abajo, con el eje de diámetros
-    ax_cost = fig.add_subplot(rejilla[0])
-    ax_hyd = fig.add_subplot(rejilla[2], sharex=ax_cost)
-    ax_p = fig.add_subplot(rejilla[1], sharex=ax_cost)
-    for arriba in (ax_cost, ax_p):
-        arriba.tick_params(labelbottom=False)
-    _suptitle(fig, style, title)
     ops = list(result.options)
-    xs = list(range(len(ops)))
+    n = len(ops)
+    xs = list(range(n))
     etiquetas = [f"{op.diameter_m:.2f}" for op in ops]
-    rayado = ['///' if op.rejection_reason else '' for op in ops]
-    elegido = next((i for i, op in enumerate(ops)
-                    if abs(op.diameter_m - result.selected_diameter_m) < 1e-9), None)
-    energia_color, capital_color = style.colors['governing'], style.colors['personnel']
-
+    motivos = [_reason(op) for op in ops]
+    viable = [not motivo for motivo in motivos]
+    elegido = next((i for i, op in enumerate(ops) if result.feasible
+                    and abs(op.diameter_m - result.selected_diameter_m) < 1e-9), None)
+    economico = any(op.total_cost > 0 for op in ops)
+    con_costos = economico and result.feasible     # sin opción viable no hay costo que leer
+    limite = max_velocity_mps if max_velocity_mps and max_velocity_mps > 0 else None
+    reporte = style.theme == 'report'
     if not result.feasible:
-        _no_data(ax_cost, lang, "duct.no_option")
-        ax_cost.set_yticks([])
-    elif any(op.total_cost > 0 for op in ops):
-        # Agrupadas, no apiladas: en escala log una barra apilada esconde el capital
-        energia = ax_cost.bar([x - 0.2 for x in xs], [op.energy_cost for op in ops], width=0.4,
-                              color=energia_color, edgecolor=style.bar_edgecolor,
-                              linewidth=style.bar_linewidth, label=t("duct.energy", lang))
-        capital = ax_cost.bar([x + 0.2 for x in xs], [op.capital_cost for op in ops], width=0.4,
-                              color=capital_color, edgecolor=style.bar_edgecolor,
-                              linewidth=style.bar_linewidth, label=t("duct.capital", lang))
-        ax_cost.plot(xs, [op.total_cost for op in ops], '_', color=style.text_color,
-                     markersize=24, markeredgewidth=2, markeredgecolor=style.text_color,
-                     label=t("duct.total", lang))
-        for barras in (energia, capital):
-            for b, h in zip(barras, rayado):
-                b.set_hatch(h)
-                if h:
-                    b.set_alpha(0.4)
-        ax_cost.set_yscale('log')
-        ax_cost.legend(fontsize=style.legend_fontsize, loc='upper right', ncols=3,
-                       handlelength=1.2, columnspacing=1.2)
-        ax_cost.margins(y=0.25)
-        if elegido is not None:
-            tope = ops[elegido].total_cost
-            ax_cost.annotate(t("duct.selected", lang, diameter=result.selected_diameter_m),
-                             xy=(elegido, tope),
-                             xytext=(0, 14), textcoords='offset points', ha='center',
-                             fontsize=style.tick_fontsize, fontweight='bold',
-                             arrowprops=dict(arrowstyle='-', color=style.text_color,
-                                             linewidth=0.8, shrinkB=4))
-    else:
-        ax_cost.text(0.5, 0.5, t("duct.no_costs", lang), transform=ax_cost.transAxes,
-                     ha='center', va='center', fontsize=12, color='#757575')
-        ax_cost.set_yticks([])
-        if elegido is not None:
-            ax_cost.text(elegido, 0.2, t("duct.selected", lang, diameter=result.selected_diameter_m),
-                         transform=ax_cost.get_xaxis_transform(), ha='center',
-                         fontsize=style.tick_fontsize, fontweight='bold')
-    _style_axes(ax_cost, style, '', '', t("duct.cost_axis", lang))
+        warnings.warn(t("duct.no_option", "en"), UserWarning, stacklevel=3)
+    # tramos seguidos de opciones rechazadas por el mismo motivo
+    tramos: List[List[Any]] = []
+    for i, motivo in enumerate(motivos):
+        if motivo and tramos and tramos[-1][2] == motivo and tramos[-1][1] == i - 1:
+            tramos[-1][1] = i
+        elif motivo:
+            tramos.append([i, i, motivo])
 
-    ax_hyd.plot(xs, [op.velocity_mps for op in ops], marker=CIRCLE, linestyle='-',
-                color=style.colors['total'], linewidth=2, label=t("duct.velocity", lang))
-    if max_velocity_mps is not None:
-        _reference(ax_hyd, style, max_velocity_mps,
-                   t("duct.max_velocity", lang, velocity=max_velocity_mps),
-                   color=style.status_colors['deficit'])
-    ax_p.plot(xs, [op.pressure_drop_pa for op in ops], marker=CIRCLE, linestyle='-',
-              color=style.colors['total'], linewidth=2, label=t("pressure_drop", lang))
-    ax_p.set_yscale('log')
-    velocidades = [op.velocity_mps for op in ops if op.velocity_mps > 0]
-    escala_log = bool(velocidades) and max(velocidades) / min(velocidades) > 8
-    for eje in (ax_cost, ax_p, ax_hyd):
-        for i, op in enumerate(ops):
-            if op.rejection_reason and eje is not ax_cost:
-                eje.axvspan(i - 0.5, i + 0.5, facecolor='none', edgecolor=style.muted_color,
-                            hatch='///', linewidth=0)
+    # La ficha de la opción elegida
+    ficha: List[Tuple[str, str]] = []
+    if elegido is not None:
+        op = ops[elegido]
+        if con_costos:
+            ficha += [(t("duct.total_cost", lang), thousands(op.total_cost)),
+                      (t("duct.energy", lang), thousands(op.energy_cost)),
+                      (t("duct.capital", lang), thousands(op.capital_cost))]
+        ficha += [(t("pressure_drop", lang), f"{thousands(op.pressure_drop_pa)} Pa"),
+                  (t("duct.velocity", lang), f"{op.velocity_mps:.1f} m/s")]
+    if limite is not None:
+        ficha.append((t("duct.max_velocity_row", lang), f"{limite:g} m/s"))
+    for motivo, clave in (("velocity", "duct.over_velocity"), ("pressure", "duct.over_pressure")):
+        if motivo in motivos:
+            ficha.append((t(clave, lang), str(motivos.count(motivo))))
+    cifra = etiquetas[elegido] if elegido is not None else "–"
+    cuenta = t("duct.feasible_count", lang, n=sum(viable), total=n)
+
+    devueltos: dict = {}
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        fondo = st.surface if reporte else st.background
+        destacado = st.ok if reporte else st.accent
+        tinta_rechazo = m.legible(_mix(st.alert, st.text, 0.75), fondo)
+        hidraulica = st.accent if reporte else st.primary
+        if reporte:
+            m.box(x, y, w, h)
+        izq, der = (0.6, 0.18) if reporte else (0.46, 0.06)
+        ex, ew = x + izq, w - izq - der
+        paso = ew / (n + 0.2)
+
+        def columna(i):
+            return ex + (i + 0.6) * paso
+
+        y_nota = y + h - (0.24 if reporte else 0.1)       # renglón de elegido y rechazados
+        base = y + 0.46
+        # Paneles, de arriba abajo; sin costos, el primero es un renglón con el aviso
+        nombres = (['cost'] if con_costos else []) + ['drop', 'vel']
+        pesos = dict(cost=1.25, drop=1.0, vel=1.0)
+        tope = y_nota - 0.2 - (0.0 if con_costos else 0.24)
+        libre = tope - base - 0.24 * len(nombres) - 0.1 * (len(nombres) - 1)
+        ejes, arriba = {}, tope
+        eje_c = m.axes(ex, tope, ew, 0.2, 'cost')
+        for nombre in nombres:
+            alto = libre * pesos[nombre] / sum(pesos[p] for p in nombres)
+            arriba -= 0.24
+            ejes[nombre] = m.axes(ex, arriba - alto, ew, alto, nombre)
+            arriba -= alto + 0.1
+        eje_p, eje_v = ejes['drop'], ejes['vel']
+        devueltos.update(cost=eje_c, vel=eje_v)
+
+        # Columna de la opción elegida, detrás de los tres paneles
         if elegido is not None:
-            eje.axvspan(elegido - 0.5, elegido + 0.5, color=style.status_colors['ok'],
-                        alpha=0.10, linewidth=0)
-    _style_axes(ax_p, style, '', '', t("axis.pressure_drop", lang))
-    _style_axes(ax_hyd, style, '', t("duct.diameter_axis", lang), t("duct.velocity_axis", lang))
-    if escala_log:   # el límite queda entre valores muy dispares
-        _log_scale(ax_hyd.yaxis)
-    ax_hyd.set_xticks(xs)
-    ax_hyd.set_xticklabels(etiquetas)
-    ax_hyd.set_xlim(-0.6, len(ops) - 0.4)
-    _cite(fig, f"{result.selection_criterion} · {result.biblio_ref}", style)
-    return fig, (ax_cost, ax_hyd)
+            ancho = min(paso - 0.06, 0.5)
+            m.box(columna(elegido) - ancho / 2, base - 0.21, ancho,
+                  y_nota - 0.13 - (base - 0.21), _mix(destacado, fondo, 0.16), r=0.06, z=1.5)
+
+        def serie(eje, ys, color, nombre, grueso=1.7, destacar=True, z=3.0):
+            # la línea entera, tenue, y encima el tramo de las opciones viables
+            eje.plot(xs, ys, color=_mix(color, fondo, 0.35), linewidth=0.75 * grueso * k,
+                     label=nombre, zorder=z)
+            eje.plot(xs, [v if ok else float('nan') for v, ok in zip(ys, viable)], color=color,
+                     linewidth=grueso * k, zorder=z + 0.2)
+            talla = 3.6 + 0.9 * grueso
+            for i, v in enumerate(ys):
+                punto = dict(marker=CIRCLE, linestyle='none', label="_options", clip_on=False,
+                             markeredgewidth=1.1 * k, markeredgecolor=fondo,
+                             markersize=talla * k, markerfacecolor=color, zorder=z + 1)
+                if i == elegido and destacar:
+                    if reporte:
+                        eje.plot([i], [v], marker=CIRCLE, markersize=13 * k, color=destacado,
+                                 alpha=0.22, markeredgewidth=0, linestyle='none', zorder=5,
+                                 clip_on=False)
+                    punto.update(markersize=7.6 * k, markerfacecolor=destacado,
+                                 markeredgewidth=1.5 * k, zorder=6)
+                elif not viable[i]:
+                    punto.update(markersize=0.85 * talla * k, markerfacecolor=fondo,
+                                 markeredgecolor=_mix(color, fondo, 0.45))
+                eje.plot([i], [v], **punto)
+
+        def panel(eje, valores, rotulo, ultimo=False, bajo=1.8):
+            eje.set_axis_on()
+            eje.set_xlim(-0.6, n - 0.4)
+            _scale(eje, valores, bajo)
+            formato = eje.yaxis.get_major_formatter()
+            m.style_axes(eje, t("duct.diameter_axis", lang) if ultimo else "", rotulo)
+            eje.yaxis.set_major_formatter(formato)
+            eje.xaxis.grid(False)
+            eje.set_xticks(xs, etiquetas)
+            if not ultimo:
+                eje.tick_params(axis='x', labelbottom=False, length=0)
+                eje.spines['bottom'].set_visible(False)
+            # el nombre del panel, horizontal sobre su esquina
+            alto = eje.get_position().height * m.H
+            eje.set_ylabel(rotulo, rotation=0, ha='left', va='bottom')
+            eje.yaxis.set_label_coords(-(izq - 0.2) / ew if reporte else 0.0, 1 + 0.07 / alto)
+
+        if con_costos:
+            panel(eje_c, [v for op in ops for v in (op.energy_cost, op.capital_cost,
+                                                    op.total_cost)], t("duct.cost_axis", lang))
+            energia, capital = st.series[0], st.series[1 % len(st.series)]
+            # el total va debajo y más ancho: donde la energía pesa casi todo, se ven los dos
+            serie(eje_c, [op.total_cost for op in ops], st.primary, t("duct.total", lang), 3.4,
+                  z=2.6)
+            serie(eje_c, [op.energy_cost for op in ops], energia, t("duct.energy", lang), 1.3,
+                  destacar=False, z=3.4)
+            serie(eje_c, [op.capital_cost for op in ops], capital, t("duct.capital", lang), 1.3,
+                  destacar=False, z=3.4)
+            muestras = [(t("duct.energy", lang), energia, 'line'),
+                        (t("duct.capital", lang), capital, 'line'),
+                        (t("duct.total", lang), st.primary, 'line')]
+            largo = sum(0.48 + m.measure(s[0], 6.4) for s in muestras) - 0.2
+            m.key(ex + ew - largo, tope - 0.12, muestras, largo + 0.5)
+        else:
+            eje_c.set_axis_off()
+            eje_c.set_xlim(-0.6, n - 0.4)
+            eje_c.set_ylim(0, 1)
+            if result.feasible:
+                m.text(ex - (izq - 0.2 if reporte else 0.0), tope + 0.1, t("duct.no_costs", lang),
+                       6.6, st.muted, italic=True, va='center', on=eje_c)
+            else:
+                m.text(ex - (izq - 0.2 if reporte else 0.0), tope + 0.1, t("duct.no_option", lang),
+                       7.2, tinta_rechazo, weight='semibold', va='center', on=eje_c)
+
+        panel(eje_p, [op.pressure_drop_pa for op in ops], t("axis.pressure_drop", lang))
+        serie(eje_p, [op.pressure_drop_pa for op in ops], hidraulica, t("pressure_drop", lang))
+
+        velocidades = [op.velocity_mps for op in ops]
+        # el nombre del límite va a la izquierda, del lado que las opciones dejan libre
+        debajo = limite is not None and bool(ops) and velocidades[0] > limite
+        justo = debajo and limite <= 1.3 * min(velocidades)
+        panel(eje_v, velocidades + ([limite] if limite else []), t("duct.velocity_axis", lang),
+              ultimo=True, bajo=3.0 if justo else 1.8)
+        serie(eje_v, velocidades, hidraulica, t("duct.velocity", lang))
+        if limite is not None:
+            rotulo = t("duct.max_velocity", lang, velocity=limite)
+            eje_v.axhspan(limite, eje_v.get_ylim()[1], facecolor=st.alert, alpha=0.08,
+                          linewidth=0, zorder=0.6)
+            eje_v.plot([-0.6, n - 0.4], [limite, limite], color=st.alert, linewidth=0.9 * k,
+                       linestyle=(0, (3, 2.5)), label=rotulo, zorder=2.5)
+            eje_v.annotate(rotulo, (0.0, limite), xycoords=eje_v.get_yaxis_transform(),
+                           xytext=(3 * k, -3 * k if debajo else 3 * k),
+                           textcoords='offset points', ha='left',
+                           va='top' if debajo else 'bottom', fontsize=5.8 * k,
+                           color=tinta_rechazo, **m.font())
+
+        # Renglón de arriba: la opción elegida y el motivo de las rechazadas
+        tope_nota = x + w - (0.1 if reporte else 0.0)
+        hasta = tope_nota
+        if elegido is not None:
+            texto = t("duct.selected", lang, diameter=ops[elegido].diameter_m)
+            medio = m.measure(texto, 6.4, weight='bold') / 2 + 0.07
+            cx = min(max(columna(elegido), ex + medio), tope_nota - medio)
+            hasta = cx - medio - 0.08
+            if reporte:
+                m.pill(cx, y_nota, texto, destacado, size=6.2, on=eje_c)
+            else:
+                m.text(cx, y_nota, texto, 6.4, m.legible(destacado), weight='bold', ha='center',
+                       va='center', on=eje_c)
+        for i0, i1, motivo in tramos:
+            x0, x1 = columna(i0) - paso / 2 + 0.05, columna(i1) + paso / 2 - 0.05
+            x1 = min(x1, hasta)
+            if x1 <= x0:
+                continue
+            claves = ([f"duct.rejected_{motivo}"] if motivo != "other" else []) + ["duct.rejected"]
+            rotulo = next((s for s in (t(c, lang) for c in claves)
+                           if m.measure(s, 6.2) <= x1 - x0), "")
+            if rotulo:
+                m.text(x0, y_nota, rotulo, 6.2, tinta_rechazo, va='center')
+            m.rule(x0, x1, y_nota - 0.11, _mix(st.alert, fondo, 0.55), 0.9)
+
+        # Panel lateral: la lectura de la opción elegida
+        sx, sy, sw, sh = m.side
+        if reporte:
+            alto = min(1.0, 0.5 * (sh - 0.1))
+            m.stat(sx, sy + sh - alto, sw, alto, t("duct.selected_label", lang),
+                   [(cifra, "m" if elegido is not None else "")], [cuenta],
+                   big=28 * min(1.0, alto / 1.0))
+            if ficha:
+                alto_t = min(sh - alto - 0.1, 0.27 * len(ficha) + 0.12)
+                m.table(sx, sy + sh - alto - 0.1 - alto_t, sw, alto_t, ficha)
+        else:
+            tope_s = sy + sh
+            m.text(sx, tope_s - 0.03, t("duct.selected_label", lang).upper(), 6.4, st.muted,
+                   weight='semibold', va='top', max_w=sw)
+            unidad = m.measure("m", 10, italic=True) + 0.1 if elegido is not None else 0.0
+            numero = m.text(sx - 0.02, tope_s - 0.66, cifra, 32, st.text,
+                            weight='bold' if elegido is not None else 'light',
+                            max_w=sw - unidad)
+            if elegido is not None:
+                m.text(sx + m.width(numero) + 0.05, tope_s - 0.66, "m", 10, st.text, italic=True)
+            m.text(sx, tope_s - 0.86, cuenta, 7.0, st.muted, max_w=sw)
+            if ficha:
+                alto_t = min(0.23 * len(ficha), tope_s - 0.98 - sy)
+                m.table(sx, tope_s - 0.98 - alto_t, sw, alto_t, ficha, tone=None, step=0.23,
+                        size=6.8)
+
+    criterio = t("duct.economic" if economico else "duct.technical", lang)
+    bajada = t("duct.subtitle_costs" if con_costos else "duct.subtitle", lang)
+    m = Frame(style, figsize, pintar, eyebrow=f"{t('duct.eyebrow', lang)}  ·  {criterio}",
+              title=title, subtitle=bajada if reporte else f"{criterio}  ·  {bajada}",
+              cite=f"{result.selection_criterion} · {result.biblio_ref}",
+              side=1.62 if reporte else 1.7)
+    return m.fig, (devueltos['cost'], devueltos['vel'])
 
 
 __all__ = [

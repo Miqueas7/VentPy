@@ -71,7 +71,7 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (332 C++ tests and 476 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (332 C++ tests and 1144 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
 > **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](CHANGELOG.md).
 >
@@ -228,6 +228,12 @@ inp.altitude_masl = 4200.0
 result = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
 fig, ax = viz.plot_flow_comparison(result)
 viz.savefig("demand.png", fig=fig, width_cm=16)   # 16 cm wide, 300 dpi: an A4 page in Word
+```
+
+The charts come in two themes, `VentPyStyle.report()` (the default) and `VentPyStyle.editorial()`, and the colours are set by role, so one line gives them the colours of your company:
+
+```python
+viz.set_default_style(viz.VentPyStyle.report(primary="#1C1917", accent="#C2410C"))
 ```
 
 [`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) builds all 21 charts from the cases of examples 1 to 5. Chart rendering requires `matplotlib`, included in the `viz` extra (`pip install ventpy[viz]`).
