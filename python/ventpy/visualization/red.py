@@ -13,8 +13,13 @@ from ._base import (
     _check_matplotlib,
     _check_numpy,
     _cite,
+    _halo,
+    _name_lines,
     _no_data,
     _style_axes,
+    _styled,
+    _ticks,
+    _title,
     np,
     plt,
 )
@@ -23,6 +28,7 @@ from ._i18n import CIRCLE, TEXTS, t
 _GRIS = '#9E9E9E'
 
 
+@_styled
 def plot_system_curves(
     resistances: Dict[str, float],
     q_max_m3min: float,
@@ -37,7 +43,6 @@ def plot_system_curves(
     lang: str = "en",
 ) -> Tuple[Any, Any]:
     """Curves P = R·(Q/60)² for several resistances (Ns²/m⁸), with an optional fan curve."""
-    _check_matplotlib()
     _check_numpy()
     if q_max_m3min <= 0:
         raise ValueError("q_max_m3min must be positive")
@@ -49,21 +54,23 @@ def plot_system_curves(
     fig, ax = _axes(ax, figsize, style)
     qs = np.linspace(0, q_max_m3min, num_points)
     for etiqueta, r in resistances.items():
-        ax.plot(qs, r * (qs / 60) ** 2, linewidth=2, label=f"{etiqueta} (R = {r:g})")
+        ax.plot(qs, r * (qs / 60) ** 2, linewidth=1.8, label=f"{etiqueta} (R = {r:g})")
     if fan_curve is not None:
         rho = air_density_kg_m3 or fan_curve.rated_density_kg_m3
         cat = [p.q_m3min for p in fan_curve.points]
         qf = np.linspace(min(cat), max(cat), num_points)
         ax.plot(qf, [FanCalculator.pressure_at(fan_curve, float(q), rho) for q in qf],
-                color=style.colors['total'], linewidth=2.5,
+                color=style.colors['total'], linewidth=3,
                 label=t("system.fan", lang, fan_id=fan_curve.fan_id, density=rho))
-    _style_axes(ax, style, title, t("axis.airflow", lang), t("axis.pressure", lang))
+    _style_axes(ax, style, title, t("axis.airflow", lang), t("axis.pressure", lang),
+                grid="both")
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
-    ax.legend(fontsize=style.legend_fontsize)
+    _name_lines(ax, style)
     return fig, ax
 
 
+@_styled
 def plot_pressure_losses(
     results: Any,
     top: Optional[int] = None,
@@ -80,7 +87,6 @@ def plot_pressure_losses(
     of ``AirwayResistanceResult``: stacked friction and shock bars per working (ΔP split
     by r_friction / r_total and r_shock / r_total).
     """
-    _check_matplotlib()
     if title is None:
         title = t("losses.title", lang)
     fig, ax = _axes(ax, figsize, style)
@@ -91,17 +97,31 @@ def plot_pressure_losses(
             _no_data(ax, lang)
             return fig, ax
         xs = list(range(len(filas)))
-        ax.bar(xs, [f[0] for f in filas], color=style.colors['personnel'],
-               edgecolor=style.bar_edgecolor, label=t("pressure_drop", lang))
-        ax.set_xticks(xs)
-        ax.set_xticklabels([f[1] for f in filas], rotation=30, ha='right')
+        barras = ax.bar(xs, [f[0] for f in filas], width=0.62, color=style.colors['personnel'],
+                        edgecolor=style.bar_edgecolor, linewidth=style.bar_linewidth,
+                        label=t("pressure_drop", lang))
         total = sum(abs(b.pressure_drop_pa) for b in results.branches)
+        if len(filas) <= 10:
+            for barra in barras:
+                if barra.get_height() >= 0.08 * total:   # dentro solo si cabe
+                    ax.annotate(f"{barra.get_height():.0f}",
+                                xy=(barra.get_x() + barra.get_width() / 2, 0), xytext=(0, 4),
+                                textcoords='offset points', ha='center', va='bottom',
+                                fontsize=style.tick_fontsize, color='#FFFFFF',
+                                fontweight='bold')
+        ax.set_xticks(xs)
+        _categorias(ax, style, [f[1] for f in filas])
         acumulado = np.cumsum([f[0] for f in filas]) / total * 100
         ax2 = ax.twinx()
-        ax2.plot(xs, acumulado, marker=CIRCLE, linestyle='-', color=style.colors['dust'],
+        ax2.plot(xs, acumulado, marker=CIRCLE, linestyle='-', color=style.colors['governing'],
                  label=t("losses.cumulative", lang))
-        ax2.set_ylim(0, 105)
+        # Pareto: las dos escalas coinciden (el total de la izquierda es el 100 % de la
+        # derecha), así el primer punto cae sobre la punta de la primera barra
+        ax.set_ylim(0, 1.06 * total)
+        ax2.set_ylim(0, 106)
         ax2.set_ylabel(t("losses.cumulative", lang), fontsize=style.label_fontsize)
+        ax2.spines['bottom'].set_visible(False)
+        _ticks(ax2, style)
         _cite(fig, results.biblio_ref, style)
     else:
         rs = list(results)
@@ -111,15 +131,30 @@ def plot_pressure_losses(
         xs = list(range(len(rs)))
         friccion = [r.pressure_drop_pa * r.r_friction / r.r_total for r in rs]
         choque = [r.pressure_drop_pa * r.r_shock / r.r_total for r in rs]
-        ax.bar(xs, friccion, color=style.colors['personnel'], edgecolor=style.bar_edgecolor,
+        ancho = min(0.62, 0.25 + 0.1 * len(rs))   # una sola labor no llena el eje
+        ax.bar(xs, friccion, width=ancho, color=style.colors['personnel'],
+               edgecolor=style.bar_edgecolor, linewidth=style.bar_linewidth,
                label=t("losses.friction", lang))
-        ax.bar(xs, choque, bottom=friccion, color=style.colors['blasting'],
-               edgecolor=style.bar_edgecolor, label=t("losses.shock", lang))
+        ax.bar(xs, choque, width=ancho, bottom=friccion, color=style.colors['governing'],
+               edgecolor=style.bar_edgecolor, linewidth=style.bar_linewidth,
+               label=t("losses.shock", lang))
         ax.set_xticks(xs)
-        ax.set_xticklabels([r.airway_id for r in rs], rotation=30, ha='right')
-        ax.legend(fontsize=style.legend_fontsize)
+        ax.set_xlim(-0.8, len(rs) - 0.2)
+        _categorias(ax, style, [r.airway_id for r in rs])
+        ax.legend(fontsize=style.legend_fontsize, handlelength=1.2)
     _style_axes(ax, style, title, '', t("axis.pressure_drop", lang))
     return fig, ax
+
+
+def _categorias(ax, style: VentPyStyle, nombres: Sequence[str]) -> None:
+    """Category names upright while they fit; tilted when there are many or they are long."""
+    largo = max((len(n) for n in nombres), default=0)
+    if len(nombres) * (largo + 2) <= 70:
+        ax.set_xticklabels(nombres)
+    else:
+        ax.set_xticklabels(nombres, rotation=30, ha='right', rotation_mode='anchor')
+    for etiqueta in ax.get_xticklabels():
+        etiqueta.set_color(style.text_color)
 
 
 _SALIDA = "\0exit"   # copia del nodo raíz donde llega el aire de retorno
@@ -187,6 +222,11 @@ def _tapa_un_nodo(pos, a: str, z: str, holgura: float = 0.2) -> bool:
     return False
 
 
+def _formato(v: float) -> str:
+    """Branch value next to its name: no decimals from 100 on."""
+    return f"{v:.0f}" if abs(v) >= 100 else f"{v:.3g}"
+
+
 _COLOR_BY = {
     'velocity': ('axis.velocity_mpm', lambda b: b.velocity_mps * 60 if b.velocity_mps > 0 else None),
     'q': ('axis.airflow', lambda b: abs(b.q_m3min)),
@@ -194,6 +234,7 @@ _COLOR_BY = {
 }
 
 
+@_styled
 def plot_network(
     result: Any,
     coordinates: Optional[Dict[str, Tuple[float, float]]] = None,
@@ -215,14 +256,12 @@ def plot_network(
     returning to ``root`` arrives at a copy of it on the right. Without ``root``, the node
     named "surface" or "superficie" is used, or else the start of the first branch.
     """
-    _check_matplotlib()
     if color_by not in _COLOR_BY:
         raise ValueError(f"color_by must be one of {sorted(_COLOR_BY)}")
     if title is None:
         title = t("network.title", lang)
-    from matplotlib import colormaps
     from matplotlib.cm import ScalarMappable
-    from matplotlib.colors import Normalize
+    from matplotlib.colors import LinearSegmentedColormap, Normalize
     from matplotlib.patches import FancyArrowPatch
 
     ramales = list(result.branches)
@@ -256,7 +295,8 @@ def plot_network(
     norma = Normalize(min(conocidos), max(conocidos)) if conocidos else Normalize(0, 1)
     if conocidos and norma.vmin == norma.vmax:
         norma = Normalize(norma.vmin - 1, norma.vmax + 1)
-    mapa = colormaps['viridis']
+    # un solo tono, de claro a oscuro: se lee igual impreso en grises
+    mapa = LinearSegmentedColormap.from_list('ventpy', style.altitude_colors)
     q_max = max(abs(b.q_m3min) for b in ramales) or 1.0
 
     # Ramales paralelos entre el mismo par de puntos dibujados: cada uno con su curvatura
@@ -278,7 +318,7 @@ def plot_network(
             con_aviso = len(b.warnings) > 0
             flecha = FancyArrowPatch(pos[a], pos[z], connectionstyle=f"arc3,rad={rad}",
                                      arrowstyle='-|>', mutation_scale=18, shrinkA=14,
-                                     shrinkB=14, linewidth=1 + 6 * abs(b.q_m3min) / q_max,
+                                     shrinkB=14, linewidth=1.5 + 5 * abs(b.q_m3min) / q_max,
                                      color=color, linestyle='--' if con_aviso else '-',
                                      zorder=2)
             flecha.set_gid(b.branch_id)
@@ -296,28 +336,46 @@ def plot_network(
                         fontweight='bold' if con_aviso else 'normal',
                         bbox=dict(boxstyle='round,pad=0.15', facecolor='white', alpha=0.85,
                               edgecolor=rojo if con_aviso else 'none'))
+            if v is not None:
+                # el valor que da el color, bajo el nombre: el esquema se lee sin la escala
+                ax.annotate(_formato(v), xy=((x1 + x2) / 2 + 0.5 * rad * (y2 - y1),
+                                             (y1 + y2) / 2 - 0.5 * rad * (x2 - x1)),
+                            # recto: al otro lado de la línea; curvo: más afuera que el nombre
+                            xytext=(desvio[0], 10 if rad * (x2 - x1) < 0 else -10),
+                            textcoords='offset points', fontsize=7.5, ha='center',
+                            va='center', zorder=4, color=style.muted_text_color,
+                            bbox=dict(boxstyle='round,pad=0.1', facecolor='white',
+                                      alpha=0.85, edgecolor='none'))
 
     xs = [p[0] for p in pos.values()]
     ys = [p[1] for p in pos.values()]
-    ax.scatter(xs, ys, s=320, color='white', edgecolors=style.text_color, zorder=3)
+    ax.scatter(xs, ys, s=340, color='white', edgecolors=style.colors['total'], linewidths=1.4,
+               zorder=3)
     for n, (x, y) in pos.items():
         ax.text(x, y, raiz if n == _SALIDA else n, ha='center', va='center', fontsize=8,
-                fontweight='bold', zorder=5)
+                fontweight='bold', zorder=5, color=style.colors['total'])
     margen_x = max(0.5, 0.1 * (max(xs) - min(xs)))
     margen_y = max(0.6, 0.15 * (max(ys) - min(ys)))
     ax.set_xlim(min(xs) - margen_x, max(xs) + margen_x)
     ax.set_ylim(min(ys) - margen_y, max(ys) + margen_y)
     ax.set_xticks([])
     ax.set_yticks([])
+    for borde in ax.spines.values():   # es un esquema, no un gráfico con ejes
+        borde.set_visible(False)
     if conocidos:
-        fig.colorbar(ScalarMappable(norm=norma, cmap=mapa), ax=ax, label=etiqueta)
+        barra = fig.colorbar(ScalarMappable(norm=norma, cmap=mapa), ax=ax, shrink=0.6,
+                             aspect=18, pad=0.02)
+        barra.set_label(etiqueta, fontsize=style.label_fontsize)
+        barra.outline.set_visible(False)
+        _ticks(barra.ax, style)
     if not result.converged:
         title += t("network.not_converged", lang)
-    ax.set_title(title, fontsize=style.title_fontsize, fontweight='bold')
+    _title(ax, style, title)
     _cite(fig, result.biblio_ref, style)
     return fig, ax
 
 
+@_styled
 def plot_pressure_profile(
     result: Any,
     path: Sequence[str],
@@ -333,7 +391,6 @@ def plot_pressure_profile(
     Each segment subtracts its drop in the path direction and adds its fan pressure.
     Between two nodes with several branches, the one with the largest airflow is taken.
     """
-    _check_matplotlib()
     if len(path) < 2:
         raise ValueError("the path needs at least two nodes")
     if title is None:
@@ -348,11 +405,24 @@ def plot_pressure_profile(
         acumulado.append(acumulado[-1] + signo * (b.fan_pressure_pa - b.pressure_drop_pa))
     fig, ax = _axes(ax, figsize, style)
     xs = list(range(len(path)))
-    ax.plot(xs, acumulado, marker=CIRCLE, linestyle='-', color=style.colors['total'], linewidth=2)
-    ax.axhline(0, color=style.text_color, linewidth=0.8, linestyle=':')
+    ax.plot(xs, acumulado, marker=CIRCLE, linestyle='-', color=style.colors['total'],
+            linewidth=2, markersize=7)
+    ax.fill_between(xs, 0, acumulado, color=style.colors['total'], alpha=0.08, linewidth=0)
+    ax.axhline(0, color=style.axis_color, linewidth=0.8)
+    if len(path) <= 12:
+        for x, p in zip(xs, acumulado):
+            arriba = p > -0.5
+            _halo(ax.annotate(f"{round(p) + 0:d}", xy=(x, p), xytext=(0, 8 if arriba else -8),
+                              textcoords='offset points', ha='center',
+                              va='bottom' if arriba else 'top', fontsize=style.tick_fontsize,
+                              color=style.text_color), style)
     ax.set_xticks(xs)
     ax.set_xticklabels(list(path))
+    for etiqueta in ax.get_xticklabels():
+        etiqueta.set_color(style.text_color)
     _style_axes(ax, style, title, t("profile.node_axis", lang), t("profile.pressure_axis", lang))
+    ax.spines['bottom'].set_visible(False)
+    ax.margins(y=0.15)
     _cite(fig, result.biblio_ref, style)
     return fig, ax
 

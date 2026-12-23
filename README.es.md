@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (332 pruebas en C++ y 473 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (332 pruebas en C++ y 476 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](CHANGELOG.md).
 >

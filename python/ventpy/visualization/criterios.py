@@ -6,6 +6,7 @@ it when they finish (VentPy parameter objects cannot be copied).
 
 from __future__ import annotations
 
+import textwrap
 import warnings
 from contextlib import contextmanager
 from typing import Any, Callable, List, Optional, Sequence, Tuple
@@ -28,8 +29,17 @@ from ._base import (
     _axes,
     _check_matplotlib,
     _cite,
+    _figure,
+    _halo,
+    _log_scale,
+    _name_lines,
     _no_data,
+    _own,
+    _reference,
     _style_axes,
+    _styled,
+    _suptitle,
+    _title,
     plt,
     standard_label,
 )
@@ -60,7 +70,7 @@ def _barrer(obj, campo: str, valores: Sequence[float], calcular: Callable[[], An
             xs.append(v)
     return xs, resultados
 
-
+@_styled
 def plot_blasting_flow_vs_time(
     params: Any,
     config: Any,
@@ -73,7 +83,6 @@ def plot_blasting_flow_vs_time(
     lang: str = "en",
 ) -> Tuple[Any, Any]:
     """Blasting airflow (total, for CO and for NOx) against the dilution time."""
-    _check_matplotlib()
     if title is None:
         title = t("blasting.title", lang)
     if times_min is None:
@@ -84,21 +93,24 @@ def plot_blasting_flow_vs_time(
     fig, ax = _axes(ax, figsize, style)
     if not rs:
         _no_data(ax, lang)
-    ax.plot(xs, [r.q_blasting for r in rs], color=style.colors['blasting'], linewidth=2.5,
-            label=t("blasting.q", lang))
-    ax.plot(xs, [r.q_for_co_dilution for r in rs], linestyle='--', color='#6C757D',
-            label=t("blasting.co", lang))
-    ax.plot(xs, [r.q_for_nox_dilution for r in rs], linestyle=':', color='#3B1F2B',
-            label=t("blasting.nox", lang))
-    ax.axvline(config.max_dilution_time, color=style.status_colors['deficit'], linewidth=1,
-               label=t("blasting.max_time", lang, minutes=config.max_dilution_time))
+    # el caudal de voladura es el mayor de los dos: va grueso y debajo
+    ax.plot(xs, [r.q_blasting for r in rs], color=style.colors['governing'], linewidth=4,
+            alpha=0.55, label=t("blasting.q", lang))
+    ax.plot(xs, [r.q_for_co_dilution for r in rs], linestyle=(0, (4, 2)), linewidth=1.6,
+            color=style.colors['personnel'], label=t("blasting.co", lang))
+    ax.plot(xs, [r.q_for_nox_dilution for r in rs], linestyle=(0, (1, 2)), linewidth=1.6,
+            color=style.colors['total'], label=t("blasting.nox", lang))
     _style_axes(ax, style, title, t("blasting.time_axis", lang), t("axis.airflow", lang))
+    _reference(ax, style, config.max_dilution_time,
+               t("blasting.max_time", lang, minutes=config.max_dilution_time), vertical=True,
+               note=_own(ax))
     ax.set_ylim(bottom=0)
-    ax.legend(fontsize=style.legend_fontsize)
+    _name_lines(ax, style)
     _cite(fig, rs[-1].regulation_ref if rs else config.standard_name, style)
     return fig, ax
 
 
+@_styled
 def plot_dust_flow(
     params: Any,
     config: Any,
@@ -112,15 +124,13 @@ def plot_dust_flow(
 ) -> Tuple[Any, Tuple[Any, Any]]:
     """Dust airflow against the suppression efficiency (standard of ``config``) and
     against the silica content (the four standards)."""
-    _check_matplotlib()
     if title is None:
         title = t("dust.title", lang)
     efficiencies = efficiencies if efficiencies is not None else [i / 10 for i in range(10)]
     silica_percents = (silica_percents if silica_percents is not None
                        else [float(i) for i in range(21)])
-    fig, (ax_ef, ax_si) = plt.subplots(1, 2, figsize=figsize, layout='constrained',
-                                       facecolor=style.figure_facecolor)
-    fig.suptitle(title, fontsize=style.title_fontsize, fontweight='bold')
+    fig, (ax_ef, ax_si) = _figure(style, figsize, 1, 2)
+    _suptitle(fig, style, title)
 
     xs_ef, ys = [], []
     with _restaurar(params, 'water_suppression'), _restaurar(params, 'suppression_efficiency'):
@@ -134,10 +144,11 @@ def plot_dust_flow(
                               stacklevel=2)
                 continue
             xs_ef.append(ef)
-    ax_ef.plot([100 * e for e in xs_ef], ys, color=style.colors['dust'], linewidth=2,
-               marker=CIRCLE, label=standard_label(config.standard, lang=lang))
+    ax_ef.plot([100 * e for e in xs_ef], ys, linewidth=2, marker=CIRCLE,
+               color=style.standard_colors.get(config.standard, style.colors['dust']),
+               label=standard_label(config.standard, lang=lang))
     _style_axes(ax_ef, style, t("dust.by_suppression", lang), t("dust.suppression_axis", lang),
-                t("axis.airflow", lang))
+                t("axis.airflow", lang), title_size=style.label_fontsize + 1)
 
     citas = []
     for s in ALL_STANDARDS:
@@ -149,15 +160,15 @@ def plot_dust_flow(
         if rs:
             citas.append(f"{standard_label(s, lang=lang)}: {rs[-1].regulation_ref}")
     _style_axes(ax_si, style, t("dust.by_silica", lang), t("dust.silica_axis", lang),
-                t("axis.airflow", lang))
+                t("axis.airflow", lang), title_size=style.label_fontsize + 1)
     for ax in (ax_ef, ax_si):
-        ax.title.set_fontsize(style.label_fontsize)
         ax.set_ylim(bottom=0)
-        ax.legend(fontsize=style.legend_fontsize)
+        _name_lines(ax, style)
     _cite(fig, " · ".join(citas), style)
     return fig, (ax_ef, ax_si)
 
 
+@_styled
 def plot_thermal_flow_vs_temperature(
     params: Any,
     atm: Any,
@@ -171,7 +182,6 @@ def plot_thermal_flow_vs_temperature(
     lang: str = "en",
 ) -> Tuple[Any, Any]:
     """Thermal airflow against the intake air temperature (sweeps ``atm.dry_bulb_temp_c``)."""
-    _check_matplotlib()
     if title is None:
         title = t("thermal.title", lang)
     temps_c = temps_c if temps_c is not None else [float(t) for t in range(10, 33)]
@@ -187,23 +197,37 @@ def plot_thermal_flow_vs_temperature(
     no = [r for r in rs if any("INFEASIBLE" in w for w in r.warnings)]
     ok = [r for r in rs if r not in no]
     ax.plot([r.inlet_temp_c for r in ok], [r.q_thermal for r in ok],
-            color=style.colors['thermal'], linewidth=2, marker=CIRCLE, markersize=3)
-    ax.axvspan(24, 29, color=style.status_colors['near'], alpha=0.15, label='24–29 °C')
+            color=style.colors['total'], linewidth=2, marker=CIRCLE, markersize=5)
+    ax.axvspan(24, 29, color=style.status_colors['near'], alpha=0.14, linewidth=0,
+               label='24–29 °C')
+    arriba = dict(xycoords=ax.get_xaxis_transform(), textcoords='offset points',
+                  ha='center', va='top', fontsize=style.tick_fontsize - 1)
+    _halo(ax.annotate('24–29 °C', xy=(26.5, 0.0), xytext=(0, 5),
+                      color=style.muted_text_color, **{**arriba, 'va': 'bottom'}), style)
     if no:
         # medio paso a cada lado, para que un solo punto infactible también se vea
         ts = sorted(r.inlet_temp_c for r in rs)
         medio = (ts[-1] - ts[0]) / (len(ts) - 1) / 2 if len(ts) > 1 else 0.5
-        ax.axvspan(min(r.inlet_temp_c for r in no) - medio,
-                   max(r.inlet_temp_c for r in no) + medio,
-                   facecolor='none', edgecolor=style.status_colors['deficit'], hatch='//',
-                   linewidth=0, label=t("thermal.unreachable", lang))
+        desde = min(r.inlet_temp_c for r in no) - medio
+        hasta = max(r.inlet_temp_c for r in no) + medio
+        ax.axvspan(desde, hasta, facecolor='none', edgecolor=style.status_colors['deficit'],
+                   hatch='///', linewidth=0, alpha=0.45,
+                   label=t("thermal.unreachable", lang))
+        nota = ax.annotate(textwrap.fill(t("thermal.unreachable", lang), 18),
+                           xy=((desde + hasta) / 2, 0.55), xytext=(0, 0),
+                           color=style.status_colors['deficit'], fontweight='bold',
+                           **{**arriba, 'va': 'center', 'fontsize': style.tick_fontsize})
+        nota.set_bbox(dict(facecolor=style.axes_facecolor, edgecolor='none', alpha=0.9,
+                           pad=3))
     _style_axes(ax, style, title, t("thermal.inlet_axis", lang), t("axis.airflow", lang))
     ax.set_ylim(bottom=0)
-    ax.legend(fontsize=style.legend_fontsize)
+    if not _own(ax):
+        ax.legend(fontsize=style.legend_fontsize)
     _cite(fig, ok[-1].regulation_ref if ok else config.standard_name, style)
     return fig, ax
 
 
+@_styled
 def plot_leakage(
     ventilation_input: Any,
     config: Any,
@@ -216,7 +240,6 @@ def plot_leakage(
     lang: str = "en",
 ) -> Tuple[Any, Any]:
     """Airflow required at the face and at the fan against the leakage factor."""
-    _check_matplotlib()
     if title is None:
         title = t("leakage.title", lang)
     if ventilation_input.duct_params is not None:
@@ -232,15 +255,22 @@ def plot_leakage(
     fig, ax = _axes(ax, figsize, style)
     if not rs:
         _no_data(ax, lang)
-    ax.plot(pct, q_fan, color=style.colors['total'], linewidth=2,
+    ax.plot(pct, q_fan, color=style.colors['total'], linewidth=2.4,
             label=t("leakage.q_fan", lang))
-    ax.plot(pct, q_req, color=style.colors['governing'], linestyle='--', linewidth=2,
+    ax.plot(pct, q_req, color=style.colors['governing'], linestyle=(0, (4, 2)), linewidth=1.8,
             label=t("leakage.q_required", lang))
-    ax.fill_between(pct, q_req, q_fan, color=style.colors['leakage'], alpha=0.35,
+    ax.fill_between(pct, q_req, q_fan, color=style.colors['leakage'], alpha=0.22, linewidth=0,
                     label=t("leakage", lang))
     _style_axes(ax, style, title, t("leakage.factor_axis", lang), t("axis.airflow", lang))
     ax.set_ylim(bottom=0)
-    ax.legend(fontsize=style.legend_fontsize)
+    if rs and _own(ax):
+        # las fugas son la cuña entre las dos líneas: se nombra dentro
+        i = (3 * len(pct)) // 4
+        ax.annotate(t("leakage", lang), xy=(pct[i], (q_req[i] + q_fan[i]) / 2), ha='center',
+                    va='center', fontsize=style.tick_fontsize, color=style.muted_text_color)
+        _name_lines(ax, style, lines=ax.get_lines()[:2])
+    elif rs:
+        ax.legend(fontsize=style.legend_fontsize)
     _cite(fig, config.standard_name, style)
     return fig, ax
 
@@ -249,6 +279,7 @@ _LIMITES = ('twa_8h', 'stel', 'ceiling')
 _UNIDADES = {ConcentrationUnit.PPM: 'gas.ppm', ConcentrationUnit.PercentVolume: 'gas.pct_volume'}
 
 
+@_styled
 def plot_gas_limits(
     standards: Sequence[Any] = ALL_STANDARDS,
     gases: Optional[Sequence[Any]] = None,
@@ -259,12 +290,12 @@ def plot_gas_limits(
     *,
     lang: str = "en",
 ) -> Tuple[Any, List[Any]]:
-    """Bars grouped by gas, one per standard; one panel per unit, logarithmic scale.
+    """Bars grouped by gas, one per standard; one panel per unit.
 
+    The scale is logarithmic when the limits of a panel span several orders of magnitude.
     ``limit`` picks the limit: ``twa_8h``, ``stel`` or ``ceiling``. Oxygen is drawn with its
     minimum (``floor_min``), the only limit it has. Without a value: "n/a" ("s/v" in Spanish).
     """
-    _check_matplotlib()
     if limit not in _LIMITES:
         raise ValueError(f"limit must be one of {sorted(_LIMITES)}")
     if title is None:
@@ -274,15 +305,15 @@ def plot_gas_limits(
     por_unidad = {}
     for g in gases:
         por_unidad.setdefault(lmp_for(standards[0], g).unit, []).append(g)
-    anchos = [len(v) for v in por_unidad.values()]
-    fig, axes = plt.subplots(1, len(por_unidad), figsize=figsize, layout='constrained',
-                             facecolor=style.figure_facecolor,
-                             gridspec_kw={'width_ratios': anchos}, squeeze=False)
+    # un panel de un solo gas no baja de este ancho: caben su título y su eje
+    anchos = [max(len(v), 1.8) for v in por_unidad.values()]
+    fig, axes = _figure(style, figsize, 1, len(por_unidad),
+                        gridspec_kw={'width_ratios': anchos}, squeeze=False)
     axes = list(axes[0])
-    fig.suptitle(f"{title} ({t('gas.' + limit, lang)})", fontsize=style.title_fontsize,
-                 fontweight='bold')
+    _suptitle(fig, style, f"{title} ({t('gas.' + limit, lang)})")
     ancho = 0.8 / len(standards)
     for ax, (unidad, gs) in zip(axes, por_unidad.items()):
+        valores = []
         for j, s in enumerate(standards):
             for i, g in enumerate(gs):
                 lim = lmp_for(s, g)
@@ -290,23 +321,35 @@ def plot_gas_limits(
                 x = i - 0.4 + ancho * (j + 0.5)
                 if valor is None:
                     ax.text(x, 0.02, t("gas.no_value", lang), rotation=90, ha='center', va='bottom',
-                            fontsize=7, transform=ax.get_xaxis_transform())
+                            fontsize=7, color=style.muted_text_color,
+                            transform=ax.get_xaxis_transform())
                     continue
+                valores.append(valor)
                 ax.bar(x, valor, width=ancho, color=style.standard_colors.get(s),
-                       edgecolor=style.bar_edgecolor, linewidth=0.5,
+                       edgecolor=style.bar_edgecolor, linewidth=style.bar_linewidth,
                        label=f"{standard_label(s, lang=lang)}:{g.name}")
-        ax.set_yscale('log')
+                if len(gs) == 1:
+                    ax.annotate(f"{valor:g}", xy=(x, valor), xytext=(0, 2),
+                                textcoords='offset points', ha='center', va='bottom',
+                                fontsize=style.tick_fontsize - 2, color=style.text_color)
         ax.set_xticks(range(len(gs)))
         ax.set_xticklabels([g.name for g in gs])
         _style_axes(ax, style, '', '',
                     t(_UNIDADES[unidad], lang) if unidad in _UNIDADES else str(unidad))
+        positivos = [v for v in valores if v > 0]
+        if positivos and max(positivos) / min(positivos) > 50:
+            _log_scale(ax.yaxis)
+        for etiqueta in ax.get_xticklabels():
+            etiqueta.set_color(style.text_color)
         if gs == [GasType.O2]:
-            ax.set_title(t("gas.minimum", lang), fontsize=style.label_fontsize)
-    # Leyenda: una entrada por norma
+            _title(ax, style, t("gas.minimum", lang), style.label_fontsize + 1)
+    # Leyenda: una entrada por norma, en una fila sobre el primer panel
     from matplotlib.patches import Patch
     axes[0].legend(handles=[Patch(color=style.standard_colors.get(s),
                                   label=standard_label(s, lang=lang))
-                            for s in standards], fontsize=style.legend_fontsize)
+                            for s in standards], fontsize=style.legend_fontsize,
+                   loc='lower left', bbox_to_anchor=(0.0, 1.0), ncols=len(standards),
+                   frameon=False, borderaxespad=0.2, columnspacing=1.2, handlelength=1.2)
     _cite(fig, " · ".join(RegulatoryConfig.for_standard(s).standard_name for s in standards),
           style)
     return fig, axes

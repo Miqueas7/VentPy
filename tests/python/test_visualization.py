@@ -83,7 +83,8 @@ def test_extract_incluye_anexo_38(viz):
     assert etiquetas["timber"] == "Madera (Q_Ma)"
     assert etiquetas["diesel"] == "Diésel (Q_Eq)"
     fig, ax = viz.plot_flow_comparison(r, lang="es")
-    assert "Madera (Q_Ma)" in [t.get_text() for t in ax.get_xticklabels()]
+    # barras horizontales: los nombres de los términos van en el eje vertical
+    assert "Madera (Q_Ma)" in [t.get_text() for t in ax.get_yticklabels()]
 
 
 def _linea(ax, etiqueta):
@@ -683,13 +684,63 @@ def test_velocidad_minima_aparece_cuando_gobierna(viz):
     r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
     assert r.governing_factor == "minimum air velocity (Q_Vel)"
     fig, ax = viz.plot_flow_comparison(r)
-    assert "Minimum velocity (Q_Vel)" in [t.get_text() for t in ax.get_xticklabels()]
+    assert "Minimum velocity (Q_Vel)" in [t.get_text() for t in ax.get_yticklabels()]
     assert "Velocidad mínima (Q_Vel)" in viz.generate_html_report(r, lang="es")
     # sin el término, la barra no aparece
     fig, ax = viz.plot_flow_comparison(
         ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
             _entrada_base()))
-    assert "Minimum velocity (Q_Vel)" not in [t.get_text() for t in ax.get_xticklabels()]
+    assert "Minimum velocity (Q_Vel)" not in [t.get_text() for t in ax.get_yticklabels()]
+
+
+def test_el_termino_que_gobierna_se_destaca(viz):
+    from matplotlib.colors import to_rgba
+    estilo = viz.DEFAULT_STYLE
+    acento, tenue = to_rgba(estilo.colors["governing"]), to_rgba(estilo.muted_color)
+
+    def colores(resultado):
+        fig, ax = viz.plot_flow_comparison(resultado)
+        nombres = [t.get_text() for t in ax.get_yticklabels()]
+        return dict(zip(nombres, (b.get_facecolor() for b in ax.patches))), ax
+
+    # gobierna la velocidad mínima: solo esa barra lleva el acento
+    vi = ventpy.VentilationInput()
+    vi.zone_type, vi.num_workers, vi.face_area_m2 = ventpy.ZoneType.Stope, 1, 12.0
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
+    barras, ax = colores(r)
+    assert barras["Minimum velocity (Q_Vel)"] == acento
+    assert barras["Personnel (Q_Per)"] == tenue
+    assert any(f"Q_Vel = {r.q_governing_m3min:.1f}" in t.get_text() for t in ax.texts)
+    # y la distribución muestra ese término, no los que no gobiernan
+    fig, ax = viz.plot_flow_breakdown(r)
+    assert [t.get_text() for t in ax.texts if "Q_" in t.get_text()] == ["Minimum velocity (Q_Vel)"]
+    # gobierna la suma personal + diésel: las dos barras, y la velocidad queda tenue
+    vi.num_workers = 15
+    flota = ventpy.DieselFleet()
+    flota.add_equipment("Scoop", 150.0, 0.85, 0.70)
+    vi.diesel_fleet = flota
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
+    assert r.q_governing_m3min == r.q_personnel_m3min + r.q_diesel_m3min
+    barras, ax = colores(r)
+    assert barras["Personnel (Q_Per)"] == barras["Diesel (Q_Eq)"] == acento
+    assert barras["Minimum velocity (Q_Vel)"] == tenue
+    assert viz.demanda._governing_terms({"governing": 0.0, "personnel": 5.0}) == []
+
+
+def test_los_nombres_junto_a_las_lineas_no_se_pisan(viz):
+    separadas = viz._base._spread([10.0, 10.0, 11.0, 80.0], gap=12.0, low=0.0, high=100.0)
+    assert all(b - a >= 12.0 - 1e-6 for a, b in zip(sorted(separadas), sorted(separadas)[1:]))
+    assert min(separadas) >= 0.0 and separadas[3] == 80.0   # la que no estorba no se mueve
+    fig, ax = viz.plot_fan_altitude(_curva_pico())
+    viz.savefig(str(__import__("os").devnull), fig=fig, width_cm=16, dpi=60, format="png")
+    fig.canvas.draw()   # se mide a la resolución de la figura, no a la del archivo
+    r = fig.canvas.get_renderer()
+    from matplotlib.text import Text   # la caja del texto solo, sin su línea guía
+    cajas = [Text.get_window_extent(t, r) for t in ax.texts]
+    assert len(cajas) == 5
+    for i, a in enumerate(cajas):
+        assert a.x1 <= fig.bbox.x1 + 1          # ninguna se sale del lienzo
+        assert not any(a.overlaps(b) for b in cajas[i + 1:])
 
 
 # --- Antes de la 0.4.0: textos, ancho exacto, barridos vacíos y lo que faltaba ---
@@ -727,7 +778,9 @@ def test_savefig_width_cm_no_corta_etiquetas_de_figuras_sin_layout(viz, tmp_path
     viz.savefig(str(tmp_path / "c.png"), fig=fig, width_cm=16, dpi=100)
     render = fig.canvas.get_renderer()
     lienzo = fig.bbox
-    for t in ax.get_xticklabels():
+    nombres = ax.get_yticklabels()   # los nombres largos van ahora a la izquierda
+    assert "Personnel (Q_Per)" in [t.get_text() for t in nombres]
+    for t in nombres:
         caja = t.get_window_extent(render)
         assert caja.x0 >= lienzo.x0 - 1 and caja.x1 <= lienzo.x1 + 1, t.get_text()
 
@@ -1108,3 +1161,15 @@ def test_textos_con_valores_por_idioma(viz):
         fig, ax = viz.plot_network(ventpy.NetworkSolver.solve(d, ventpy.AtmosphericParams()))
         xs = sorted(t.get_position()[0] for t in ax.texts if t.get_text() == raiz)
         assert len(xs) == 2 and xs[0] == 0.0
+
+
+def test_tablero_en_espanol_traduce_el_factor_que_gobierna(viz):
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
+        _entrada_base())
+    fig, axes = viz.create_dashboard(r, lang="es")
+    textos = " ".join(t.get_text().replace("\n", " ") for t in axes[1].texts)
+    assert r.governing_factor not in textos
+    assert "sumatoria (total de mina)" in textos
+    fig, axes = viz.create_dashboard(r)
+    assert r.governing_factor in " ".join(
+        t.get_text().replace("\n", " ") for t in axes[1].texts)

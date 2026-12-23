@@ -49,6 +49,21 @@ from this version. **Results for the same input are different from 0.4.0.**
 - The thermal, dust, fan and Atkinson calculations keep using the air density
   of the site: that is physics, not a correction of a regulatory figure.
 
+### Charts redesigned
+
+- One style for the 21 charts, the dashboard and the HTML report: a
+  colour-blind-safe palette, names at the end of each line instead of
+  legends, a single accent for the term that governs, and status shown with a
+  symbol as well as a colour. They read at 16 cm wide.
+- `plot_flow_comparison` uses horizontal bars and marks the governing term.
+  `plot_flow_breakdown` is a ring with the governing airflow in the centre
+  and shows the terms that add up to it. `plot_duct_options` has three
+  stacked panels (cost, pressure drop, velocity) instead of a twin axis.
+- With `lang="es"` the dashboard translates the governing factor.
+- The default colours of `VentPyStyle` changed; new optional fields
+  `muted_text_color`, `axis_color`, `muted_color`, `font_family` and
+  `cycle_colors`, and `compact` in `plot_flow_breakdown`.
+
 ### English only
 
 Warnings, error messages, the CLI, docstrings and chart texts are now in
