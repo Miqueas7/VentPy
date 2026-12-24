@@ -184,7 +184,7 @@ def test_fan_curve_from_table_equals_example_curve():
 
     curve = tables.fan_curve_from_table(pd.DataFrame(rows), fan_id=data["fan_id"])
 
-    assert curve.fan_id == "AX-RED"
+    assert curve.fan_id == "AX-001"
     assert [(p.q_m3min, p.pressure_pa) for p in curve.points] == [tuple(p) for p in data["points"]]
 
 

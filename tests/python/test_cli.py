@@ -11,7 +11,7 @@ _DEVFACE_15W_4200_SCOOP150 = {
     "num_workers": 15,
     "altitude_masl": 4200.0,
     "diesel_fleet": [
-        {"name": "Scoop ST7", "horsepower": 150, "availability": 0.85, "utilization": 0.70}
+        {"name": "Scoop LHD", "horsepower": 150, "availability": 0.85, "utilization": 0.70}
     ],
     "blasting_params": {
         "explosive_kg": 50,
@@ -26,7 +26,7 @@ _CHILE_10W_4200_SCOOP150 = {
     "num_workers": 10,
     "altitude_masl": 4200.0,
     "diesel_fleet": [
-        {"name": "Scoop ST7", "horsepower": 150, "availability": 0.85, "utilization": 0.70}
+        {"name": "Scoop LHD", "horsepower": 150, "availability": 0.85, "utilization": 0.70}
     ],
 }
 
@@ -443,10 +443,10 @@ class TestCmdVentilador:
 
     def test_ventilador_en_red(self, tmp_path, capsys):
         # Espejo de TestFanOperatingPointInNetwork.test_punto_fijo_converge_al_equilibrio:
-        # red A sin fan + curva AX-RED en el ramal F -> q ~ 2797.44.
+        # red A sin fan + curva AX-001 en el ramal F -> q ~ 2797.44.
         payload = {
             "curve": {
-                "fan_id": "AX-RED",
+                "fan_id": "AX-001",
                 "points": [
                     [1200.0, 900.0], [1800.0, 800.0], [2400.0, 650.0],
                     [3000.0, 450.0], [3600.0, 200.0],
@@ -497,7 +497,7 @@ class TestCmdVentilador:
         # atmosfera equivocada sin ninguna senal). Debe rechazarse.
         payload = {
             "curve": {
-                "fan_id": "AX-RED",
+                "fan_id": "AX-001",
                 "points": [
                     [1200.0, 900.0], [1800.0, 800.0], [2400.0, 650.0],
                     [3000.0, 450.0], [3600.0, 200.0],
@@ -526,7 +526,7 @@ class TestCmdVentilador:
         # rechazarse explicitamente, como ya se hace con "atmospheric".
         payload = {
             "curve": {
-                "fan_id": "AX-RED",
+                "fan_id": "AX-001",
                 "points": [
                     [1200.0, 900.0], [1800.0, 800.0], [2400.0, 650.0],
                     [3000.0, 450.0], [3600.0, 200.0],

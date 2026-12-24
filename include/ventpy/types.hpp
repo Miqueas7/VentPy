@@ -600,7 +600,8 @@ struct ZoneCoverageResult {
     double q_measured_m3min = 0.0;  ///< Medido (directo o Σ estaciones, crudo)
     double coverage_ratio = 0.0;    ///< medido/requerido, crudo (diagnóstico)
     double deficit_m3min = 0.0;     ///< safety_ceil(req − med) si hay déficit; 0 si no
-    bool   compliant = false;             ///< medido ≥ requerido
+    bool   compliant = false;             ///< medido ≥ requerido y velocity_ok
+    bool   velocity_ok = true;            ///< todas las estaciones dentro de los límites de velocidad
     bool   near_deficit_warning = false;  ///< cumple pero cobertura < 1+margen
     bool   overventilated = false;        ///< cobertura > factor
     std::vector<StationResult> stations;  ///< desglose (vacío si medición directa)

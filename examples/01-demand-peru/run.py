@@ -22,7 +22,7 @@ inp.face_area_m2 = 12.0
 
 fleet = ventpy.DieselFleet()
 scoop = ventpy.DieselEquipment()
-scoop.name = "Scoop ST7"
+scoop.name = "Scoop LHD"
 scoop.horsepower = 150
 scoop.availability = 0.85
 scoop.utilization = 0.70

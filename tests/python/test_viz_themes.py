@@ -46,7 +46,7 @@ def _demanda(trabajadores=15, hp=150.0):
     vi.num_workers, vi.altitude_masl, vi.face_area_m2 = trabajadores, 4200.0, 12.0
     if hp:
         flota = ventpy.DieselFleet()
-        flota.add_equipment("Scoop ST7", hp, 0.85, 0.70)
+        flota.add_equipment("Scoop LHD", hp, 0.85, 0.70)
         vi.diesel_fleet = flota
     return ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(vi)
 

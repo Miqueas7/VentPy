@@ -18,7 +18,7 @@ protected:
 
     void SetUp() override {
         // Flota típica de mina peruana
-        fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70);
+        fleet.add_equipment("Scoop LHD", 150.0, 0.85, 0.70);
         fleet.add_equipment("Dumper AD30", 300.0, 0.90, 0.60);
     }
 };

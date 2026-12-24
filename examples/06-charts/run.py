@@ -44,7 +44,7 @@ def face(values):
     inp.altitude_masl = values["Altitude [m a.s.l.]"]
     inp.face_area_m2 = 12.0
     fleet = ventpy.DieselFleet()
-    fleet.add_equipment("Scoop ST7", values["Power [HP]"], 0.85, 0.70)
+    fleet.add_equipment("Scoop LHD", values["Power [HP]"], 0.85, 0.70)
     inp.diesel_fleet = fleet
     return inp
 
@@ -126,7 +126,7 @@ network = ventpy.NetworkDefinition()
 network.branches = [branch("F", "S", "A", 0.05), branch("P1", "A", "B", 0.2),
                     branch("P2", "A", "B", 0.8), branch("R", "B", "S", 0.1)]
 curve = ventpy.FanCurve()
-curve.fan_id = "AX-RED"
+curve.fan_id = "AX-001"
 points = []
 for q, p in [(1200.0, 900.0), (1800.0, 800.0), (2400.0, 650.0), (3000.0, 450.0),
              (3600.0, 200.0)]:

@@ -274,6 +274,8 @@ the error lists the rows by number. See
 - Tables: an argument that is not a table (a dict of lists, a file name) gives an error that says what a table is, instead of a Python conversion error
 - `ventpy fan --json` carries `stall_margin_required`, which the text report already showed
 - CLI: a `null` where a `VentilationInput` object is expected is a one-line input error
+- Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning
+- Examples and tests use neutral identifiers (`AX-001`, `Scoop LHD`) instead of a commercial model name
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

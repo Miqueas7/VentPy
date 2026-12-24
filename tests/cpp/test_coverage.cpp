@@ -220,6 +220,23 @@ TEST(CoverageStations, VelocidadBajoMinimoAdvierte) {
     EXPECT_DOUBLE_EQ(r.q_measured_m3min, 216.0);
 }
 
+// Una estación fuera de los límites deja la zona sin cumplir aunque el
+// caudal sobre; el déficit sigue siendo solo de caudal.
+TEST(CoverageStations, VelocidadFueraDeRangoNoCumple) {
+    ZoneMeasurement m;
+    m.zone_name = "Z";
+    m.stations.push_back({"E-1", 12.0, 0.30});  // 18 m/min < 20 (Art. 248)
+    auto r = CoverageCalculator::compare_zone(100.0, m);
+    EXPECT_FALSE(r.velocity_ok);
+    EXPECT_FALSE(r.compliant);
+    EXPECT_DOUBLE_EQ(r.deficit_m3min, 0.0);
+
+    m.stations[0].velocity_mps = 1.0;            // 60 m/min, dentro
+    auto ok = CoverageCalculator::compare_zone(100.0, m);
+    EXPECT_TRUE(ok.velocity_ok);
+    EXPECT_TRUE(ok.compliant);
+}
+
 TEST(CoverageStations, VelocidadSobreMaximoAdvierte) {
     ZoneMeasurement m;
     m.zone_name = "Z";
@@ -407,8 +424,11 @@ TEST(CoverageSurvey, ZonaConEstacionesPropagaAdvertencias) {
     std::vector<ZoneSurvey> zones{z};
     auto r = CoverageCalculator::analyze_survey(zones, RegulatoryConfig::peru());
 
-    EXPECT_TRUE(r.zones[0].compliant);              // 288 >= 276
-    EXPECT_TRUE(r.zones[0].near_deficit_warning);   // 288/276 = 1.043 < 1.10
+    // 288 >= 276, pero la estación va a 18 m/min < 20: la zona no cumple
+    EXPECT_FALSE(r.zones[0].compliant);
+    EXPECT_FALSE(r.zones[0].velocity_ok);
+    EXPECT_DOUBLE_EQ(r.zones[0].deficit_m3min, 0.0);
+    EXPECT_FALSE(r.compliant);
     ASSERT_EQ(r.zones[0].stations.size(), 1u);
     EXPECT_FALSE(r.zones[0].stations[0].velocity_ok);
     // La advertencia de velocidad de la estación sube al informe de mina

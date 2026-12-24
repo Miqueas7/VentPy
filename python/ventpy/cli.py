@@ -80,6 +80,7 @@ def _flags_exit(ok_flags):
 _COVERAGE_STATUS_LABEL = {
     "OK": "OK",
     "DEFICIT": "DEFICIT",
+    "VELOCITY": "VELOCITY",
     "OVERVENTILATED": "OVER-VENT",
     "WARNING": "TIGHT",
 }

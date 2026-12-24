@@ -328,8 +328,10 @@ def _station_result_report(station):
 def _coverage_status(zone):
     """Presentation label (OK/DEFICIT/...) derived from the flags the core
     already computed: a pure mapping, no physics."""
-    if not zone.compliant:
+    if zone.deficit_m3min > 0.0:
         return "DEFICIT"
+    if not zone.compliant:
+        return "VELOCITY"
     if zone.overventilated:
         return "OVERVENTILATED"
     if zone.near_deficit_warning:
@@ -347,6 +349,7 @@ def _zone_coverage_report(zone):
         "coverage_percent": zone.coverage_ratio * 100.0,
         "deficit_m3min": zone.deficit_m3min,
         "compliant": zone.compliant,
+        "velocity_ok": zone.velocity_ok,
         "near_deficit_warning": zone.near_deficit_warning,
         "overventilated": zone.overventilated,
         "stations": [_station_result_report(s) for s in zone.stations],

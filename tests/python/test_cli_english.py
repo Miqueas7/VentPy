@@ -117,11 +117,12 @@ def test_unknown_key_message_in_english(tmp_path, capsys):
 def test_coverage_status_labels_in_english():
     from ventpy import _schema
 
-    def zone(compliant=True, overventilated=False, near=False):
+    def zone(compliant=True, overventilated=False, near=False, deficit=0.0):
         return SimpleNamespace(compliant=compliant, overventilated=overventilated,
-                               near_deficit_warning=near)
+                               near_deficit_warning=near, deficit_m3min=deficit)
 
-    assert _schema._coverage_status(zone(compliant=False)) == "DEFICIT"
+    assert _schema._coverage_status(zone(compliant=False, deficit=10.0)) == "DEFICIT"
+    assert _schema._coverage_status(zone(compliant=False)) == "VELOCITY"
     assert _schema._coverage_status(zone(overventilated=True)) == "OVERVENTILATED"
     assert _schema._coverage_status(zone(near=True)) == "WARNING"
     assert _schema._coverage_status(zone()) == "OK"

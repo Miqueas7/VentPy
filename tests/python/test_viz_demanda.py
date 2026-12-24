@@ -47,7 +47,7 @@ def _frente(p):
     vi.num_workers = int(round(p["Workers"]))
     vi.altitude_masl, vi.face_area_m2 = p["Altitude [m a.s.l.]"], 12.0
     flota = ventpy.DieselFleet()
-    flota.add_equipment("Scoop ST7", p["Power [HP]"], 0.85, 0.70)
+    flota.add_equipment("Scoop LHD", p["Power [HP]"], 0.85, 0.70)
     vi.diesel_fleet = flota
     return vi
 

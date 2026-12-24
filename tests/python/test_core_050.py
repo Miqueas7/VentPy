@@ -174,7 +174,8 @@ def test_cobertura_de_mina_y_de_zona_dan_el_mismo_veredicto():
     vi = ventpy.VentilationInput()
     vi.zone_type, vi.num_workers, vi.leakage_factor = ventpy.ZoneType.DevelopmentFace, 18, 0.0
     st = ventpy.AirflowStation()
-    st.station_id, st.area_m2, st.velocity_mps = "E1", 3.0, 0.3   # 53.99999999999999 m3/min
+    # 45 m/min, dentro de los límites; 1.2 x 0.75 x 60 = 53.99999999999999 m3/min
+    st.station_id, st.area_m2, st.velocity_mps = "E1", 1.2, 0.75
     medida = ventpy.ZoneMeasurement()
     medida.stations = [st]
     z = ventpy.ZoneSurvey()
@@ -454,3 +455,33 @@ def test_fan_report_carries_the_required_stall_margin():
     result = ventpy.FanCalculator.operating_point(
         curve, 0.08, ventpy.AtmosphericParams(), ventpy.FanOperatingParams())
     assert _schema._fan_operating_report(result)["stall_margin_required"] == 0.10
+
+
+# --- una estación fuera de los límites de velocidad: la zona no cumple (24-dic) ---
+
+
+def _zona_con_estacion(velocidad_mps, area=12.0):
+    m = ventpy.ZoneMeasurement()
+    m.zone_name = "Z"
+    e = ventpy.AirflowStation()
+    e.station_id, e.area_m2, e.velocity_mps = "E-1", area, velocidad_mps
+    m.stations = [e]
+    return m
+
+
+def test_a_station_below_the_minimum_velocity_makes_the_zone_non_compliant():
+    from ventpy import _schema
+    # 18 m/min < 20 (DS 024, Art. 248) aunque el caudal sobra: 216 >= 100
+    r = ventpy.CoverageCalculator.compare_zone(100.0, _zona_con_estacion(0.30))
+    assert r.velocity_ok is False
+    assert r.compliant is False
+    assert r.deficit_m3min == 0.0
+    assert _schema._zone_coverage_report(r)["status"] == "VELOCITY"
+
+
+def test_a_zone_within_the_velocity_limits_keeps_its_verdict():
+    ok = ventpy.CoverageCalculator.compare_zone(100.0, _zona_con_estacion(1.0))
+    assert ok.velocity_ok and ok.compliant
+    directa = ventpy.ZoneMeasurement()
+    directa.zone_name, directa.q_measured_m3min = "Z", 150.0
+    assert ventpy.CoverageCalculator.compare_zone(100.0, directa).velocity_ok

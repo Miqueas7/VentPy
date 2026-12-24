@@ -75,7 +75,7 @@ def _red_grande():
 
 def _curva():
     curva = ventpy.FanCurve()
-    curva.fan_id = "AX-RED"
+    curva.fan_id = "AX-001"
     puntos = []
     for q, p in [(1200.0, 900.0), (1800.0, 800.0), (2400.0, 650.0), (3000.0, 450.0),
                  (3600.0, 200.0)]:

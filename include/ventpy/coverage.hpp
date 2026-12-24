@@ -112,8 +112,13 @@ public:
         r.coverage_ratio = r.q_measured_m3min / q_required_m3min;
         // Area x velocity can land a few ulps under the requirement.
         constexpr double FP_TOL = 1e-9;
-        r.compliant = r.q_measured_m3min >= q_required_m3min - FP_TOL;
-        r.deficit_m3min = r.compliant
+        const bool flow_ok = r.q_measured_m3min >= q_required_m3min - FP_TOL;
+        // Una estación fuera de los límites de velocidad deja la zona sin cumplir.
+        for (const StationResult& sr : r.stations) {
+            r.velocity_ok = r.velocity_ok && sr.velocity_ok;
+        }
+        r.compliant = flow_ok && r.velocity_ok;
+        r.deficit_m3min = flow_ok
             ? 0.0
             : safety_ceil(q_required_m3min - r.q_measured_m3min);
         r.near_deficit_warning =
@@ -179,7 +184,7 @@ public:
             r.q_required_total_m3min += zr.q_required_m3min;
             r.q_measured_total_m3min += zr.q_measured_m3min;
 
-            if (!zr.compliant) {
+            if (zr.deficit_m3min > 0.0) {
                 std::ostringstream oss;
                 oss << "Zone '" << z.zone_name << "': DEFICIT of "
                     << zr.deficit_m3min << " m3/min (coverage "

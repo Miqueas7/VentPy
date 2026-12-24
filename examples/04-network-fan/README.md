@@ -2,7 +2,7 @@
 
 ## What it calculates
 
-The operating point of an axial fan (curve "AX-RED") installed in branch
+The operating point of an axial fan (curve "AX-001") installed in branch
 `F` of Network A: a ventilation network with one parallel mesh (branches
 `P1`/`P2` between nodes `A` and `B`) fed from node `S` through the fan
 branch (`F`) and closed by the return branch (`R`).
@@ -46,7 +46,7 @@ fixed-point iteration). `exit code == 0`: the 3 reliability flags
 
 ## Why there is no risk of stall
 
-The catalog curve of the "AX-RED" fan is **monotonically decreasing** over
+The catalog curve of the "AX-001" fan is **monotonically decreasing** over
 its whole range (900 Pa at 1200 m3/min down to 200 Pa at 3600 m3/min, with
 no interior peak): the `FanCalculator` finds no region of the curve where
 the pressure rises with the airflow (the classic signature of stall), so it

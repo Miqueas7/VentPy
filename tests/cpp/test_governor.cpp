@@ -35,7 +35,7 @@ TEST_F(GovernorTest, DevelopmentFace_FullCalculation) {
 
     // Equipos: un scoop de 150 HP al 85%/70%
     DieselFleet fleet;
-    fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70);
+    fleet.add_equipment("Scoop LHD", 150.0, 0.85, 0.70);
     input.diesel_fleet = fleet;
     // calculate_full: Q_Eq es la cifra de la norma (Anexo 38, factor HP):
     //   HP_eff = 150 × 0.85 × 0.70 = 89.25 → 89.25 × 3 = 267.75

@@ -2,7 +2,7 @@
 
 Uses ONLY the public API of `ventpy` (`NetworkBranch`, `NetworkDefinition`,
 `FanCurve`/`FanCurvePoint`, `FanCalculator.operating_point_in_network`) to
-couple the curve of an axial fan (AX-RED) to branch "F" of Network A: one
+couple the curve of an axial fan (AX-001) to branch "F" of Network A: one
 parallel mesh (P1/P2 between nodes A-B) fed from S and closed through R. The
 network solver (Hardy Cross) and the fan curve are solved together by fixed
 point until they converge.
@@ -36,7 +36,7 @@ network.branches = [
 ]
 
 curve = ventpy.FanCurve()
-curve.fan_id = "AX-RED"
+curve.fan_id = "AX-001"
 points = [(1200.0, 900.0), (1800.0, 800.0), (2400.0, 650.0),
           (3000.0, 450.0), (3600.0, 200.0)]
 curve_points = []

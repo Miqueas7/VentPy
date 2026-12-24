@@ -141,7 +141,7 @@ TEST(RegulatoryPresets, Chile_EndToEnd_Governor) {
     input.face_area_m2 = 12.0;
 
     DieselFleet fleet;
-    fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70);
+    fleet.add_equipment("Scoop LHD", 150.0, 0.85, 0.70);
     input.diesel_fleet = fleet;
 
     auto result = governor.calculateTotalDemand(input);

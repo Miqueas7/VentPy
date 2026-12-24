@@ -171,7 +171,7 @@ NetworkDefinition red_a_sin_fan() {
     return d;
 }
 FanCurve curva_red() {
-    FanCurve c; c.fan_id = "AX-RED";
+    FanCurve c; c.fan_id = "AX-001";
     c.points = { {1200.0,900.0}, {1800.0,800.0}, {2400.0,650.0},
                  {3000.0,450.0}, {3600.0,200.0} };
     return c;

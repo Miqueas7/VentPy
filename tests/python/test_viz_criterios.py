@@ -67,7 +67,7 @@ def _frente():
     vi.zone_type = ventpy.ZoneType.DevelopmentFace
     vi.num_workers, vi.altitude_masl, vi.face_area_m2 = 15, 4200.0, 12.0
     flota = ventpy.DieselFleet()
-    flota.add_equipment("Scoop ST7", 150.0, 0.85, 0.70)
+    flota.add_equipment("Scoop LHD", 150.0, 0.85, 0.70)
     vi.diesel_fleet = flota
     return vi
 

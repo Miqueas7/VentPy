@@ -927,7 +927,9 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("deficit_m3min", &ZoneCoverageResult::deficit_m3min,
                 "safety_ceil(required - measured) if there is a deficit; 0 otherwise")
         .def_ro("compliant", &ZoneCoverageResult::compliant,
-                "Whether the measured airflow >= required")
+                "Whether the measured airflow >= required and every station is within the velocity limits")
+        .def_ro("velocity_ok", &ZoneCoverageResult::velocity_ok,
+                "Whether every station is within the velocity limits (true for a direct measurement)")
         .def_ro("near_deficit_warning", &ZoneCoverageResult::near_deficit_warning,
                 "Whether it complies but coverage is below the margin")
         .def_ro("overventilated", &ZoneCoverageResult::overventilated,

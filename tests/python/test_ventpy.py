@@ -349,7 +349,7 @@ class TestGovernor:
         inp.altitude_masl = 4200.0
 
         fleet = ventpy.DieselFleet()
-        fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70)
+        fleet.add_equipment("Scoop LHD", 150.0, 0.85, 0.70)
         inp.diesel_fleet = fleet
 
         params = ventpy.BlastingParams()

@@ -332,7 +332,7 @@ class TestFanOperatingPoint:
 
 def curva_red():
     c = ventpy.FanCurve()
-    c.fan_id = "AX-RED"
+    c.fan_id = "AX-001"
     puntos = [(1200.0, 900.0), (1800.0, 800.0), (2400.0, 650.0),
               (3000.0, 450.0), (3600.0, 200.0)]
     pts = []
