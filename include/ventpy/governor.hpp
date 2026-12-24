@@ -283,10 +283,11 @@ public:
             min_air_velocity_mpm(config_.standard(), has_diesel,
                                  blasting_agents).has_value()) {
             constexpr double FP_TOL = 1e-9;
+            // La demanda sale de la mínima de la norma; la de ingeniería por tipo de
+            // labor queda solo como aviso de velocidad.
             result.q_velocity_m3min = safety_ceil(
-                get_min_velocity(input.zone_type, config_.standard(),
-                                 has_diesel, blasting_agents) *
-                60.0 * input.face_area_m2 - FP_TOL);
+                *min_air_velocity_mpm(config_.standard(), has_diesel, blasting_agents) *
+                input.face_area_m2 - FP_TOL);
         }
 
         // Under Decreto 1886 and NOM-023 the dilution of every blasting gas

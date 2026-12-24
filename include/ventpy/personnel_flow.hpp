@@ -164,6 +164,11 @@ public:
         // --- 11. Referencia normativa ---
         result.regulation_ref = build_regulation_reference(
             atm.altitude_masl, config, q_normative, q_for_o2, q_for_co2, q_for_velocity);
+        // La norma no sube el caudal por actividad ni por densidad: eso no se cita como norma.
+        if (flow_corrected > flow_base) {
+            result.regulation_ref +=
+                " + activity or density correction (engineering criterion)";
+        }
 
         return result;
     }

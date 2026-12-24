@@ -49,6 +49,26 @@ from this version. **Results for the same input are different from 0.4.0.**
 - The thermal, dust, fan and Atkinson calculations keep using the air density
   of the site: that is physics, not a correction of a regulatory figure.
 
+Four more changes move figures (decided on 2026-12-24):
+
+- **Dust:** `DustParams.water_suppression` is `False` by default. The 70 %
+  suppression that was on by default cut the airflow to a third without anyone
+  asking for it (50 mg/s gave 300 m3/min; it gives 1000). Set
+  `water_suppression = True` to count on it.
+- **Minimum velocity (Q_Vel):** the demand uses the minimum velocity of the
+  standard, not the engineering value by type of working. A 20 m2 ramp asks for
+  300 m3/min under DS 132 (15 m/min; it was 360) and 305 under
+  NOM-023-STPS-2012 with diesel (15.24 m/min; it was 360). The engineering
+  value stays as a velocity warning.
+- **Thermal:** the 30 m/min velocity floor no longer disappears above 29 C
+  (12 m2 with air at 29.01 C asked for 86 m3/min against 360 at 29.0 C). Above
+  29 C it is kept as an engineering criterion, with a warning, and the citation
+  stays that of the heat balance.
+- **Personnel:** when the activity level or the density correction raises the
+  airflow per person above the standard, the citation ends with
+  "+ activity or density correction (engineering criterion)". The figures do
+  not change.
+
 ### Charts redesigned
 
 - Two themes for the 21 charts, the dashboard and the HTML report:

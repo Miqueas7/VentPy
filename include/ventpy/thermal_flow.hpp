@@ -138,8 +138,7 @@ public:
             // [24,29] C) NUNCA se descarta: si aplica, sigue siendo exigible
             // aunque el balance térmico sensible sea infactible.
             r.ventilation_feasible = false;
-            const bool in_252d_range_infeasible =
-                inlet_temp_bottom >= 24.0 && inlet_temp_bottom <= 29.0;
+            const bool in_252d_range_infeasible = inlet_temp_bottom >= 24.0;
             if (in_252d_range_infeasible && p.face_area_m2 > 0.0) {
                 r.q_thermal = std::max(0.0,
                     safety_ceil(p.face_area_m2 * 0.5 * 60.0 - FP_TOL));
@@ -197,8 +196,14 @@ public:
             (site_density_kg_m3 * constants::AIR_CP_KJ_KG_K * r.delta_t_available);
         const double q_balance = safety_ceil(q_balance_m3s * 60.0 - FP_TOL);
 
-        const bool in_252d_range = inlet_temp_bottom >= 24.0 &&
-            inlet_temp_bottom <= 29.0;
+        // Sobre 29 C el Art. 252.d ya no fija velocidad, pero aire más caliente no
+        // puede pedir menos caudal: el piso sigue como criterio de ingeniería.
+        const bool in_252d_range = inlet_temp_bottom >= 24.0;
+        if (inlet_temp_bottom > 29.0 && p.face_area_m2 > 0.0) {
+            r.warnings.push_back(
+                "Above 29 C the 30 m/min velocity floor is kept as an engineering "
+                "criterion (the standard sets it for 24 to 29 C)");
+        }
 
         double q_thermal = q_balance;
         std::string regulation_ref =
@@ -208,8 +213,10 @@ public:
             const double q_for_velocity_raw = p.face_area_m2 * 0.5 * 60.0;
             const double q_for_velocity = safety_ceil(q_for_velocity_raw - FP_TOL);
             q_thermal = std::max(q_balance, q_for_velocity);
-            regulation_ref = regulation_reference(
-                RegulatoryTopic::ThermalWithVelocityFloor, config);
+            if (inlet_temp_bottom <= 29.0) {   // sobre 29 C el piso no es del Art. 252.d
+                regulation_ref = regulation_reference(
+                    RegulatoryTopic::ThermalWithVelocityFloor, config);
+            }
         }
 
         // Clamp cosmetico: evita -0.0 cuando la carga/generacion es 0

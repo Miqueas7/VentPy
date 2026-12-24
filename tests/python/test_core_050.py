@@ -194,3 +194,66 @@ def test_la_tabla_de_cobertura_no_acepta_una_norma_por_fila():
 
 def test_el_aviso_del_factor_de_seguridad_no_trae_ceros_de_relleno():
     assert "Safety factor 1.1 applied" in _demanda(30, 1.1).warnings
+
+
+def _gobernante(cfg):
+    return ventpy.VentilationGovernor(cfg)
+
+
+def test_polvo_sin_supresion_con_agua_por_defecto():
+    # el 70 % de supresión por defecto bajaba el caudal a 300 sin que nadie lo pidiera
+    d = ventpy.DustParams()
+    assert not d.water_suppression
+    d.dust_generation_rate_mg_s = 50.0
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.dust_params = ventpy.ZoneType.DevelopmentFace, d
+    cfg = ventpy.RegulatoryConfig.peru()
+    assert _gobernante(cfg).calculate_total_demand(inp).q_dust_m3min == 1000
+
+
+def _termico_a(temperatura):
+    th = ventpy.ThermalParams()
+    th.heat_from_equipment_kw, th.target_effective_temp_c, th.face_area_m2 = 10.0, 35.0, 12.0
+    atm = ventpy.AtmosphericParams()
+    atm.dry_bulb_temp_c = temperatura
+    return ventpy.calculate_thermal_flow(th, atm, ventpy.RegulatoryConfig.peru())
+
+
+def test_el_piso_termico_de_velocidad_sigue_sobre_29_grados():
+    # a 29.01 C el caudal caía de 360 a 86: aire más caliente no puede pedir menos
+    assert _termico_a(29.0).q_thermal == 360
+    caliente = _termico_a(29.01)
+    assert caliente.q_thermal == 360
+    assert any("engineering criterion" in w for w in caliente.warnings)
+    assert not any("engineering criterion" in w for w in _termico_a(29.0).warnings)
+
+
+@pytest.mark.parametrize("norma, diesel, esperado", [
+    ("chile", False, 300),     # DS 132, Art. 138: 15 m/min x 20 m2 (antes 18 m/min, 360)
+    ("mexico", True, 305),     # NOM-023-STPS-2012, 8.4.4 b: 15.24 m/min
+    ("peru", False, 400),      # DS 024-2016-EM: 20 m/min
+])
+def test_q_vel_usa_la_velocidad_minima_de_la_norma(norma, diesel, esperado):
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.num_workers, inp.face_area_m2 = ventpy.ZoneType.Ramp, 2, 20.0
+    if diesel:
+        flota = ventpy.DieselFleet()
+        flota.add_equipment("LHD", 20.0, 0.5, 0.5)
+        inp.diesel_fleet = flota
+    cfg = getattr(ventpy.RegulatoryConfig, norma)()
+    assert _gobernante(cfg).calculate_total_demand(inp).q_velocity_m3min == esperado
+
+
+def _personal(actividad):
+    p = ventpy.PersonnelParams()
+    p.num_workers, p.activity = 10, actividad
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.altitude_masl, inp.personnel = ventpy.ZoneType.DevelopmentFace, 4200.0, p
+    return _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp).personnel
+
+
+def test_la_cita_de_personal_dice_cuando_el_caudal_sube_por_criterio_de_ingenieria():
+    pesado, moderado = _personal(ventpy.ActivityLevel.Heavy), _personal(ventpy.ActivityLevel.Moderate)
+    assert (pesado.q_personnel, moderado.q_personnel) == (78, 60)   # la norma da 60
+    assert "engineering criterion" in pesado.regulation_ref
+    assert "engineering criterion" not in moderado.regulation_ref

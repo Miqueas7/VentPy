@@ -459,10 +459,13 @@ def plot_dust_flow(
         if dado is not None and x0 <= ef0 <= x1 and dado.q_dust <= ax_ef.get_ylim()[1]:
             _punto(m, ax_ef, ef0, dado.q_dust, st.accent, t("criteria.design_point", lang))
             a_la_izquierda = ef0 > x0 + 0.45 * (x1 - x0)   # bajo la recta, que cae
+            # sin supresión el punto es el más alto: encima pisaría el rótulo del eje
+            arriba = dado.q_dust > 0.8 * ax_ef.get_ylim()[1]
             _lectura(m, ax_ef, f"{thousands(dado.q_dust)} {_FLOW}", (ef0, dado.q_dust),
-                     st.accent, offset=(-8, -8) if a_la_izquierda else (8, 8),
+                     st.accent, offset=(-8, -8) if a_la_izquierda else (10, 0) if arriba else (8, 8),
                      ha='right' if a_la_izquierda else 'left',
-                     va='top' if a_la_izquierda else 'bottom', size=6.2)
+                     va='top' if a_la_izquierda else 'center' if arriba else 'bottom',
+                     size=6.2)
 
         # Según la sílice: las cuatro normas
         todos = [q for _, _, qs in curvas for q in qs]

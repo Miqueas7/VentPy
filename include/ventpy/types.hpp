@@ -270,7 +270,7 @@ struct DustParams {
     bool silica_cristobalite_or_tridymite = false; ///< Sílice como cristobalita o tridimita (no cuarzo)
     double target_concentration_mg_m3 = 0.0; ///< Objetivo [mg/m³]; 0 = límite de la norma
     double face_area_m2 = 0.0;               ///< Sección para velocidad [m²]
-    bool   water_suppression = true;         ///< ¿Usa supresión con agua?
+    bool   water_suppression = false;        ///< ¿Usa supresión con agua? (se declara)
     double suppression_efficiency = 0.7;     ///< Eficiencia supresión [0-1]
 };
 

@@ -289,7 +289,7 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("face_area_m2", &DustParams::face_area_m2,
                 "Cross-sectional area for velocity [m2]")
         .def_rw("water_suppression", &DustParams::water_suppression,
-                "Uses water suppression?")
+                "Uses water suppression? (default False: declare it to count on it)")
         .def_rw("suppression_efficiency", &DustParams::suppression_efficiency,
                 "Suppression efficiency [0-1]");
 
