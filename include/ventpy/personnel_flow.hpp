@@ -103,7 +103,10 @@ public:
         // The standards fix the airflow per person; correcting it again by
         // air density is an engineering option, off unless asked for.
         double density_correction = altitude_correction
+            // la presión medida, si se dio, reemplaza a la ISA de la altitud
             ? AtmosphereCalculator::get_personnel_altitude_factor(atm.altitude_masl)
+                * AtmosphereCalculator::volume_correction_factor(atm)
+                / AtmosphereCalculator::calculate_volume_correction_factor(atm.altitude_masl)
             : 1.0;
         result.density_correction = density_correction;
 

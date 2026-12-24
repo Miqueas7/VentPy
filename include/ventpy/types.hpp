@@ -723,8 +723,10 @@ struct NetworkDefinition {
 };
 
 struct SolverParams {
-    double tolerance_m3min = 0.6;   ///< max|ΔQ| de malla para converger (ingenieril)
-    int max_iterations = 100;       ///< (ingenieril)
+    // Con 0.6 m3/min y 100 iteraciones salían caudales con 3.8 % de error dados por
+    // convergidos; el costo de afinar es despreciable.
+    double tolerance_m3min = 0.006; ///< max|ΔQ| de malla para converger (ingenieril)
+    int max_iterations = 1000;      ///< (ingenieril)
 };
 
 struct BranchFlowResult {

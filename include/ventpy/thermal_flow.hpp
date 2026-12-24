@@ -176,6 +176,15 @@ public:
             return r;
         }
 
+        // Cerca del piso el caudal se dispara (Q ~ 1/ΔT): se calcula, pero se avisa.
+        if (r.delta_t_available < 2.0) {
+            std::ostringstream oss;
+            oss << "Small temperature margin (" << r.delta_t_available
+                << " C between the inlet and the target): the airflow grows "
+                   "steeply as the margin closes; consider mechanical refrigeration";
+            r.warnings.push_back(oss.str());
+        }
+
         // ρ de sitio: mismo ternario presión/altitud + dry_bulb que
         // atkinson.hpp/ventilador.hpp.
         const double pressure_kpa = AtmosphereCalculator::local_pressure_kpa(atm);

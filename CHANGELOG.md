@@ -187,6 +187,15 @@ the error lists the rows by number. See
   apply, the pressure ratio: 1.000 at sea level whatever the air temperature. It
   used to report 1.017 at sea level with air at 20 C. `density_ratio` does not
   change.
+- Thermal: a warning when the margin between the inlet and the target
+  temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
+  29 911 m3/min without notice.
+- Network: the default `SolverParams` are now a tolerance of 0.006 m3/min and
+  1000 iterations (they were 0.6 and 100). With the old defaults a network
+  could be reported as converged with flows up to 3.8 % off, and a loop
+  without a fan kept 0.5 m3/min.
+- The optional altitude correction of the airflow per person uses the measured
+  pressure too.
 - An altitude above 11 000 m a.s.l. is an error; the pressure used to be clipped
   to the one at 11 000 m without notice.
 - CLI: a JSON file with a UTF-8 BOM is read; `--standard PERU` is accepted; a

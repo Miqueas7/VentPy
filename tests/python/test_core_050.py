@@ -107,3 +107,51 @@ def test_perimetro_menor_que_el_de_un_circulo_avisa():
     p.perimeter_m = 14.0
     r = ventpy.AtkinsonCalculator.calculate_resistance(p, ventpy.AtmosphericParams())
     assert not any("circle" in w for w in r.warnings)
+
+
+def _termico_con_ingreso(temperatura):
+    th = ventpy.ThermalParams()
+    th.heat_from_equipment_kw, th.face_area_m2 = 300.0, 10.0
+    atm = ventpy.AtmosphericParams()
+    atm.dry_bulb_temp_c = temperatura
+    return ventpy.calculate_thermal_flow(th, atm, ventpy.RegulatoryConfig.peru())
+
+
+def test_termico_avisa_cuando_el_margen_es_chico():
+    # objetivo 28 C: con 27.49 C de ingreso el balance pide decenas de miles de m3/min
+    justo = _termico_con_ingreso(27.49)
+    assert justo.q_thermal > 20000 and justo.ventilation_feasible
+    assert any("temperature margin" in w for w in justo.warnings)
+    holgado = _termico_con_ingreso(20.0)
+    assert not any("temperature margin" in w for w in holgado.warnings)
+
+
+def test_solver_por_defecto_anula_un_circuito_sin_ventilador():
+    sp = ventpy.SolverParams()
+    assert (sp.tolerance_m3min, sp.max_iterations) == (0.006, 1000)
+    red = ventpy.NetworkDefinition()
+    ramales = []
+    for i, (a, b, r) in enumerate([("A", "B", 0.5), ("B", "C", 0.8), ("C", "A", 0.3)]):
+        x = ventpy.NetworkBranch()
+        x.branch_id, x.from_node, x.to_node, x.r_manual = f"R{i}", a, b, r
+        ramales.append(x)
+    red.branches = ramales
+    res = ventpy.NetworkSolver.solve(red, ventpy.AtmosphericParams(), sp)
+    assert res.converged
+    assert max(abs(b.q_m3min) for b in res.branches) < 0.05
+
+
+def _personal_con_correccion(presion_kpa):
+    inp = ventpy.VentilationInput()
+    inp.zone_type = ventpy.ZoneType.DevelopmentFace
+    inp.num_workers = 25
+    inp.altitude_correction = True
+    inp.atmospheric = ventpy.AtmosphericParams()
+    inp.atmospheric.barometric_pressure_kpa = presion_kpa
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+    return r.personnel.density_correction
+
+
+def test_la_presion_medida_entra_en_la_correccion_opcional_de_personal():
+    assert _personal_con_correccion(0.0) == pytest.approx(1.0, abs=1e-4)
+    assert _personal_con_correccion(60.0) == pytest.approx(101.325 / 60.0, rel=1e-3)

@@ -1137,9 +1137,9 @@ NB_MODULE(_ventpy_core, m) {
         "Convergence parameters of the Hardy Cross solver (engineering values).")
         .def(nb::init<>())
         .def_rw("tolerance_m3min", &SolverParams::tolerance_m3min,
-                "Mesh max|deltaQ| to converge [m3/min]")
+                "Mesh max|deltaQ| to converge [m3/min] (default 0.006)")
         .def_rw("max_iterations", &SolverParams::max_iterations,
-                "Maximum iterations");
+                "Maximum iterations (default 1000)");
 
     nb::class_<FanCurvePoint>(m, "FanCurvePoint",
         "Point of the fan catalog curve.")
