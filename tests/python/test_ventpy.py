@@ -673,3 +673,23 @@ class TestVisualization:
         assert 'VentPy' in html
         assert '45.0' in html or '45' in html  # Personnel flow
         assert 'Normativa' not in html  # un dict no trae norma: no se inventa una
+
+
+def test_html_report_escapes_the_title_and_has_no_fake_percentages():
+    from ventpy import visualization as viz
+
+    html = viz.generate_html_report({'q_personnel_m3min': 60.0, 'q_governing_m3min': 0.0,
+                                     'q_total_m3min': 60.0},
+                                    title="<script>x</script>", include_charts=False)
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "6000.0%" not in html
+
+
+def test_python_m_ventpy_runs_the_cli():
+    import subprocess
+    import sys
+    import os
+
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+    r = subprocess.run([sys.executable, "-m", "ventpy", "--help"], capture_output=True, env=env)
+    assert r.returncode == 0 and b"gas-limits" in r.stdout

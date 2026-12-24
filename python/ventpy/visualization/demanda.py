@@ -19,6 +19,7 @@ Copyright 2026 VentPy Project
 
 from __future__ import annotations
 
+import html
 import io
 import itertools
 import math
@@ -1254,7 +1255,7 @@ def generate_html_report(
         f"<html lang='{lang}'>",
         "<head>",
         "  <meta charset='UTF-8'>",
-        f"  <title>{title}</title>",
+        f"  <title>{html.escape(title)}</title>",
         "  <style>",
         f"    body {{ font-family: {fuente}; color: {st.text}; margin: 40px; background: {st.surface}; }}",
         f"    .container {{ max-width: 1000px; margin: auto; background: {st.background}; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}",
@@ -1277,7 +1278,7 @@ def generate_html_report(
         "</head>",
         "<body>",
         "<div class='container'>",
-        f"  <h1>{title}</h1>",
+        f"  <h1>{html.escape(title)}</h1>",
     ]
     
     # Key metrics section
@@ -1303,8 +1304,9 @@ def generate_html_report(
         val = data.get(key, 0.0)
         if val > 0:
             pct = (val / governing) * 100
+            share = f"{pct:.1f}%" if data['governing'] > 0 else "-"
             html_parts.append(
-                f"    <tr><td>{labels[key]}</td><td>{val:.2f}</td><td>{val * 35.3147:.0f}</td><td>{pct:.1f}%</td></tr>"
+                f"    <tr><td>{labels[key]}</td><td>{val:.2f}</td><td>{val * 35.3147:.0f}</td><td>{share}</td></tr>"
             )
     
     html_parts.extend([
@@ -1322,7 +1324,7 @@ def generate_html_report(
     if warnings_list:
         html_parts.append(f"  <h2>{t('report.warnings', lang)}</h2>")
         for w in warnings_list:
-            html_parts.append(f"  <div class='warning'>{w}</div>")
+            html_parts.append(f"  <div class='warning'>{html.escape(str(w))}</div>")
     
     # Charts (if matplotlib available and requested)
     if include_charts and HAS_MATPLOTLIB:

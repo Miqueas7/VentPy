@@ -121,4 +121,4 @@ jobs:
       - name: Comprobar la interfaz de linea de comandos
         run: |
           ventpy --help
-          ventpy lmp --norma peru
+          ventpy gas-limits --standard peru

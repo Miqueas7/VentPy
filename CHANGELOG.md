@@ -240,6 +240,11 @@ the error lists the rows by number. See
   rejected.
 - CLI: a wrong type in the input JSON and a JSON nested too deeply give a
   one-line error instead of a list of overloads or a traceback.
+- `python -m ventpy` runs the command line.
+- The HTML report escapes the title and the warnings, and no longer shows
+  percentages of a governing airflow of zero.
+- Charts need matplotlib 3.8 or later (`ventpy[viz]`); 3.7 was declared but
+  the charts use a function it does not have.
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

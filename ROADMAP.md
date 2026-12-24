@@ -13,7 +13,7 @@ toda Latinoamérica y cubra el cálculo de ventilación completo.
 ## 1. Multi-norma: la prioridad
 
 Cada país es un preajuste de `RegulatoryConfig` (`peru()`, `chile()`, `colombia()`,
-`mexico()`), seleccionable con `for_standard(...)` o con `--norma` en la línea de comandos.
+`mexico()`), seleccionable con `for_standard(...)` o con `--standard` en la línea de comandos.
 Cada valor cita su artículo y la cita impresa en el resultado sigue a la norma configurada.
 
 | País | Norma | Estado | Etiqueta |
@@ -84,7 +84,7 @@ solo se nombra, sin lógica detrás.
 
 - ✅ **Ejemplos resueltos**: seis casos en [`examples/`](examples/), cada uno verifica sus
   propios números. Falta todavía un caso con datos de campo. `buena primera tarea`
-- ✅ **Interfaz de línea de comandos**: `ventpy demanda`, `ventpy lmp`, `ventpy cobertura` y más.
+- ✅ **Interfaz de línea de comandos**: `ventpy demand`, `ventpy gas-limits`, `ventpy coverage` y más.
 - ⬜ **Traducir el README** al portugués (ya está en español e inglés). `buena primera tarea`
 - ✅ **Gráficos** (0.4.0): un gráfico por cálculo, esquema de la red incluido; ver
   [`examples/06-charts`](examples/06-charts/).

@@ -1,7 +1,8 @@
 """
 VentPy - High-performance mine ventilation calculation library.
 
-Base regulations: DS 024-2016-EM / DS 023-2017-EM (Peru)
+Regulations: DS 024-2016-EM / DS 023-2017-EM (Peru), DS 132 (Chile),
+Decreto 1886 de 2015 (Colombia) and NOM-023-STPS-2012 (Mexico)
 
 Quick start:
     >>> import ventpy
