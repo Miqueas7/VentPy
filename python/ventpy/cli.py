@@ -438,6 +438,9 @@ def main(argv=None):
 
     try:
         return args.func(args)
+    except RecursionError:
+        print("error: the input JSON is nested too deeply", file=sys.stderr)
+        return 1
     except (ValueError, OSError, TypeError) as exc:
         # ValueError: claves o enums invalidos, o excepciones del nucleo C++
         # (nanobind traduce std::invalid_argument a ValueError).
@@ -445,7 +448,10 @@ def main(argv=None):
         # TypeError: formas de JSON que ningun constructor alcanza a traducir
         # (un punto de curva escalar donde se esperaba [q, p]): mejor un
         # "error:" limpio que un traceback.
-        print(f"error: {exc}", file=sys.stderr)
+        message = str(exc)
+        if isinstance(exc, TypeError):   # nanobind lists every overload, with addresses
+            message = message.splitlines()[0] if message else "wrong type in the input"
+        print(f"error: {message}", file=sys.stderr)
         return 1
 
 

@@ -1,9 +1,10 @@
 """Batch calculation from tables.
 
-Each function takes a table (a pandas DataFrame, or any iterable of dicts
-such as `csv.DictReader` rows) whose columns are the fields of the API
-structs, and returns a table of the same kind: a DataFrame for a DataFrame,
-a list of dicts otherwise. pandas is never imported here.
+Each function takes a table (a pandas DataFrame, or any iterable of dicts)
+whose columns are the fields of the API structs, and returns a table of the
+same kind: a DataFrame for a DataFrame, a list of dicts otherwise. Values
+keep their type: `csv.DictReader` rows hold text, so convert the numbers
+first. pandas is never imported here.
 
 Columns
 -------

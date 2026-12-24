@@ -625,3 +625,10 @@ def test_salida_redirigida_en_windows_no_se_corta(tmp_path):
                        capture_output=True, env=entorno)
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
     assert "ΔT" in " ".join(json.loads(r.stdout.decode("utf-8"))["warnings"])
+
+
+def test_json_demasiado_anidado_da_un_error_de_una_linea(tmp_path, capsys):
+    archivo = tmp_path / "hondo.json"
+    archivo.write_text("[" * 100000, encoding="utf-8")
+    assert cli.main(["demand", str(archivo)]) == 1
+    assert capsys.readouterr().err.strip().count("\n") == 0

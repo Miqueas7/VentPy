@@ -23,6 +23,7 @@ _ALLOWED_ATMOSPHERIC = frozenset({
 
 _ALLOWED_DIESEL_EQUIPMENT = frozenset({
     "name", "horsepower", "availability", "utilization", "emission_tier",
+    "has_dpf", "has_doc", "no2_fraction_of_nox",
 })
 
 _ALLOWED_BLASTING = frozenset({

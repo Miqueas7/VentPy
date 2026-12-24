@@ -266,3 +266,11 @@ def test_importing_tables_does_not_import_pandas():
     result = subprocess.run([sys.executable, "-c", code], env={
         **__import__("os").environ, "PYTHONPATH": env_path})
     assert result.returncode == 0
+
+
+def test_fleet_takes_the_emission_fields_the_docs_point_to():
+    fleet = [{"scenario": "a", "name": "LHD", "horsepower": 150, "availability": 0.85,
+              "utilization": 0.7, "has_dpf": True, "has_doc": True, "no2_fraction_of_nox": 0.3}]
+    out = tables.demand_table([{"scenario": "a", "zone_type": "DevelopmentFace",
+                                "num_workers": 5}], fleet=fleet)
+    assert out[0]["q_diesel_m3min"] > 0

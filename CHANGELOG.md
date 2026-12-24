@@ -215,6 +215,11 @@ the error lists the rows by number. See
   branches, and a `root` that is not a node of the network is an error.
 - `plot_pressure_losses` and `plot_pressure_profile` say in the title when the
   network did not converge.
+- The fleet tables and the CLI take `has_dpf`, `has_doc` and
+  `no2_fraction_of_nox`, which the documentation pointed to and the schema
+  rejected.
+- CLI: a wrong type in the input JSON and a JSON nested too deeply give a
+  one-line error instead of a list of overloads or a traceback.
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.
