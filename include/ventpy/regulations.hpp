@@ -52,9 +52,16 @@ public:
      * en el umbral exacto rige la banda ALTA (caudal mayor), que es la lectura
      * del lado seguro. Lo mismo vale para el escalón colombiano de 1.500 msnm.
      */
-    explicit RegulatoryConfig(
-        RegulatoryStandard standard           = RegulatoryStandard::DS024_Peru,
-        double min_flow_per_person_m3min      = 3.0,     // Art. 247: hasta 1,500 msnm
+    /// Sin argumentos: el preset peruano.
+    RegulatoryConfig() : RegulatoryConfig(RegulatoryStandard::DS024_Peru, 3.0) {}
+
+    /// Solo la norma: su preset completo (no los valores peruanos con otra etiqueta).
+    explicit RegulatoryConfig(RegulatoryStandard standard)
+        : RegulatoryConfig(for_standard(standard)) {}
+
+    RegulatoryConfig(
+        RegulatoryStandard standard,
+        double min_flow_per_person_m3min,                // Art. 247: hasta 1,500 msnm
         double altitude_threshold_1_masl      = 1500.0,
         double flow_per_person_above_t1       = 4.0,     // Art. 247: 1,500–3,000
         double altitude_threshold_2_masl      = 3000.0,

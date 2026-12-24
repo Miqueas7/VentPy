@@ -75,8 +75,8 @@ public:
         // --- Validaciones críticas ---
         validation::require_positive(params.explosive_kg,
             "explosive_kg [kg] - Explosive quantity per blast");
-        validation::require_positive(params.dilution_time_min,
-            "dilution_time_min [min] - Dilution time (CRITICAL: division by zero)");
+        validation::require_non_negative(params.dilution_time_min,
+            "dilution_time_min [min] - Dilution time (0 = the one of the configuration)");
         // Sección y longitud son opcionales: en 0 no hay recambio
         // volumétrico ni velocidad de barrido, solo dilución de gases.
         validation::require_non_negative(params.face_area_m2,
@@ -88,8 +88,7 @@ public:
 
         return by_contaminant(
             params,
-            AtmosphereCalculator::calculate_volume_correction_factor(
-                atm.altitude_masl),
+            AtmosphereCalculator::volume_correction_factor(atm),
             config);
     }
 
@@ -107,10 +106,11 @@ public:
     ) {
         validation::require_positive(params.explosive_kg,
             "explosive_kg [kg] - Explosive quantity per blast");
-        validation::require_positive(params.dilution_time_min,
-            "dilution_time_min [min] - Dilution time");
+        validation::require_non_negative(params.dilution_time_min,
+            "dilution_time_min [min] - Dilution time (0 = the one of the configuration)");
         validation::require_non_negative(params.gas_volume_per_kg,
             "gas_volume_per_kg [m3/kg] - Gas volume per kg (0 = default)");
+        const double time_min = dilution_time(params, config);
         constexpr double DILUTION_PCT = 0.008;
         constexpr double FP_TOL = 1e-9;
         const double a = params.gas_volume_per_kg > 0.0
@@ -119,11 +119,11 @@ public:
         BlastingFlowResult result{};
         result.explosive_type = params.explosive_type;
         result.explosive_kg = params.explosive_kg;
-        result.dilution_time_min = params.dilution_time_min;
+        result.dilution_time_min = time_min;
         result.total_gas_volume_m3 = params.explosive_kg * a;
         result.q_blasting = safety_ceil(
             100.0 * params.explosive_kg * a /
-            (DILUTION_PCT * params.dilution_time_min) - FP_TOL);
+            (DILUTION_PCT * time_min) - FP_TOL);
         result.governing_criterion = "empirical formula (100 x A x a / (d x t))";
         result.regulation_ref =
             "Empirical formula Q = 100 x A x a / (d x t), d = 0.008 % "
@@ -149,8 +149,8 @@ public:
     ) {
         validation::require_positive(params.explosive_kg,
             "explosive_kg [kg] - Explosive quantity per blast");
-        validation::require_positive(params.dilution_time_min,
-            "dilution_time_min [min] - Dilution time");
+        validation::require_non_negative(params.dilution_time_min,
+            "dilution_time_min [min] - Dilution time (0 = the one of the configuration)");
         validation::require_non_negative(params.gas_volume_per_kg,
             "gas_volume_per_kg [m3/kg] - Gas volume per kg (0 = estimate)");
         return by_contaminant(params, 1.0, config);
@@ -193,6 +193,14 @@ public:
     }
 
 private:
+    /// Tiempo de dilución: el dado o, en 0, el de la configuración (30 min
+    /// en los cuatro presets; criterio de ingeniería, ninguna norma lo fija).
+    [[nodiscard]] static double dilution_time(const BlastingParams& params,
+                                              const RegulatoryConfig& config) {
+        return params.dilution_time_min > 0.0 ? params.dilution_time_min
+                                              : config.max_dilution_time();
+    }
+
     /**
      * @brief Modelo por contaminante: dilución de CO y NOx, recambio
      *        volumétrico y velocidad mínima de barrido.
@@ -210,10 +218,11 @@ private:
         validation::require_non_negative(params.target_nox_ppm,
             "target_nox_ppm [ppm] - NOx target (0 = the standard's TWA)");
 
+        const double time_min = dilution_time(params, config);
         BlastingFlowResult result;
         result.explosive_type = params.explosive_type;
         result.explosive_kg = params.explosive_kg;
-        result.dilution_time_min = params.dilution_time_min;
+        result.dilution_time_min = time_min;
         result.target_co_ppm = params.target_co_ppm > 0.0
             ? params.target_co_ppm
             : dilution_target_ppm(config.standard(), GasType::CO);
@@ -243,7 +252,7 @@ private:
         result.q_for_co_dilution = calculate_q_for_gas(
             result.co_generated_liters,
             result.target_co_ppm,
-            params.dilution_time_min,
+            time_min,
             28.01  // PM del CO
         ) * volume_correction;
 
@@ -251,7 +260,7 @@ private:
         result.q_for_nox_dilution = calculate_q_for_gas(
             result.nox_generated_liters,
             result.target_nox_ppm,
-            params.dilution_time_min,
+            time_min,
             46.01  // PM del NO2
         ) * volume_correction;
 
@@ -259,7 +268,7 @@ private:
         // Factor de recambio: 3 para labores cortas, 5 para largas
         double exchange_factor = (params.face_length_m > 100) ? 5.0 : 3.0;
         result.q_for_volume_exchange = (result.face_volume_m3 * exchange_factor) /
-                                       params.dilution_time_min;
+                                       time_min;
 
         // --- Criterio 4: Velocidad mínima de barrido ---
         // Nunca menos que la mínima de la norma en un frente con este
@@ -279,8 +288,10 @@ private:
             result.q_for_min_velocity
         });
 
-        // Redondeo de seguridad
-        result.q_blasting = safety_ceil(result.q_blasting);
+        // Redondeo de seguridad. La tolerancia absorbe el error de punto flotante
+        // de pasar m/min a m/s y de vuelta: 20 m2 x 25 m/min son 500, no 501.
+        constexpr double FP_TOL = 1e-9;
+        result.q_blasting = safety_ceil(result.q_blasting - FP_TOL);
 
         // Identificar criterio gobernante
         result.governing_criterion = identify_governing(

@@ -226,7 +226,8 @@ NB_MODULE(_ventpy_core, m) {
                 "Total gas volume [m3/kg] that is reported; 0 = estimate it.\n"
                 "Does not change the airflow: dilution uses CO and NOx per kg")
         .def_rw("dilution_time_min", &BlastingParams::dilution_time_min,
-                "Maximum dilution time [min]")
+                "Dilution time [min]; 0 = the one of the configuration\n"
+                "(max_dilution_time, 30 min in the four presets)")
         .def_rw("face_area_m2", &BlastingParams::face_area_m2,
                 "Cross-sectional area of the face [m2]")
         .def_rw("face_length_m", &BlastingParams::face_length_m,
@@ -502,6 +503,9 @@ NB_MODULE(_ventpy_core, m) {
                 "Available DT [C]")
         .def_ro("q_thermal", &ThermalFlowResult::q_thermal,
                 "Required airflow [m3/min]")
+        .def_ro("ventilation_feasible", &ThermalFlowResult::ventilation_feasible,
+                "False when the available temperature margin is <= 0.5 C: the airflow "
+                "does not come from the heat balance and refrigeration is needed")
         .def_ro("resulting_velocity_mps", &ThermalFlowResult::resulting_velocity_mps,
                 "Resulting velocity [m/s]")
         .def_ro("regulation_ref", &ThermalFlowResult::regulation_ref,
@@ -595,6 +599,13 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("name"), nb::arg("hp"),
              nb::arg("availability"), nb::arg("utilization"),
              "Adds a unit from direct parameters.")
+        .def("add_equipment",
+             nb::overload_cast<const std::string&, double, double, double,
+                               EngineEmissionTier, bool>(&DieselFleet::add_equipment),
+             nb::arg("name"), nb::arg("hp"),
+             nb::arg("availability"), nb::arg("utilization"),
+             nb::arg("tier"), nb::arg("has_dpf") = false,
+             "Adds a unit with its emission tier and particulate filter.")
         .def("size", &DieselFleet::size,
              "Number of units in the fleet.")
         .def("empty", &DieselFleet::empty,

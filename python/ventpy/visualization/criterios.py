@@ -235,6 +235,12 @@ def plot_blasting_flow_vs_time(
     if times_min is None:
         tope = int(2 * config.max_dilution_time)
         times_min = [float(t) for t in range(5, tope + 1)]   # cada minuto: curva suave
+    # 0 es «el tiempo de la configuración» para la librería: no es un punto de la curva
+    for v in times_min:
+        if v <= 0:
+            warnings.warn(f"dilution_time_min = {v} skipped: the time must be positive",
+                          UserWarning, stacklevel=2)
+    times_min = [v for v in times_min if v > 0]
     dado = _dato(lambda: calculate_blasting_flow(params, config))
     xs, rs = _barrer(params, 'dilution_time_min', times_min,
                      lambda: calculate_blasting_flow(params, config))
@@ -245,7 +251,8 @@ def plot_blasting_flow_vs_time(
         warnings.warn(t("no_data", "en"), UserWarning, stacklevel=3)
 
     reporte = style.theme == 'report'
-    t0, t_max = params.dilution_time_min, config.max_dilution_time
+    t_max = config.max_dilution_time
+    t0 = dado.dilution_time_min if dado is not None else params.dilution_time_min
     nombres = {"blasting.co": 'q_for_co_dilution', "blasting.nox": 'q_for_nox_dilution',
                "blasting.min_velocity": 'q_for_min_velocity',
                "blasting.exchange": 'q_for_volume_exchange'}

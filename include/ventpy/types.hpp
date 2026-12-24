@@ -516,6 +516,9 @@ struct ThermalFlowResult {
     double delta_t_available = 0.0;           ///< ΔT disponible [°C]
     double q_thermal = 0.0;                   ///< Caudal requerido [m³/min]
     double resulting_velocity_mps = 0.0;      ///< Velocidad resultante [m/s]
+    /// false: el ΔT disponible es <= 0.5 °C y el caudal no sale del balance
+    /// térmico (q_thermal es 0 o solo el piso de velocidad): hace falta refrigeración.
+    bool ventilation_feasible = true;
     std::string regulation_ref;
     std::vector<std::string> warnings;  ///< Advertencias de cálculo
 };

@@ -146,6 +146,13 @@ the error lists the rows by number. See
   `silica_cristobalite_or_tridymite`, `coal_mine`, `personnel` and
   `duct_params`.
 - `ventpy --version`.
+- `ThermalFlowResult.ventilation_feasible`: false when the temperature margin is
+  0.5 C or less. The airflow is then 0, or only the velocity floor, because
+  ventilation alone cannot reach the target, not because no air is needed.
+- Python: `DieselFleet.add_equipment(name, hp, availability, utilization, tier,
+  has_dpf=False)`, which C++ already had.
+- Atkinson: a warning when `perimeter_m` is smaller than the perimeter of a
+  circle with area `area_m2`, which no cross-section can have.
 
 ### Fixed
 
@@ -167,6 +174,21 @@ the error lists the rows by number. See
 - Python: `RegulatoryConfig(RegulatoryStandard.D1886_Colombia)` returned the
   Peruvian values under the Colombian label. A value left out of the
   constructor now comes from the preset of the standard given.
+- C++: `RegulatoryConfig(RegulatoryStandard::DS132_Chile)` had the same defect;
+  with only the standard it now builds the preset of that standard.
+- Blasting: the minimum-velocity floor was rounded up one extra m3/min for some
+  sections (20 m2 with ANFO gave 501 m3/min instead of 500).
+- Blasting: `dilution_time_min = 0`, the default of `BlastingParams`, was an
+  error. It now means the dilution time of the configuration (30 min in the four
+  presets, an engineering criterion). A negative time is still an error.
+- A measured `barometric_pressure_kpa` now also corrects the blasting dilution and
+  the diesel altitude correction; they used the ISA pressure of the altitude.
+- `AtmosphericCorrections.volume_correction_factor` is the factor the calculators
+  apply, the pressure ratio: 1.000 at sea level whatever the air temperature. It
+  used to report 1.017 at sea level with air at 20 C. `density_ratio` does not
+  change.
+- An altitude above 11 000 m a.s.l. is an error; the pressure used to be clipped
+  to the one at 11 000 m without notice.
 - CLI: a JSON file with a UTF-8 BOM is read; `--standard PERU` is accepted; a
   repeated key and `true`/`false` in a numeric field are errors; a wrong
   number type gives a one-line message.

@@ -110,14 +110,29 @@ TEST_F(BlastingFlowTest, ZeroExplosive_ThrowsException) {
 }
 
 // --- CRITICO: tiempo de dilución = 0 (división por cero) ---
-TEST_F(BlastingFlowTest, ZeroDilutionTime_ThrowsException) {
+// Tiempo 0 = el de la configuración (30 min); negativo no se acepta.
+TEST_F(BlastingFlowTest, TiempoCeroTomaElDeLaConfiguracion) {
     BlastingParams params{.explosive_kg = 50.0, .gas_volume_per_kg = 0.04,
                           .dilution_time_min = 0.0, .face_area_m2 = 12.0,
                           .face_length_m = 200.0};
+    const auto sin_tiempo = BlastingFlowCalculator::calculate(params, default_config);
+    params.dilution_time_min = 30.0;
+    const auto con_30 = BlastingFlowCalculator::calculate(params, default_config);
+    EXPECT_DOUBLE_EQ(sin_tiempo.dilution_time_min, 30.0);
+    EXPECT_DOUBLE_EQ(sin_tiempo.q_blasting, con_30.q_blasting);
+    params.dilution_time_min = -1.0;
     EXPECT_THROW(
-        BlastingFlowCalculator::calculate(params, default_config),
+        (void)BlastingFlowCalculator::calculate(params, default_config),
         std::invalid_argument
     );
+}
+
+// 20 m2 x 25 m/min son 500 exactos: el redondeo no pasa al entero siguiente.
+TEST_F(BlastingFlowTest, PisoDeVelocidadNoSumaUnMetroCubico) {
+    BlastingParams params{.explosive_kg = 0.001, .dilution_time_min = 30.0,
+                          .face_area_m2 = 20.0, .face_length_m = 10.0};
+    EXPECT_DOUBLE_EQ(
+        BlastingFlowCalculator::calculate(params, default_config).q_blasting, 500.0);
 }
 
 // --- Validación: gas_volume negativo ---
@@ -291,7 +306,11 @@ TEST_F(BlastingFlowTest, FormulaEmpirica) {
         BlastingFlowCalculator::calculate_empirical(params, default_config).q_blasting,
         834.0);
 
-    params.dilution_time_min = 0.0;
+    params.dilution_time_min = 0.0;   // el de la configuración: 30 min
+    EXPECT_DOUBLE_EQ(
+        BlastingFlowCalculator::calculate_empirical(params, default_config).q_blasting,
+        834.0);
+    params.dilution_time_min = -1.0;
     EXPECT_THROW(
         (void)BlastingFlowCalculator::calculate_empirical(params, default_config),
         std::invalid_argument);

@@ -202,11 +202,11 @@ class TestBlastingFlow:
         assert result.q_blasting == 8000.0
         assert result.governing_criterion == "NOx dilution"
 
-    def test_zero_dilution_time_raises(self, default_config):
+    def test_negative_dilution_time_raises(self, default_config):
         params = ventpy.BlastingParams()
         params.explosive_kg = 50.0
         params.gas_volume_per_kg = 0.04
-        params.dilution_time_min = 0.0
+        params.dilution_time_min = -1.0
         params.face_area_m2 = 12.0
         params.face_length_m = 200.0
 

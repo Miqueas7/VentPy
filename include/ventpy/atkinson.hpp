@@ -163,6 +163,14 @@ public:
 
         AirwayResistanceResult r;
         r.airway_id = p.airway_id;
+        // Ninguna sección tiene menos perímetro que el círculo de su misma área
+        // (P^2 >= 4*pi*A); 2 % de holgura para secciones circulares redondeadas.
+        if (p.perimeter_m * p.perimeter_m <
+            0.98 * 4.0 * 3.141592653589793 * p.area_m2) {
+            r.warnings.push_back(
+                "perimeter_m is smaller than the perimeter of a circle with area "
+                "area_m2: check the cross-section (the resistance is underestimated)");
+        }
 
         if (p.lining == AirwayLining::Manual) {
             validation::require_positive(p.atkinson_k,

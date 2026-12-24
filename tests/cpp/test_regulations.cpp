@@ -359,3 +359,15 @@ TEST(PresetChilePequenaMineria, FactorYCitaDelArt627) {
     EXPECT_EQ(regulation_reference(RegulatoryTopic::PersonnelFlow, cfg)
                   .rfind("DS 132, Art. 627", 0), 0u);
 }
+
+// Solo la norma: el preset completo de esa norma, no los valores peruanos con otra etiqueta.
+TEST(RegulatoryConstructor, SoloLaNormaTomaSuPreset) {
+    const RegulatoryConfig chile(RegulatoryStandard::DS132_Chile);
+    EXPECT_EQ(chile.standard(), RegulatoryStandard::DS132_Chile);
+    EXPECT_DOUBLE_EQ(chile.diesel_hp_factor(), RegulatoryConfig::chile().diesel_hp_factor());
+    EXPECT_DOUBLE_EQ(chile.diesel_hp_factor(), 2.83);
+    const RegulatoryConfig mexico(RegulatoryStandard::NOM023_Mexico);
+    EXPECT_DOUBLE_EQ(mexico.min_flow_per_person(), 1.5);
+    EXPECT_DOUBLE_EQ(RegulatoryConfig().diesel_hp_factor(), 3.0);
+    EXPECT_EQ(RegulatoryConfig().standard(), RegulatoryStandard::DS024_Peru);
+}

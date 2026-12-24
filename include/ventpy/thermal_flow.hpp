@@ -137,6 +137,7 @@ public:
             // de velocidad del Art. 252.d (30 m/min con temperatura seca en
             // [24,29] C) NUNCA se descarta: si aplica, sigue siendo exigible
             // aunque el balance térmico sensible sea infactible.
+            r.ventilation_feasible = false;
             const bool in_252d_range_infeasible =
                 inlet_temp_bottom >= 24.0 && inlet_temp_bottom <= 29.0;
             if (in_252d_range_infeasible && p.face_area_m2 > 0.0) {

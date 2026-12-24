@@ -78,10 +78,9 @@ public:
      * @return Presión atmosférica [kPa]
      */
     [[nodiscard]] static double calculate_pressure_kpa(double altitude_masl) {
-        validation::require_non_negative(altitude_masl, "altitude_masl");
-
-        // Límite troposfera
-        double h = std::min(altitude_masl, 11000.0);
+        // La fórmula vale en la troposfera; más arriba no se recorta en silencio.
+        validation::require_in_range(altitude_masl, 0.0, 11000.0, "altitude_masl");
+        const double h = altitude_masl;
 
         constexpr double P0 = constants::SEA_LEVEL_PRESSURE_KPA;
         constexpr double T0 = constants::SEA_LEVEL_TEMP_K;
@@ -258,6 +257,18 @@ public:
      * @param params Parámetros atmosféricos
      * @return Estructura con todas las correcciones
      */
+    /**
+     * @brief Volume correction that the calculators apply: sea-level density over
+     *        the density at the local pressure, both at the same temperature.
+     *
+     * It is the pressure ratio P0/P: the air temperature does not enter, so it is
+     * 1 at sea level whatever the dry bulb. It uses the measured pressure if given.
+     */
+    [[nodiscard]] static double volume_correction_factor(const AtmosphericParams& atm) {
+        return constants::SEA_LEVEL_DENSITY_KG_M3 /
+            calculate_density_from_pressure_kpa(local_pressure_kpa(atm));
+    }
+
     [[nodiscard]] static AtmosphericCorrections calculate_all(
         const AtmosphericParams& params
     ) {
@@ -276,7 +287,8 @@ public:
         result.density_ratio = result.air_density_kg_m3 /
                                constants::SEA_LEVEL_DENSITY_KG_M3;
 
-        result.volume_correction_factor = 1.0 / result.density_ratio;
+        // el que aplican los calculadores (razón de presiones), no 1/density_ratio
+        result.volume_correction_factor = volume_correction_factor(params);
 
         result.oxygen_partial_pressure_kpa =
             result.pressure_kpa * constants::O2_FRACTION_AIR;

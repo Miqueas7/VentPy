@@ -182,8 +182,7 @@ public:
         // Factor de corrección volumétrica (más aire necesario a altitud).
         // Al nivel del mar el ISA da 0,99999: el factor de la norma no se
         // reduce nunca, la corrección solo lo sube.
-        double volume_correction = AtmosphereCalculator::calculate_volume_correction_factor(
-            atm.altitude_masl);
+        double volume_correction = AtmosphereCalculator::volume_correction_factor(atm);
         // The HP factor of the standard takes no altitude correction unless
         // asked for; the CO and NO2 checks below always use the site volume.
         result.hp_factor_corrected = altitude_correction
