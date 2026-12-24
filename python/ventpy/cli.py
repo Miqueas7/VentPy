@@ -58,6 +58,10 @@ def _print_report(value, indent):
             else:
                 print(f"{pad}{key}: {sub}")
     elif isinstance(value, list):
+        if not any(isinstance(item, (dict, list)) for item in value):
+            for item in value:
+                print(f"{pad}- {item}")
+            return
         for i, item in enumerate(value):
             print(f"{pad}- [{i}]")
             _print_report(item, indent + 1)

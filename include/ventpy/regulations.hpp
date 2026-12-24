@@ -412,7 +412,7 @@ enum class RegulatoryTopic {
                 "Decreto 1886 de 2015, Art. 54 nums. 1 and 2 (3 m3/min per "
                   "worker up to 1500 m a.s.l.; 6 m3/min from 1500 m a.s.l. "
                   "upward)",
-                "NOM-023-STPS-2012, section 8.4.4 a) 1)");
+                "NOM-023-STPS-2012, numeral 8.4.4 a) 1)");
 
         // Solo Peru tiene una clausula de escala aparte (Art. 247). Chile y
         // Mexico no escalan por altitud; el unico escalon colombiano ya va
@@ -425,11 +425,11 @@ enum class RegulatoryTopic {
                 "DS 024-2016-EM, Art. 252 lit. e; Anexo 38 num. 1 lit. d (Q_Eq "
                   "= 3 x HP x Dm x Fu)",
                 "DS 132, Art. 132 (general regime; for operations of up to 5000"
-                  " t/month, Title XV, Art. 627 requires 3 m3/min per HP: use "
+                  " t/month, Título XV, Art. 627 requires 3 m3/min per HP: use "
                   "chile_small_mining())",
                 "Decreto 1886 de 2015, Art. 54 par. 2 num. 1 (CO in the exhaust"
                   " <= 0.12%; num. 2 allows 4 m3/min per HP if CO <= 0.08%)",
-                "NOM-023-STPS-2012, section 8.4.4 a) 2)");
+                "NOM-023-STPS-2012, numeral 8.4.4 a) 2)");
 
         case RegulatoryTopic::BlastingDilution:
             return cita(
@@ -446,7 +446,7 @@ enum class RegulatoryTopic {
                   "min and with gases within the VLP); the decree sets neither a "
                   "dilution time nor a gas volume per kg of explosive - "
                   "engineering criterion",
-                "NOM-023-STPS-2012, section 8.6.9 g) (inspection no earlier "
+                "NOM-023-STPS-2012, numeral 8.6.9 g) (inspection no earlier "
                   "than 30 min after the blast and with no smoke); the standard "
                   "sets neither a dilution time nor a gas volume per kg of "
                   "explosive - engineering criterion");
@@ -472,8 +472,8 @@ enum class RegulatoryTopic {
                 "Decreto 1886 de 2015, Art. 74: refers to the ACGIH VLP and "
                   "sets no respirable dust limit of its own; the target "
                   "concentration is the user's engineering criterion",
-                "NOM-023-STPS-2012, sections 7.4 e) and 7.5 f): refers to "
-                  "NOM-010-STPS-2014 (Table I.1, row 609: unspecified particles, "
+                "NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f): refers to "
+                  "NOM-010-STPS-2014 (Tabla I.1, row 609: unspecified particles, "
                   "3 mg/m3 respirable fraction); the target concentration is the "
                   "user's engineering criterion");
 
@@ -486,7 +486,7 @@ enum class RegulatoryTopic {
                 "engineering reference (Decreto 1886 de 2015, Art. 74, refers "
                   "to the ACGIH VLP and sets no limit of its own)",
                 "VLE-PPT for unspecified particles, respirable fraction "
-                  "(NOM-010-STPS-2014, Table I.1, row 609)");
+                  "(NOM-010-STPS-2014, Tabla I.1, row 609)");
 
         case RegulatoryTopic::DustSilicaReferral:
             return cita(
@@ -496,7 +496,7 @@ enum class RegulatoryTopic {
                   "quartz 0.08 mg/m3; cristobalite and tridymite 0.04 mg/m3; Fa "
                   "correction of Art. 63)",
                 "the ACGIH VLP (Decreto 1886 de 2015, Art. 74)",
-                "NOM-010-STPS-2014, Table I.1, row 668 (respirable crystalline "
+                "NOM-010-STPS-2014, Tabla I.1, row 668 (respirable crystalline "
                   "silica: 0.025 mg/m3)");
 
         case RegulatoryTopic::ThermalBalance:
@@ -568,15 +568,15 @@ enum class RegulatoryTopic {
             return cita(
                 "DS 024-2016-EM: engineering criterion - design target not "
                   "reachable by ventilation (autocompression uses up the "
-                  "available ΔT)",
+                  "available DT)",
                 "DS 132: engineering criterion - design target not reachable by"
-                  " ventilation (autocompression uses up the available ΔT)",
+                  " ventilation (autocompression uses up the available DT)",
                 "Decreto 1886 de 2015: engineering criterion - design target "
                   "not reachable by ventilation (autocompression uses up the "
-                  "available ΔT)",
+                  "available DT)",
                 "NOM-023-STPS-2012: engineering criterion - design target not "
                   "reachable by ventilation (autocompression uses up the "
-                  "available ΔT)");
+                  "available DT)");
 
         case RegulatoryTopic::ThermalStressReferral:
             return cita(
@@ -595,7 +595,7 @@ enum class RegulatoryTopic {
                   "m/min in airways with personnel traffic; par. 2: 4.5 m/s = 270"
                   " m/min in coal stopes); the decree sets minimums only for coal"
                   " mines",
-                "NOM-023-STPS-2012, section 8.4.4 b) (minimum 15.24 m/min where"
+                "NOM-023-STPS-2012, numeral 8.4.4 b) (minimum 15.24 m/min where"
                   " diesel machinery operates); the standard sets no maximum");
 
         case RegulatoryTopic::CoverageZone:
@@ -611,7 +611,7 @@ enum class RegulatoryTopic {
                   "regime",
                 "NOM-023-STPS-2012: coverage of the airflow demand per working "
                   "- engineering criterion; the standard requires a ventilation "
-                  "plan with the required air volumes (sections 8.4.1 and 8.4.2) "
+                  "plan with the required air volumes (numerales 8.4.1 and 8.4.2) "
                   "and sets no coverage evaluation regime");
 
         case RegulatoryTopic::CoverageMine:
@@ -627,7 +627,7 @@ enum class RegulatoryTopic {
                   "(Art. 57) and sets no comprehensive coverage evaluation",
                 "NOM-023-STPS-2012: mine coverage balance - engineering "
                   "criterion; the standard requires a ventilation plan with the "
-                  "required air volumes (sections 8.4.1 and 8.4.2) and sets no "
+                  "required air volumes (numerales 8.4.1 and 8.4.2) and sets no "
                   "comprehensive coverage evaluation");
     }
 
@@ -643,7 +643,7 @@ enum class RegulatoryTopic {
     if (config.small_mining() &&
         (topic == RegulatoryTopic::PersonnelFlow ||
          topic == RegulatoryTopic::DieselHpFactor)) {
-        return "DS 132, Art. 627 (Title XV, operations of up to 5000 t/month: "
+        return "DS 132, Art. 627 (Título XV, operations of up to 5000 t/month: "
                "3 m3/min per person and per HP)";
     }
     return regulation_reference(topic, config.standard());

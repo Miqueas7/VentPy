@@ -317,7 +317,7 @@ TEST(CitasNormativas, VelocidadColombiaYMexicoCitanSuArticulo) {
         RegulatoryTopic::AirVelocityLimits, RegulatoryStandard::NOM023_Mexico);
     EXPECT_TRUE(contiene(co, "Decreto 1886 de 2015, Art. 56 par. 1"));
     EXPECT_TRUE(contiene(co, "270 m/min in coal stopes"));
-    EXPECT_TRUE(contiene(mx, "NOM-023-STPS-2012, section 8.4.4 b)"));
+    EXPECT_TRUE(contiene(mx, "NOM-023-STPS-2012, numeral 8.4.4 b)"));
     EXPECT_FALSE(contiene(co, "CoverageParams"));
     EXPECT_FALSE(contiene(mx, "CoverageParams"));
 }
@@ -569,10 +569,10 @@ TEST(CitasNormativas, HelperColombiaYMexico) {
         "Art. 54 par. 2 num. 1"));
     EXPECT_EQ(regulation_reference(RegulatoryTopic::PersonnelFlow,
                                    RegulatoryStandard::NOM023_Mexico),
-              "NOM-023-STPS-2012, section 8.4.4 a) 1)");
+              "NOM-023-STPS-2012, numeral 8.4.4 a) 1)");
     EXPECT_EQ(regulation_reference(RegulatoryTopic::DieselHpFactor,
                                    RegulatoryConfig::mexico()),
-              "NOM-023-STPS-2012, section 8.4.4 a) 2)");
+              "NOM-023-STPS-2012, numeral 8.4.4 a) 2)");
 }
 
 // Ninguna de las dos tiene una cláusula de escala aparte: México no escala y
@@ -628,7 +628,7 @@ TEST(CitasNormativas, VoladuraNuevaCitaReingresoYDeclaraVacio) {
         params_voladura(), RegulatoryConfig::mexico());
 
     EXPECT_TRUE(contiene(col.regulation_ref, "Decreto 1886 de 2015, Art. 157"));
-    EXPECT_TRUE(contiene(mex.regulation_ref, "NOM-023-STPS-2012, section 8.6.9 g)"));
+    EXPECT_TRUE(contiene(mex.regulation_ref, "NOM-023-STPS-2012, numeral 8.6.9 g)"));
     for (const auto* r : {&col, &mex}) {
         EXPECT_TRUE(contiene(r->regulation_ref, "sets neither a dilution time"));
         EXPECT_TRUE(contiene(r->regulation_ref, "configured maximum"));

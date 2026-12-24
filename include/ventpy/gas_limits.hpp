@@ -92,7 +92,7 @@ inline const std::vector<GasLimit>& gas_limits_chile() {
          .regulation_ref = "DS 594, Art. 66 'Hidrogeno Sulfurado' (LPP/LPT)"},
         {.gas = GasType::CH4, .unit = ConcentrationUnit::PercentVolume,
          .ceiling = 0.75,
-         .regulation_ref = "DS 132, Title V (coal mining), Art. 274: "
+         .regulation_ref = "DS 132, Título V (coal mining), Art. 274: "
                            "0.75% in general return drifts; 2% at coal-winning "
                            "faces. Outside coal mining, DS 132 sets no methane "
                            "%: 0.75% is the conservative value adopted"},
@@ -177,40 +177,40 @@ inline const std::vector<GasLimit>& gas_limits_mexico() {
     static const std::vector<GasLimit> table = {
         {.gas = GasType::CO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 552 (VLE-PPT), "
-                           "via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 552 (VLE-PPT), "
+                           "via NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f)"},
         {.gas = GasType::CO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 5000.0, .stel = 30000.0,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 318 (VLE-PPT and "
-                           "VLE-CT), via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 318 (VLE-PPT and "
+                           "VLE-CT), via NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f)"},
         {.gas = GasType::NO2, .unit = ConcentrationUnit::PPM,
          .twa_8h = 0.2,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 320 (VLE-PPT), "
-                           "via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 320 (VLE-PPT), "
+                           "via NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f)"},
         {.gas = GasType::SO2, .unit = ConcentrationUnit::PPM,
          .stel = 0.25,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 317 (VLE-CT only; "
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 317 (VLE-CT only; "
                            "the standard sets no VLE-PPT), via NOM-023-STPS-2012, "
-                           "sections 7.4 e) and 7.5 f)"},
+                           "numerales 7.4 e) and 7.5 f)"},
         {.gas = GasType::H2S, .unit = ConcentrationUnit::PPM,
          .twa_8h = 1.0, .stel = 5.0,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 683 (VLE-PPT and "
-                           "VLE-CT), via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 683 (VLE-PPT and "
+                           "VLE-CT), via NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f)"},
         {.gas = GasType::CH4, .unit = ConcentrationUnit::PPM,
          .twa_8h = 1000.0,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 500 (VLE-PPT, hygiene "
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 500 (VLE-PPT, hygiene "
                            "limit = 0.1%); NOM-023-STPS-2012 sets no "
                            "action percentages for explosibility"},
         {.gas = GasType::NO,  .unit = ConcentrationUnit::PPM,
          .twa_8h = 25.0,
-         .regulation_ref = "NOM-010-STPS-2014, Table I.1, row 599 (VLE-PPT), "
-                           "via NOM-023-STPS-2012, sections 7.4 e) and 7.5 f)"},
+         .regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 599 (VLE-PPT), "
+                           "via NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f)"},
         {.gas = GasType::O2,  .unit = ConcentrationUnit::PercentVolume,
          .floor_min = 19.5,
          .regulation_ref = "Engineering criterion (19.5%): NOM-023-STPS-2012 "
                            "sets no minimum oxygen in workings (only 18 to 21% "
-                           "in refuges, section 8.14.4 d); NOM-010-STPS-2014, "
-                           "Table I.1 note (D), gives 18% for simple asphyxiants"},
+                           "in refuges, numeral 8.14.4 d); NOM-010-STPS-2014, "
+                           "Tabla I.1 note (D), gives 18% for simple asphyxiants"},
     };
     return table;
 }

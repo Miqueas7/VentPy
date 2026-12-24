@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -279,7 +280,7 @@ public:
 
         // === 4e. Minimum velocity x section (faces with a given section) ===
         // Only where the standard sets a minimum: NOM-023-STPS-2012 does so
-        // where diesel machinery operates (section 8.4.4 b) and Decreto 1886
+        // where diesel machinery operates (numeral 8.4.4 b) and Decreto 1886
         // only for coal mines, which are not implemented.
         if (input.zone_type != ZoneType::GeneralMine && input.face_area_m2 > 0.0 &&
             min_air_velocity_mpm(config_.standard(), has_diesel,
@@ -370,20 +371,22 @@ public:
 
             const double min_vel = get_min_velocity(
                 input.zone_type, config_.standard(), has_diesel, blasting_agents);
-            // El total de mina no lleva mínima de velocidad. La tolerancia
+            // El total de mina no lleva límites de velocidad. La tolerancia
             // evita que 144 / 60 / 12 = 0,19999… incumpla 0,20 m/s.
-            result.velocity_ok =
-                input.zone_type == ZoneType::GeneralMine ||
-                result.velocity_at_face_mps >= min_vel - 1e-9;
+            const bool labor = input.zone_type != ZoneType::GeneralMine;
+            const auto norm_min = min_air_velocity_mpm(
+                config_.standard(), has_diesel, blasting_agents);
+            // La bandera sigue a la norma; la mínima de ingeniería solo avisa.
+            result.velocity_ok = !labor || !norm_min ||
+                result.velocity_at_face_mps >= *norm_min / 60.0 - 1e-9;
 
-            if (!result.velocity_ok) {
+            if (labor && result.velocity_at_face_mps < min_vel - 1e-9) {
                 // Si la mínima de la norma es la que rige, se cita; si rige
                 // el valor por tipo de labor, se declara criterio.
-                const auto norm_min = min_air_velocity_mpm(
-                    config_.standard(), has_diesel, blasting_agents);
                 const bool by_norm = norm_min && *norm_min / 60.0 >= min_vel;
                 std::ostringstream oss;
-                oss << "Velocity " << result.velocity_at_face_mps * 60.0
+                oss << "Velocity " << std::setprecision(3)
+                    << result.velocity_at_face_mps * 60.0 << std::setprecision(6)
                     << " m/min < minimum " << min_vel * 60.0 << " m/min ("
                     << (by_norm
                             ? regulation_reference(
@@ -401,6 +404,7 @@ public:
             const double v_mpm = result.velocity_at_face_mps * 60.0;
             if (input.zone_type != ZoneType::GeneralMine && max_mpm &&
                 v_mpm > *max_mpm + 1e-9) {   // justo en el límite no es sobre el límite
+                result.velocity_ok = false;
                 result.warnings.push_back(
                     "Velocity " + std::to_string(std::lround(v_mpm)) +
                     " m/min > maximum " + std::to_string(std::lround(*max_mpm)) +
@@ -419,7 +423,7 @@ public:
                       "coal minimums and other coal rules are not implemented"
                     : config_.standard() == RegulatoryStandard::NOM023_Mexico
                     ? "Coal mine: underground coal mines fall under "
-                      "NOM-032-STPS-2008 (section 8.1.10.1: 3 m3/min per worker "
+                      "NOM-032-STPS-2008 (numeral 8.1.10.1: 3 m3/min per worker "
                       "and 6 m3/min per brake HP), which VentPy does not "
                       "implement; this result uses the NOM-023-STPS-2012 factors"
                     : "Coal mine: VentPy implements no coal-specific rule for "
@@ -510,7 +514,7 @@ private:
             case ZoneType::Stope:
             case ZoneType::Ramp: {
                 // Personnel is always added to diesel (DS 132 Art. 132,
-                // NOM-023 section 8.4.4 a); that sum is compared with the
+                // NOM-023 numeral 8.4.4 a); that sum is compared with the
                 // other criteria and with the minimum velocity.
                 const double q_occupancy = q_per + q_eq;
                 q_governing = std::max(

@@ -323,3 +323,80 @@ def test_el_caudal_de_personal_no_sube_uno_por_redondeo_binario():
 def test_importar_el_modulo_main_no_termina_el_proceso():
     import importlib
     importlib.import_module("ventpy.__main__")
+
+
+# --- velocity_ok sigue a la norma y formato de avisos (24-dic) ---
+
+def _labor(zona, area, trabajadores=1):
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.num_workers, inp.face_area_m2 = zona, trabajadores, area
+    inp.leakage_factor = 0.0
+    return inp
+
+
+def test_velocity_ok_sigue_la_minima_de_la_norma_y_el_criterio_queda_de_aviso():
+    # rampa de 20 m2 con DS 132: Q_Vel da 15 m/min (Art. 138); los 18 m/min son criterio
+    r = _gobernante(ventpy.RegulatoryConfig.chile()).calculate_total_demand(
+        _labor(ventpy.ZoneType.Ramp, 20.0))
+    assert r.q_governing_m3min == 300
+    assert r.velocity_ok
+    assert any("< minimum 18 m/min (engineering criterion" in w for w in r.warnings)
+
+
+def test_velocity_ok_donde_la_norma_no_fija_minima():
+    # NOM-023 sin diésel no fija mínima: 2 m3/min en 12 m2 solo avisa por criterio
+    r = _gobernante(ventpy.RegulatoryConfig.mexico()).calculate_total_demand(
+        _labor(ventpy.ZoneType.Stope, 12.0))
+    assert r.velocity_ok
+    assert any("engineering criterion" in w for w in r.warnings)
+
+
+def test_velocity_ok_es_falso_sobre_la_maxima_de_la_norma():
+    # 1001 x 3 = 3003 m3/min en 12 m2 = 250.25 m/min, sobre los 250 del Art. 248
+    r = _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
+        _labor(ventpy.ZoneType.DevelopmentFace, 12.0, 1001))
+    assert any("> maximum 250 m/min" in w for w in r.warnings)
+    assert not r.velocity_ok
+
+
+def test_el_aviso_de_velocidad_minima_sale_redondeado():
+    r = _gobernante(ventpy.RegulatoryConfig.mexico()).calculate_total_demand(
+        _labor(ventpy.ZoneType.Stope, 12.0))
+    assert any(w.startswith("Velocity 0.167 m/min < minimum 12 m/min") for w in r.warnings)
+
+
+def test_los_textos_del_termico_infactible_son_ascii():
+    # una consola cp1252 no puede escribir la letra delta
+    r = _termico(800.0)
+    assert r.regulation_ref.isascii()
+    assert r.warnings and all(w.isascii() for w in r.warnings)
+
+
+def test_el_titulo_xv_y_la_tabla_van_con_su_nombre_oficial():
+    chica = ventpy.RegulatoryConfig.chile_small_mining()
+    assert "Título XV" in ventpy.calculate_personnel_flow(15, 2600.0, chica).regulation_ref
+    co = ventpy.lmp_for(ventpy.RegulatoryStandard.NOM023_Mexico, ventpy.GasType.CO)
+    assert "Tabla I.1" in co.regulation_ref
+    mx = ventpy.calculate_personnel_flow(15, 2600.0, ventpy.RegulatoryConfig.mexico())
+    assert "numeral 8.4.4 a) 1)" in mx.regulation_ref
+
+
+def test_demand_en_texto_lista_los_avisos_con_guion(tmp_path, capsys):
+    import json
+    from ventpy import cli
+    archivo = tmp_path / "in.json"
+    archivo.write_text(json.dumps(
+        {"zone_type": "Stope", "num_workers": 1, "face_area_m2": 12.0}), encoding="utf-8")
+    assert cli.main(["demand", str(archivo), "--standard", "mexico"]) == 0
+    salida = capsys.readouterr().out
+    assert "- [0]" not in salida
+    assert "  - Velocity 0.167 m/min" in salida
+
+
+def test_save_report_acepta_el_estilo(tmp_path):
+    from ventpy import visualization as viz
+    r = _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(
+        _labor(ventpy.ZoneType.DevelopmentFace, 12.0, 10))
+    destino = tmp_path / "r.html"
+    viz.save_report(r, str(destino), include_charts=False, style=viz.DEFAULT_STYLE)
+    assert destino.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")

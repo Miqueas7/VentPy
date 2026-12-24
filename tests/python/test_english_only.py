@@ -26,6 +26,8 @@ BASELINE = Path(__file__).with_name("citations_baseline.json")
 OFFICIAL = re.compile(
     r"Decreto \d+ de \d{4}|Anexo \d+|Reglamento de Seguridad Minera|"
     r"Reglamento de Seguridad en las Labores Mineras Subterr[aá]neas|LMP|"
+    # partes de la norma con su nombre: Título XV (DS 132), Tabla I.1 (NOM-010)
+    r"T[ií]tulo [IVXLC]+|Tabla I\.\d+|"
     # nombres anteriores de la CLI, vivos hasta la 0.6
     r"--norma|lang=[\x27\"]es[\x27\"]")
 

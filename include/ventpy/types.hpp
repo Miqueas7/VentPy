@@ -568,7 +568,7 @@ struct VentilationDemandResult {
     // Velocidad resultante
     double face_area_m2      = 0.0;
     double velocity_at_face_mps = 0.0;  ///< Velocidad en el frente [m/s]
-    bool   velocity_ok       = true;    ///< ¿Cumple velocidad mínima?
+    bool   velocity_ok       = true;    ///< dentro de la mínima y la máxima de la norma
 
     // Factores de seguridad aplicados
     double safety_factor_applied = 1.0;

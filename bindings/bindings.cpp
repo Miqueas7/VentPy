@@ -572,7 +572,7 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("velocity_at_face_mps", &VentilationDemandResult::velocity_at_face_mps,
                 "Velocity at the face [m/s]")
         .def_ro("velocity_ok", &VentilationDemandResult::velocity_ok,
-                "Whether the minimum velocity is met")
+                "Whether the face velocity is within the minimum and maximum of the standard")
         // Metadata
         .def_ro("safety_factor_applied", &VentilationDemandResult::safety_factor_applied,
                 "Safety factor applied")
@@ -703,7 +703,7 @@ NB_MODULE(_ventpy_core, m) {
              "3.0 m3/min per person (Art. 138, no altitude step) and\n"
              "2.83 m3/min per effective brake HP (Art. 132).")
         .def_static("chile_small_mining", &RegulatoryConfig::chile_small_mining,
-             "Chilean preset for mining operations up to 5000 t/month - DS 132, Title XV.\n"
+             "Chilean preset for mining operations up to 5000 t/month - DS 132, Título XV.\n"
              "Same as chile() except 3.0 m3/min per HP (Art. 627).")
         .def_static("colombia", &RegulatoryConfig::colombia,
              "Official Colombian preset - Decreto 1886 de 2015.\n"
@@ -714,8 +714,8 @@ NB_MODULE(_ventpy_core, m) {
         .def_static("mexico", &RegulatoryConfig::mexico,
              "Official Mexican preset - NOM-023-STPS-2012 (underground mines\n"
              "other than coal). 1.50 m3/min per worker, no altitude\n"
-             "step (section 8.4.4 a) 1) and 2.13 m3/min per diesel\n"
-             "horsepower (section 8.4.4 a) 2).")
+             "step (numeral 8.4.4 a) 1) and 2.13 m3/min per diesel\n"
+             "horsepower (numeral 8.4.4 a) 2).")
         .def_static("for_standard", &RegulatoryConfig::for_standard,
              nb::arg("standard"),
              "Builds the official preset of the given standard.\n"
@@ -738,7 +738,7 @@ NB_MODULE(_ventpy_core, m) {
         .def_prop_ro("flow_above_threshold_3", &RegulatoryConfig::flow_above_threshold_3,
              "Airflow per person above threshold 3 [m3/min] (Art. 247: 6.0).")
         .def_prop_ro("small_mining", &RegulatoryConfig::small_mining,
-                     "Chilean small-scale mining regime (DS 132, Title XV)")
+                     "Chilean small-scale mining regime (DS 132, Título XV)")
         .def_prop_ro("diesel_hp_factor", &RegulatoryConfig::diesel_hp_factor,
              "HP x m3/min factor for diesel equipment (DS 024-2016-EM, Art. 252 lit. e: "
              "3.0; DS 132 Chile, Art. 132: 2.83 per effective brake HP).")
@@ -800,7 +800,7 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("leakage_factor", &VentilationInput::leakage_factor,
                 "Simple leakage factor (if duct_params is not used)")
         .def_rw("safety_factor", &VentilationInput::safety_factor,
-                "Additional safety factor [1.0 - 2.0]")
+                "Additional safety factor (>= 1.0)")
         .def_rw("notes", &VentilationInput::notes,
                 "Engineer's notes")
         // Backwards compatibility

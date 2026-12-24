@@ -358,9 +358,9 @@ def test_citas_puntuales_colombia_y_mexico():
         flota_diesel(), col).regulation_ref
     assert "Art. 157" in ventpy.calculate_blasting_flow(
         params_voladura(), col).regulation_ref
-    assert "section 8.4.4 a) 1)" in ventpy.calculate_personnel_flow(
+    assert "numeral 8.4.4 a) 1)" in ventpy.calculate_personnel_flow(
         15, 2600.0, mex).regulation_ref
-    assert "section 8.4.4 a) 2)" in ventpy.calculate_diesel_flow(
+    assert "numeral 8.4.4 a) 2)" in ventpy.calculate_diesel_flow(
         flota_diesel(), mex).regulation_ref
-    assert "section 8.6.9 g)" in ventpy.calculate_blasting_flow(
+    assert "numeral 8.6.9 g)" in ventpy.calculate_blasting_flow(
         params_voladura(), mex).regulation_ref

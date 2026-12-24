@@ -21,8 +21,8 @@ from this version. **Results for the same input are different from 0.4.0.**
 | | Until 0.4.0 | From 0.5.0 |
 |---|---|---|
 | Altitude | The airflow per person and per HP of the standard was multiplied by an air-density correction (10.63 m3/min per person instead of 6 at 4200 m a.s.l. under DS 024-2016-EM) | The value of the standard, as written. The correction is an option: `altitude_correction = True` |
-| Minimum velocity | `face_area_m2` defaulted to 12 m2 and the minimum velocity raised the personnel airflow, also in the mine total (17 workers gave 240 m3/min instead of 51) | `face_area_m2` defaults to 0, "not given". The minimum velocity is its own term, `q_velocity_m3min`, only in faces, stopes and ramps with a given section and where the standard sets a minimum: under NOM-023-STPS-2012 only with diesel machinery (section 8.4.4 b), and not under Decreto 1886 de 2015 |
-| Faces, stopes and ramps | The largest of personnel, diesel and the other criteria | Personnel is added to diesel (DS 132, Art. 132; NOM-023-STPS-2012, section 8.4.4 a) and that sum is compared with blasting, dust, heat and the minimum velocity |
+| Minimum velocity | `face_area_m2` defaulted to 12 m2 and the minimum velocity raised the personnel airflow, also in the mine total (17 workers gave 240 m3/min instead of 51) | `face_area_m2` defaults to 0, "not given". The minimum velocity is its own term, `q_velocity_m3min`, only in faces, stopes and ramps with a given section and where the standard sets a minimum: under NOM-023-STPS-2012 only with diesel machinery (numeral 8.4.4 b), and not under Decreto 1886 de 2015 |
+| Faces, stopes and ramps | The largest of personnel, diesel and the other criteria | Personnel is added to diesel (DS 132, Art. 132; NOM-023-STPS-2012, numeral 8.4.4 a) and that sum is compared with blasting, dust, heat and the minimum velocity |
 | Blasting under Decreto 1886 and NOM-023 | The dilution of every gas to its limit was added to the demand (tens of thousands of m3/min under the 0.2 ppm NO2 limit) | Reported in `q_blasting_m3min` with a warning and left out of the demand: it is a re-entry condition |
 
 - New `BlastingParams.empirical_dilution`: the formula
@@ -189,7 +189,7 @@ the error lists the rows by number. See
 - The coal-mine warning cited Decreto 1886 de 2015 under every standard. It
   now does so only under the Colombian preset.
 - Under the Mexican preset the coal-mine warning now points to
-  NOM-032-STPS-2008, section 8.1.10.1, which governs underground coal mines
+  NOM-032-STPS-2008, numeral 8.1.10.1, which governs underground coal mines
   and which VentPy does not implement.
 - Python: `RegulatoryConfig(RegulatoryStandard.D1886_Colombia)` returned the
   Peruvian values under the Colombian label. A value left out of the
@@ -261,6 +261,13 @@ the error lists the rows by number. See
 - Comparison chart, editorial theme: the leakage note shows the safety factor.
 - Dashboard: the headline of a whole-mine result says "mine" also when blasting governs.
 - Importing `ventpy.__main__` no longer ends the process.
+- `velocity_ok` of the demand follows the standard: it is false below the minimum or above the maximum that the standard sets, and true where the standard sets none. The engineering minimum by type of working is only a warning (a 20 m2 ramp under DS 132 at 15 m/min gave `velocity_ok = False` against 18 m/min)
+- Parts of a standard keep their official name in the citations: "Título XV" and "Título V" (DS 132), "Tabla I.1" (NOM-010-STPS-2014) and "numeral 8.4.4" (NOM-023-STPS-2012), instead of "Title", "Table" and "section"
+- The minimum velocity warning rounds the velocity ("Velocity 0.167 m/min", not "0.166667")
+- The thermal texts write "DT" instead of the Greek delta, which a cp1252 console could not print from a user script
+- `ventpy demand` in text mode lists the warnings one per line with a dash
+- `save_report` takes `style`, like `generate_html_report`
+- The docstring of `safety_factor` says ">= 1.0", which is what is validated (it said 1.0 to 2.0)
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

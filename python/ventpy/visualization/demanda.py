@@ -1381,6 +1381,7 @@ def save_report(
     filepath: str,
     title: Optional[str] = None,
     include_charts: bool = True,
+    style: VentPyStyle = DEFAULT_STYLE,
     *,
     lang: str = "en",
 ) -> None:
@@ -1392,9 +1393,11 @@ def save_report(
         filepath: Output file path (should end in .html)
         title: Report title (default: the standard title in ``lang``)
         include_charts: Whether to embed charts
+        style: Style of the embedded charts
         lang: Language of the report texts: English (default) or Spanish, as a two-letter ISO code
     """
-    html = generate_html_report(result, title=title, include_charts=include_charts, lang=lang)
+    html = generate_html_report(
+        result, title=title, include_charts=include_charts, style=style, lang=lang)
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write(html)
 

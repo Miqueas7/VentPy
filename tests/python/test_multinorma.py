@@ -79,7 +79,7 @@ class TestLmp:
 
     @pytest.mark.parametrize("standard, marca", [
         (ventpy.RegulatoryStandard.D1886_Colombia, "Decreto 1886 de 2015, Art. 39"),
-        (ventpy.RegulatoryStandard.NOM023_Mexico, "NOM-010-STPS-2014, Table I.1"),
+        (ventpy.RegulatoryStandard.NOM023_Mexico, "NOM-010-STPS-2014, Tabla I.1"),
     ])
     def test_colombia_y_mexico_misma_tabla_de_gases(self, standard, marca):
         valores = {

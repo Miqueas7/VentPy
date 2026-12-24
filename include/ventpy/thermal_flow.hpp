@@ -159,9 +159,9 @@ public:
             }
             std::ostringstream oss;
             oss << "INFEASIBLE due to autocompression: inlet temperature ("
-                << inlet_temp_bottom << " C) leaves an available ΔT ("
+                << inlet_temp_bottom << " C) leaves an available DT ("
                 << r.delta_t_available
-                << " C) that is too low (<= 0.5 C) — mechanical "
+                << " C) that is too low (<= 0.5 C) - mechanical "
                    "refrigeration is required; ventilation alone cannot "
                    "reach the target of " << p.target_effective_temp_c
                 << " C";

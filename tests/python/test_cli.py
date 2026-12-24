@@ -195,7 +195,7 @@ class TestCmdLmp:
 
     @pytest.mark.parametrize("norma, standard, so2_ref", [
         ("colombia", "D1886_Colombia", "Decreto 1886 de 2015, Art. 39"),
-        ("mexico", "NOM023_Mexico", "NOM-010-STPS-2014, Table I.1, row 317"),
+        ("mexico", "NOM023_Mexico", "NOM-010-STPS-2014, Tabla I.1, row 317"),
     ])
     def test_lmp_colombia_y_mexico_so2_sin_twa(self, capsys, norma, standard, so2_ref):
         exit_code = cli.main(["lmp", "--norma", norma, "--gas", "SO2", "--json"])
@@ -610,7 +610,7 @@ def test_argumento_invalido_sale_con_1_no_con_2():
 
 
 def test_salida_redirigida_en_windows_no_se_corta(tmp_path):
-    # el aviso térmico lleva «ΔT»: con la salida en cp1252 el comando moría sin imprimir nada
+    # con la salida en cp1252 el comando moría sin imprimir nada cuando el aviso llevaba «ΔT»
     import os
     import subprocess
     import sys
@@ -624,7 +624,7 @@ def test_salida_redirigida_en_windows_no_se_corta(tmp_path):
     r = subprocess.run([sys.executable, "-m", "ventpy.cli", "demand", archivo, "--json"],
                        capture_output=True, env=entorno)
     assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
-    assert "ΔT" in " ".join(json.loads(r.stdout.decode("utf-8"))["warnings"])
+    assert "available DT" in " ".join(json.loads(r.stdout.decode("utf-8"))["warnings"])
 
 
 def test_json_demasiado_anidado_da_un_error_de_una_linea(tmp_path, capsys):

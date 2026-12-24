@@ -839,7 +839,7 @@ TEST(GovernorVelocidadMinima, TotalDeMinaSinAvisoYTajeoCubiertoPorQVel) {
     const auto co_tajo = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(co_tajo.q_velocity_m3min, 0.0);
     EXPECT_EQ(co_tajo.governing_factor, "diesel (Q_Eq)");
-    EXPECT_FALSE(co_tajo.velocity_ok);
+    EXPECT_TRUE(co_tajo.velocity_ok);   // la bandera sigue a la norma; el criterio avisa
     EXPECT_TRUE(tiene(co_tajo, "(engineering criterion"));
 }
 
@@ -865,7 +865,7 @@ TEST(GovernorVelocidadMinima, MexicoSinDieselAvisaPorCriterio) {
     vi.num_workers = 1;
     vi.face_area_m2 = 12.0;
     const auto r = VentilationGovernor{RegulatoryConfig::mexico()}.calculateTotalDemand(vi);
-    EXPECT_FALSE(r.velocity_ok);
+    EXPECT_TRUE(r.velocity_ok);
     EXPECT_TRUE(tiene(r, "(engineering criterion"));
 }
 
