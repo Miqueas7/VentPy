@@ -142,8 +142,16 @@ public:
             if (in_252d_range_infeasible && p.face_area_m2 > 0.0) {
                 r.q_thermal = std::max(0.0,
                     safety_ceil(p.face_area_m2 * 0.5 * 60.0 - FP_TOL));
+                // sobre 29 C el piso ya no es del Art. 252.d: criterio de ingeniería
                 r.regulation_ref = regulation_reference(
-                    RegulatoryTopic::ThermalInfeasibleWithFloor, config);
+                    inlet_temp_bottom <= 29.0
+                        ? RegulatoryTopic::ThermalInfeasibleWithFloor
+                        : RegulatoryTopic::ThermalInfeasibleNoFloor, config);
+                if (inlet_temp_bottom > 29.0) {
+                    r.warnings.push_back(
+                        "Above 29 C the 30 m/min velocity floor is kept as an "
+                        "engineering criterion (the standard sets it for 24 to 29 C)");
+                }
             } else {
                 r.q_thermal = 0.0;
                 r.regulation_ref = regulation_reference(
@@ -199,12 +207,6 @@ public:
         // Sobre 29 C el Art. 252.d ya no fija velocidad, pero aire más caliente no
         // puede pedir menos caudal: el piso sigue como criterio de ingeniería.
         const bool in_252d_range = inlet_temp_bottom >= 24.0;
-        if (inlet_temp_bottom > 29.0 && p.face_area_m2 > 0.0) {
-            r.warnings.push_back(
-                "Above 29 C the 30 m/min velocity floor is kept as an engineering "
-                "criterion (the standard sets it for 24 to 29 C)");
-        }
-
         double q_thermal = q_balance;
         std::string regulation_ref =
             regulation_reference(RegulatoryTopic::ThermalBalance, config);
@@ -216,6 +218,10 @@ public:
             if (inlet_temp_bottom <= 29.0) {   // sobre 29 C el piso no es del Art. 252.d
                 regulation_ref = regulation_reference(
                     RegulatoryTopic::ThermalWithVelocityFloor, config);
+            } else if (q_for_velocity > q_balance) {   // el aviso solo si el piso manda
+                r.warnings.push_back(
+                    "Above 29 C the 30 m/min velocity floor is kept as an engineering "
+                    "criterion (the standard sets it for 24 to 29 C)");
             }
         }
 

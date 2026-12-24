@@ -417,6 +417,8 @@ def _bars_editorial(m, rect, filas: _Rows, unit: str, lang: str, notes: bool = T
     pct = _share(filas.values[filas.components.index('leakage')], filas.q_base) if (
         notes and 'leakage' in filas.components) else 0.0
     nota_fugas = t("comparison.leakage_share", lang, percent=pct) if pct > 0 else ""
+    if nota_fugas and filas.q_base > filas.q_governing * (1 + 1e-6):   # con factor de seguridad
+        nota_fugas += f" × {filas.q_base / filas.q_governing:.2f}"
     # la barra más larga deja sitio a su valor
     w_val = m.measure(f"{filas.top:.1f}", tam, weight='semibold') + 0.12
     ax = m.axes(x0, y_base, x + w - x0, y_tope - y_base, name)
@@ -1000,7 +1002,7 @@ def create_dashboard(
     if title is None:
         title = descriptivo
         if reporte and factor and data['total'] > 0:   # en serif las cifras no se leen bien
-            mina = "mine total" in result.governing_factor
+            mina = result.zone_type == ZoneType.GeneralMine
             title = t("dashboard.headline_mine" if mina else "dashboard.headline_face", lang,
                       q=_figure_text(data['total'], whole=True))
     filas = _Rows(data, lang)

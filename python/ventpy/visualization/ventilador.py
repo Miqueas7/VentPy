@@ -54,8 +54,8 @@ def plot_fan_operating_point(
     """Fan curve (catalog and site density), system curve and operating point.
 
     Without ``r_system_ns2m8`` the resistance comes from the point itself: R = P / (Q/60)².
-    ``stall_margin`` is the margin required above the peak airflow; it must be the same
-    ``FanOperatingParams.stall_margin`` used in the calculation (10 % by default). The
+    ``stall_margin`` is the margin required above the peak airflow; by default it is the one
+    the calculation used (``result.stall_margin_required``). The
     actual margin of the point (``result.stall_margin_actual``) is shown next to it.
 
     The chart comes in the frame of the style's theme (report: a card and a side panel

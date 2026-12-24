@@ -400,7 +400,7 @@ public:
                 input.coal_mine && input.zone_type == ZoneType::Stope);
             const double v_mpm = result.velocity_at_face_mps * 60.0;
             if (input.zone_type != ZoneType::GeneralMine && max_mpm &&
-                v_mpm > *max_mpm) {
+                v_mpm > *max_mpm + 1e-9) {   // justo en el límite no es sobre el límite
                 result.warnings.push_back(
                     "Velocity " + std::to_string(std::lround(v_mpm)) +
                     " m/min > maximum " + std::to_string(std::lround(*max_mpm)) +

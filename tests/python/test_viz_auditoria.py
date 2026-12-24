@@ -87,7 +87,10 @@ def test_el_caudal_total_de_la_red_no_depende_del_orden_de_los_ramales(viz):
     r = _red(orden=(4, 0, 1, 2, 3))
     del_ventilador = max(abs(b.q_m3min) for b in r.branches)
     fig, _ = viz.plot_network(r)
-    assert f"{del_ventilador:.0f}" in _leido(fig).replace("\u2009", "").replace(" ", "")
+    # la leyenda de grosores también trae el máximo: se lee la cifra que sigue al rótulo
+    leido = _leido(fig).replace("\u2009", "").replace(" ", "")
+    assert f"TOTALAIRFLOW|{del_ventilador:.0f}" in leido
+    assert "leavingnodeC" not in leido     # de C solo sale el ramal P1b
 
 
 def test_una_raiz_que_no_existe_es_un_error(viz):
@@ -148,3 +151,19 @@ def test_el_total_con_factor_de_seguridad_lo_dice_en_una_linea(viz, grafico):
 def test_el_reporte_html_en_espanol_cita_la_norma_en_espanol(viz):
     html = viz.generate_html_report(_resultado(), lang="es", include_charts=False)
     assert "(Perú)" in html and "(Peru)" not in html
+
+
+def test_el_factor_de_seguridad_tambien_se_lee_en_el_tema_editorial(viz):
+    fig, _ = viz.plot_flow_comparison(_resultado(), style=viz.VentPyStyle.editorial())
+    assert "× 1.25" in _leido(fig)
+
+
+def test_el_titular_de_mina_no_habla_de_frente_cuando_gobierna_la_voladura(viz):
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.num_workers = ventpy.ZoneType.GeneralMine, 5
+    bp = ventpy.BlastingParams()
+    bp.face_area_m2, bp.explosive_kg, bp.blasting_levels = 15.0, 200.0, 2
+    inp.blasting_params = bp
+    r = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+    assert "Q_Ex" in r.governing_factor
+    assert "face requires" not in viz.create_dashboard(r)[0].get_suptitle()

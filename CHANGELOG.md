@@ -249,6 +249,18 @@ the error lists the rows by number. See
   m/min) no longer warns of being out of range.
 - A negative or non-numeric `face_area_m2` in the demand is an error; it was
   accepted in silence.
+- Personnel: the airflow no longer gains 1 m³/min from binary rounding (30 workers at
+  3.9 m³/min per person are 117, not 118). It moved about one case in thirteen with heavy
+  or very heavy activity.
+- Thermal above 29 C with an infeasible heat balance: the velocity floor is cited as an
+  engineering criterion, with its warning, and no longer as Art. 252.d. The warning about
+  the floor appears only when the floor is what sets the airflow.
+- Demand: a velocity exactly at the maximum of the standard no longer warns (3000 m³/min
+  in 12 m² under DS 024-2016-EM), as in the network and Atkinson calculations.
+- Network sketch: the total airflow names the node it leaves from.
+- Comparison chart, editorial theme: the leakage note shows the safety factor.
+- Dashboard: the headline of a whole-mine result says "mine" also when blasting governs.
+- Importing `ventpy.__main__` no longer ends the process.
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

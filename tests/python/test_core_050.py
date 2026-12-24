@@ -273,3 +273,53 @@ def test_una_seccion_negativa_o_no_numerica_es_un_error(area):
     inp.zone_type, inp.num_workers, inp.face_area_m2 = ventpy.ZoneType.DevelopmentFace, 5, area
     with pytest.raises(ValueError, match="face_area_m2"):
         _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+
+
+# --- Revisión final de la rama (24-dic) ---
+
+def test_piso_termico_sobre_29_con_balance_infactible_no_cita_el_252d():
+    # meta 28 C con entrada a 31 C: balance infactible; el piso sigue, pero como criterio
+    th = ventpy.ThermalParams()
+    th.heat_from_equipment_kw, th.target_effective_temp_c, th.face_area_m2 = 10.0, 28.0, 12.0
+    atm = ventpy.AtmosphericParams()
+    atm.dry_bulb_temp_c = 31.0
+    r = ventpy.calculate_thermal_flow(th, atm, ventpy.RegulatoryConfig.peru())
+    assert r.q_thermal == 360
+    assert any("engineering criterion" in w for w in r.warnings)
+    assert "252.d" not in r.regulation_ref
+
+
+def test_el_aviso_del_piso_termico_solo_sale_si_el_piso_manda():
+    th = ventpy.ThermalParams()
+    th.heat_from_equipment_kw, th.target_effective_temp_c, th.face_area_m2 = 500.0, 35.0, 12.0
+    atm = ventpy.AtmosphericParams()
+    atm.dry_bulb_temp_c = 30.0
+    r = ventpy.calculate_thermal_flow(th, atm, ventpy.RegulatoryConfig.peru())
+    assert r.q_thermal > 360
+    assert not any("velocity floor" in w for w in r.warnings)
+
+
+def test_la_demanda_justo_en_la_velocidad_maxima_no_avisa():
+    # 3000 m3/min en 12 m2 = 250 m/min: en el límite, no sobre él
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.num_workers = ventpy.ZoneType.DevelopmentFace, 1000
+    inp.face_area_m2, inp.leakage_factor = 12.0, 0.0
+    r = _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+    assert r.q_governing_m3min == 3000
+    assert not any("> maximum" in w for w in r.warnings)
+
+
+def test_el_caudal_de_personal_no_sube_uno_por_redondeo_binario():
+    # 30 personas x 3.9 m3/min = 117 exactos (salía 118 por 3.9000000000000004)
+    inp = ventpy.VentilationInput()
+    inp.num_workers = 30
+    pp = ventpy.PersonnelParams()
+    pp.num_workers, pp.activity = 30, ventpy.ActivityLevel.Heavy
+    inp.personnel = pp
+    r = _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+    assert r.q_personnel_m3min == 117
+
+
+def test_importar_el_modulo_main_no_termina_el_proceso():
+    import importlib
+    importlib.import_module("ventpy.__main__")

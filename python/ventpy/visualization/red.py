@@ -860,6 +860,7 @@ def plot_network(
         salidas[_sentido(b)[0]] = salidas.get(_sentido(b)[0], 0.0) + abs(b.q_m3min)
     # sin raíz dada, el total es el del nodo por el que pasa más aire: no depende del orden
     q_total = salidas.get(entrada, 0.0) if con_raiz else max(salidas.values())
+    nodo_total = entrada if con_raiz else max(salidas, key=salidas.get)
     con_ventilador = {b.branch_id for b in ramales if b.fan_pressure_pa > 0}
     con_aviso = {b.branch_id for b in ramales if len(b.warnings) > 0}
 
@@ -1106,7 +1107,7 @@ def plot_network(
         sx, sy, sw, sh = m.side
         alto = min(1.05, 0.42 * (sh - 0.1))
         m.stat(sx, sy + sh - alto, sw, alto, t("network.total", lang),
-               [(thousands(q_total), "m³/min")], [t("network.leaves", lang, node=entrada)],
+               [(thousands(q_total), "m³/min")], [t("network.leaves", lang, node=nodo_total)],
                big=22 * min(1.0, alto / 1.05))
         ficha = [(t("network.branches", lang), str(len(ramales))),
                  (t("network.nodes", lang), str(len(nodos))),

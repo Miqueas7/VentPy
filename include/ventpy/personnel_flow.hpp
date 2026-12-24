@@ -155,7 +155,8 @@ public:
 
         // --- 9. Tomar el máximo ---
         double q_personnel = std::max({q_for_o2, q_for_co2, q_normative, q_for_velocity});
-        result.q_personnel = safety_ceil(q_personnel);
+        // -1e-9: 30 x 3.9 da 117.00000000000001 en binario y no debe subir a 118
+        result.q_personnel = safety_ceil(q_personnel - 1e-9);
 
         // --- 10. Verificar velocidad resultante ---
         result.min_velocity_check_mps = face_area_m2 > 0.0
