@@ -73,7 +73,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (334 pruebas en C++ y 1214 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
-> **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](CHANGELOG.md).
+> **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. También cambian tres valores por defecto: la supresión de polvo con agua solo cuenta si se declara en `DustParams.water_suppression` (antes venía activa, al 70 %); el caudal por velocidad mínima usa la velocidad de la norma y no un valor de ingeniería por tipo de labor; y el piso térmico de 30 m/min se mantiene sobre 29 °C. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
 > **En la 0.4.0 cambia el caudal diésel.** Hasta la 0.3.1 el caudal diésel era el mayor entre el factor por HP de la norma y la dilución de CO y NOx, con todo el NOx tomado como NO2, así que la dilución del NOx mandaba en todas las normas (unas cuatro veces la cifra del DS 024-2016-EM). Desde la 0.4.0 `q_diesel` es siempre la cifra del factor por HP de la norma. La dilución de CO y NO2 se informa como verificación de ingeniería, con el NO2 igual al 15 % del NOx (NAEI del Reino Unido, 2012) salvo que `DieselEquipment.no2_fraction_of_nox` diga otra cosa, y deja un aviso cuando supera la cifra de la norma. Con el límite de NO2 de 0,2 ppm de los preajustes colombiano y mexicano ese aviso es frecuente.
 
@@ -129,7 +129,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Cinco ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diesel, el preajuste chileno, cobertura/déficit, un ventilador acoplado a una red, y dimensionamiento de ducto.
+Nueve ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit, un ventilador acoplado a una red, dimensionamiento de ducto, los 21 gráficos, validación contra referencias independientes, una mina sintética completa y cálculo por tablas.
 
 ## Cálculo por tablas
 
@@ -235,10 +235,12 @@ viz.savefig("demanda.png", fig=fig, width_cm=16)   # 16 cm de ancho a 300 dpi: u
 Los gráficos vienen en dos temas, `VentPyStyle.report()` (el que sale por defecto) y `VentPyStyle.editorial()`, y los colores se definen por rol, así que una línea les pone los colores de tu empresa:
 
 ```python
+from ventpy import visualization as viz
+
 viz.set_default_style(viz.VentPyStyle.report(primary="#1C1917", accent="#C2410C"))
 ```
 
-[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) arma los 21 gráficos con los casos de los ejemplos 1 a 5. El renderizado requiere `matplotlib`, incluido en el extra `viz` (`pip install ventpy[viz]`).
+[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) arma los 21 gráficos con los casos de los ejemplos 1 a 5. El renderizado requiere `matplotlib` 3.8 o posterior, incluido en el extra `viz` (`pip install ventpy[viz]`).
 
 ## Contribuir
 

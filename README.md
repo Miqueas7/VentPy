@@ -73,7 +73,7 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (334 C++ tests and 1214 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
-> **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](CHANGELOG.md).
+> **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. Three defaults changed as well: dust suppression with water only counts when `DustParams.water_suppression` is set (it was on, at 70 %); the airflow for minimum velocity uses the velocity of the standard, not an engineering value by type of working; and the 30 m/min thermal floor is kept above 29 °C. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
 > **Diesel airflow changed in 0.4.0.** Until 0.3.1 the diesel airflow was the largest of the regulatory HP factor and the CO and NOx dilution, with all NOx taken as NO2, so NOx dilution governed under every preset (about four times the regulatory figure under DS 024-2016-EM). From 0.4.0 `q_diesel` is always the regulatory HP-factor figure. CO and NO2 dilution is reported as an engineering check, with NO2 taken as 15% of NOx (UK NAEI, 2012) unless `DieselEquipment.no2_fraction_of_nox` says otherwise, and raises a warning when it exceeds the regulatory figure. Under the 0.2 ppm NO2 limit of the Colombian and Mexican presets that warning is common.
 
@@ -129,7 +129,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Five worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit, a fan coupled to a network, and duct sizing.
+Nine worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit, a fan coupled to a network, duct sizing, the 21 charts, validation against independent references, a complete synthetic mine and batch calculation from tables.
 
 ## Batch calculation from tables
 
@@ -151,6 +151,8 @@ print(result[["scenario", "governing_factor", "q_total_m3min"]])
 ```
 
 An unknown column or an invalid row stops the run before any calculation, and the error lists the rows by number. `coverage_table` and `network_table` work the same way; see [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
+
+Since 0.5.0 the warnings, the errors and the CLI of VentPy are in English only; the official names of the standards are not translated. The Spanish equivalents are in [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 
 ## Command Line Interface
 
@@ -233,10 +235,12 @@ viz.savefig("demand.png", fig=fig, width_cm=16)   # 16 cm wide, 300 dpi: an A4 p
 The charts come in two themes, `VentPyStyle.report()` (the default) and `VentPyStyle.editorial()`, and the colours are set by role, so one line gives them the colours of your company:
 
 ```python
+from ventpy import visualization as viz
+
 viz.set_default_style(viz.VentPyStyle.report(primary="#1C1917", accent="#C2410C"))
 ```
 
-[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) builds all 21 charts from the cases of examples 1 to 5. Chart rendering requires `matplotlib`, included in the `viz` extra (`pip install ventpy[viz]`).
+[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) builds all 21 charts from the cases of examples 1 to 5. Chart rendering requires `matplotlib` 3.8 or later, included in the `viz` extra (`pip install ventpy[viz]`).
 
 ## Contributing
 
