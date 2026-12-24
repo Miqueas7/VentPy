@@ -238,7 +238,7 @@ def _build_ventilation_input(data):
                                    ("altitude_masl", "atmospheric", "altitude_masl"),
                                    ("leakage_factor", "duct_params", None)):
         inner = data.get(block) if isinstance(data, dict) else None
-        if shortcut in data and isinstance(inner, dict) and (field is None or field in inner):
+        if inner is not None and shortcut in data and isinstance(inner, dict) and (field is None or field in inner):
             other = block if field is None else f"{block}.{field}"
             raise ValueError(f"give '{shortcut}' or '{other}', not both")
     return _build(ventpy.VentilationInput, data, _ALLOWED_INPUT, builders=builders)
@@ -494,6 +494,7 @@ def _fan_operating_report(result):
         "pressure_peak_pa": result.pressure_peak_pa,
         "stall_ok": result.stall_ok,
         "stall_margin_actual": result.stall_margin_actual,
+        "stall_margin_required": result.stall_margin_required,
         "converged": result.converged,
         "iterations": result.iterations,
         "warnings": list(result.warnings),

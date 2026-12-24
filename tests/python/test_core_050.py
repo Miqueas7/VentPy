@@ -421,3 +421,36 @@ def test_una_columna_anidada_desconocida_lista_los_campos_de_su_bloque():
         tables.demand_table([{"num_workers": 5, "blasting_params.kg": 50}])
     assert "blasting_params.explosive_kg" in str(error.value)
     assert "blasting_params.dilution_time_min" in str(error.value)
+
+
+def test_simple_personnel_citation_carries_the_altitude_scale():
+    # 6 m3/min per person at 4200 m a.s.l.: the citation must say where the 6 comes from
+    simple = ventpy.calculate_personnel_flow(15, 4200.0, ventpy.RegulatoryConfig.peru())
+    assert simple.flow_per_person_base == 6.0
+    assert "Art. 247 altitude scale (>=4000 m a.s.l.)" in simple.regulation_ref
+    assert simple.regulation_ref.endswith("[Governing: regulatory]")
+    low = ventpy.calculate_personnel_flow(15, 1000.0, ventpy.RegulatoryConfig.peru())
+    assert "altitude scale" not in low.regulation_ref
+    chile = ventpy.calculate_personnel_flow(15, 4200.0, ventpy.RegulatoryConfig.chile())
+    assert chile.regulation_ref == "DS 132, Art. 138 [Governing: regulatory]"
+
+
+@pytest.mark.parametrize("table", [{"num_workers": [6, 7]}, "scenarios.csv", None, 5])
+def test_a_table_that_is_not_rows_says_what_a_table_is(table):
+    from ventpy import tables
+    with pytest.raises(ValueError, match="pandas DataFrame or a list of dicts, one per row"):
+        tables.demand_table(table)
+
+
+def test_a_null_input_is_a_clear_error():
+    from ventpy import _schema
+    with pytest.raises(ValueError, match="expected an object"):
+        _schema._build_ventilation_input(None)
+
+
+def test_fan_report_carries_the_required_stall_margin():
+    from ventpy import _schema
+    curve = _schema._build_fan_curve({"points": [[1200.0, 900.0], [3600.0, 200.0]]})
+    result = ventpy.FanCalculator.operating_point(
+        curve, 0.08, ventpy.AtmosphericParams(), ventpy.FanOperatingParams())
+    assert _schema._fan_operating_report(result)["stall_margin_required"] == 0.10

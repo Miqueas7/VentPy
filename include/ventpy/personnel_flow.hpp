@@ -200,9 +200,9 @@ public:
         result.flow_per_person_corrected = result.flow_per_person_base;
         result.q_personnel = safety_ceil(num_workers * result.flow_per_person_base);
         result.min_velocity_check_mps = 0.0;
-        result.regulation_ref =
-            regulation_reference(RegulatoryTopic::PersonnelFlow, config) +
-            " [Governing: regulatory]";
+        // Misma cita que calculate_full: con el escalón de altitud cuando aplica.
+        result.regulation_ref = build_regulation_reference(
+            altitude_masl, config, result.q_personnel, 0.0, 0.0, 0.0);
         return result;
     }
 

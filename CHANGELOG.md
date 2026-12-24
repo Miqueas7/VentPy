@@ -270,6 +270,10 @@ the error lists the rows by number. See
 - The docstring of `safety_factor` says ">= 1.0", which is what is validated (it said 1.0 to 2.0)
 - A shortcut given together with its block is an error, in the JSON input and in the tables: `num_workers` with `personnel.num_workers`, `altitude_masl` with `atmospheric.altitude_masl`, `leakage_factor` with `duct_params` (one of the two was dropped without notice)
 - Tables: an unknown nested column lists the valid columns of its block (`blasting_params.kg` lists `blasting_params.explosive_kg` and the rest)
+- `calculate_personnel_flow` cites the altitude scale of Art. 247 when it applies, as the Governor already did (the citation said "3 m3/min per person" next to a result of 6)
+- Tables: an argument that is not a table (a dict of lists, a file name) gives an error that says what a table is, instead of a Python conversion error
+- `ventpy fan --json` carries `stall_margin_required`, which the text report already showed
+- CLI: a `null` where a `VentilationInput` object is expected is a one-line input error
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

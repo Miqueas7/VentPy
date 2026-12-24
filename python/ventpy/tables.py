@@ -50,7 +50,14 @@ def _records(table):
     """Table -> (list of dict rows, constructor for the output table)."""
     if hasattr(table, "to_dict") and hasattr(table, "columns"):
         return table.to_dict("records"), type(table)
-    return [dict(row) for row in table], list
+    try:
+        if isinstance(table, (str, bytes, dict)):
+            raise TypeError
+        return [dict(row) for row in table], list
+    except (TypeError, ValueError):
+        raise ValueError(
+            "a table must be a pandas DataFrame or a list of dicts, one per row "
+            f"(got {type(table).__name__})") from None
 
 
 def _value(value):
