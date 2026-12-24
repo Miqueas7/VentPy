@@ -400,3 +400,24 @@ def test_save_report_acepta_el_estilo(tmp_path):
     destino = tmp_path / "r.html"
     viz.save_report(r, str(destino), include_charts=False, style=viz.DEFAULT_STYLE)
     assert destino.read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+
+
+@pytest.mark.parametrize("fila, par", [
+    ({"num_workers": 5, "personnel.num_workers": 8}, "'num_workers' or 'personnel.num_workers'"),
+    ({"altitude_masl": 4200, "atmospheric.altitude_masl": 3000},
+     "'altitude_masl' or 'atmospheric.altitude_masl'"),
+    ({"num_workers": 5, "leakage_factor": 0.1, "duct_params.duct_length_m": 200},
+     "'leakage_factor' or 'duct_params'"),
+])
+def test_el_atajo_y_su_bloque_juntos_son_un_error(fila, par):
+    from ventpy import tables
+    with pytest.raises(ValueError, match=f"give {par}, not both"):
+        tables.demand_table([fila])
+
+
+def test_una_columna_anidada_desconocida_lista_los_campos_de_su_bloque():
+    from ventpy import tables
+    with pytest.raises(ValueError) as error:
+        tables.demand_table([{"num_workers": 5, "blasting_params.kg": 50}])
+    assert "blasting_params.explosive_kg" in str(error.value)
+    assert "blasting_params.dilution_time_min" in str(error.value)

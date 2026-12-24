@@ -233,6 +233,14 @@ def _build_ventilation_input(data):
             },
         ),
     }
+    # Un atajo y su bloque a la vez: el núcleo se quedaría con uno sin avisar.
+    for shortcut, block, field in (("num_workers", "personnel", "num_workers"),
+                                   ("altitude_masl", "atmospheric", "altitude_masl"),
+                                   ("leakage_factor", "duct_params", None)):
+        inner = data.get(block) if isinstance(data, dict) else None
+        if shortcut in data and isinstance(inner, dict) and (field is None or field in inner):
+            other = block if field is None else f"{block}.{field}"
+            raise ValueError(f"give '{shortcut}' or '{other}', not both")
     return _build(ventpy.VentilationInput, data, _ALLOWED_INPUT, builders=builders)
 
 

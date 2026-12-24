@@ -67,6 +67,10 @@ def _check_columns(rows, flat, nested, what):
     for column in dict.fromkeys(key for row in rows for key in row):
         head, _, field = str(column).partition(".")
         known = (head in flat) if not field else (field in nested.get(head, ()))
+        if not known and field and head in nested:
+            raise ValueError(
+                f"unknown column '{column}' in the {what} table (valid for '{head}': "
+                f"{', '.join(f'{head}.{name}' for name in sorted(nested[head]))})")
         if not known:
             raise ValueError(
                 f"unknown column '{column}' in the {what} table (valid: "
