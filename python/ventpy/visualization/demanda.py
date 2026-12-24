@@ -67,7 +67,7 @@ from ._base import (
     np,
     plt,
 )
-from ._i18n import CIRCLE, TEXTS, t
+from ._i18n import CIRCLE, TEXTS, cite_text, t
 from ._frame import WIDTH, Frame, thousands
 
 
@@ -106,6 +106,9 @@ def extract_flow_data(result) -> Dict[str, float]:
         data['leakage'] = getattr(result, 'q_leakage_m3min', 0.0) or 0.0
         data['governing'] = getattr(result, 'q_governing_m3min', 0.0) or 0.0
         data['total'] = getattr(result, 'q_total_m3min', 0.0) or 0.0
+        en_ventilador = getattr(result, 'q_at_fan_m3min', 0.0) or 0.0
+        if en_ventilador > 0:
+            data['base'] = en_ventilador - data['leakage']
     elif isinstance(result, dict):
         data = {
             'personnel': result.get('q_personnel_m3min', 0.0) or 0.0,
@@ -122,6 +125,8 @@ def extract_flow_data(result) -> Dict[str, float]:
         }
     else:
         raise ValueError("Result must be VentilationDemandResult or dict")
+    # 'base' is the governing airflow times the safety factor: what leakage adds to
+    data.setdefault('base', data['governing'])
     
     return data
 
@@ -189,6 +194,7 @@ class _Rows:
         self.labels = [etiquetas.get(c, c) for c in self.components]
         self.governing = _governing_terms(data)
         self.q_governing = data.get('governing', 0.0)
+        self.q_base = data.get('base', self.q_governing)
         self.governing_label = etiquetas['governing']
         self.sum = " + ".join(_symbol(etiquetas[c]) for c in self.governing)
         # la línea del gobernante también debe caber en la escala
@@ -260,6 +266,8 @@ def plot_flow_comparison(
         Tuple of (figure, axes)
     """
     data = extract_flow_data(result)
+    if unit.upper() == "CFM":
+        data = {c: v * 35.3147 for c, v in data.items()}
     if title is None:
         title = t("comparison.title", lang)
     filas = _Rows(data, lang, show_leakage, show_total)
@@ -286,9 +294,11 @@ def plot_flow_comparison(
             m.icon('drop' if icono == 'diesel' else 'person', x + w - 0.2 - 0.26 * i,
                    y + h - 0.19, 0.2, suave)
         lineas = []
+        if filas.q_base > filas.q_governing * (1 + 1e-6) > 0:
+            lineas.append(f"× {filas.q_base / filas.q_governing:.2f}")
         if filas.q_governing > 0 and data['leakage'] > 0:
             lineas.append(t("comparison.plus_leakage", lang,
-                            percent=_share(data['leakage'], filas.q_governing)))
+                            percent=_share(data['leakage'], filas.q_base)))
         if unit == "m³/min" and data['total'] > 0:
             lineas.append(f"{thousands(data['total'] * 35.3147)} CFM")
         m.stat(x, y, w, h - alto - 0.1, t("comparison.total_block", lang),
@@ -398,7 +408,7 @@ def _bars_editorial(m, rect, filas: _Rows, unit: str, lang: str, notes: bool = T
     w_sim = max(m.measure(s, tam - 0.6, serif=True, italic=True) for s in simbolos)
     x_nom = x + w_nom
     x0 = x_nom + 0.07 + w_sim + 0.1
-    pct = _share(filas.values[filas.components.index('leakage')], filas.q_governing) if (
+    pct = _share(filas.values[filas.components.index('leakage')], filas.q_base) if (
         notes and 'leakage' in filas.components) else 0.0
     nota_fugas = t("comparison.leakage_share", lang, percent=pct) if pct > 0 else ""
     # la barra más larga deja sitio a su valor
@@ -643,7 +653,7 @@ def plot_flow_breakdown(
     de_que = t("breakdown.of_governing" if conocido else "breakdown.of_sum", lang,
                percent=partes[mayor])
     con_total = data['total'] > 0
-    fugas = (t("comparison.plus_leakage", lang, percent=_share(data['leakage'], data['governing']))
+    fugas = (t("comparison.plus_leakage", lang, percent=_share(data['leakage'], data['base']))
              if data['governing'] > 0 and data['leakage'] > 0 else "")
 
     def pintar(m):
@@ -989,8 +999,12 @@ def create_dashboard(
             title = t("dashboard.headline_mine" if mina else "dashboard.headline_face", lang,
                       q=_figure_text(data['total'], whole=True))
     filas = _Rows(data, lang)
-    norma = _standard_name(result)
-    total, gobernante, fugas = data['total'], data['governing'], data['leakage']
+    norma = cite_text(_standard_name(result), lang)   # «(Perú)» también en la tarjeta
+    total, crudo, fugas = data['total'], data['governing'], data['leakage']
+    # con factor de seguridad, lo que suma con las fugas es el gobernante ya multiplicado
+    gobernante = data['base']
+    con_fs = gobernante > crudo * (1 + 1e-6) > 0
+    producto = f"{crudo:.1f} × {gobernante / crudo:.2f}" if con_fs else ""
     velocidad = getattr(result, 'velocity_at_face_mps', 0.0) or 0.0
     cumple = bool(getattr(result, 'velocity_ok', True))
     q_vel = t("dashboard.velocity_ok" if cumple else "dashboard.velocity_low", lang,
@@ -1008,7 +1022,7 @@ def create_dashboard(
         extra = 0.16 * (len(lineas) + len(lineas_notas))
     figsize = (figsize[0], figsize[1] + extra * figsize[0] / WIDTH)
     # los términos se muestran uno a uno si son dos o tres; si no, solo su suma
-    partes = filas.governing if 2 <= len(filas.governing) <= 3 else []
+    partes = filas.governing if 2 <= len(filas.governing) <= 3 and not con_fs else []
     etiquetas = get_flow_labels(lang=lang)
 
     def pintar_reporte(m):
@@ -1052,12 +1066,14 @@ def create_dashboard(
             if pieza == 'total':
                 bajo = "m³/min"
             elif pieza == 'governing':
-                bajo = filas.sum if len(filas.sum) < 24 else ""
+                bajo = producto or (filas.sum if len(filas.sum) < 24 else "")
             else:
                 parte = _share(data[pieza], gobernante)
                 bajo = "  ·  ".join([_symbol(etiquetas[pieza]),
                                      f"{parte:.0f} %" if pieza == 'leakage' else f"{parte:.1f} %"])
-            m.text(cx + 0.12, y1 + 0.35 * h1, _figure_text(data[pieza], pieza == 'total'),
+            m.text(cx + 0.12, y1 + 0.35 * h1,
+                   _figure_text(gobernante if pieza == 'governing' else data[pieza],
+                                pieza == 'total'),
                    (25 if pieza == 'total' else 17) * min(1.0, h1 / 0.98), tinta, weight='light',
                    max_w=ancho - 0.24)
             m.text(cx + 0.13, y1 + 0.14 * h1 / 0.98, bajo, 5.8, suave, max_w=ancho - 0.26)
@@ -1148,7 +1164,7 @@ def create_dashboard(
         xg = x + gobernante * escala - 0.02
         m.canvas.plot([x, x, xg, xg], [yb + 0.31, yb + 0.37, yb + 0.37, yb + 0.31],
                       color=st.text, linewidth=0.6 * m.k)
-        suma = f"{filas.governing_label} {gobernante:.1f}"
+        suma = f"{filas.governing_label} {producto + ' = ' if con_fs else ''}{gobernante:.1f}"
         desglose = "  +  ".join(f"{_name(etiquetas[c]).lower()} {_share(data[c], gobernante):.1f} %"
                                 for c in partes)
         largo = f"{suma}  =  {desglose}"
@@ -1167,7 +1183,9 @@ def create_dashboard(
                        weight='bold', max_w=wi - unidad)
         m.text(x + m.width(cifra) + 0.06, tope - 0.76, "m³/min", 10, st.text, italic=True)
         m.text(x, tope - 0.97, "  ·  ".join(equivalencias), 7.4, st.muted, max_w=wi)
-        tabla = [(t("dashboard.governing_row", lang), _figure_text(gobernante)),
+        tabla = [(t("dashboard.governing_row", lang)
+                  + (f" × {gobernante / crudo:.2f}" if con_fs else ""),
+                  _figure_text(gobernante)),
                  (t("dashboard.leakage_row", lang, percent=_share(fugas, gobernante)),
                   _figure_text(fugas))]
         if velocidad > 0:
@@ -1184,7 +1202,8 @@ def create_dashboard(
                         notes=False)
 
     rotulo = [descriptivo] + ([_short_standard(norma)] if norma else [])
-    bajada = t("dashboard.subtitle", lang, governing=_figure_text(gobernante),
+    bajada = t("dashboard.subtitle", lang,
+               governing=(producto + " = " if con_fs else "") + _figure_text(gobernante),
                leakage=_figure_text(fugas)) if gobernante > 0 and fugas > 0 else ""
     m = Frame(style, figsize, pintar_reporte if reporte else pintar_editorial,
               eyebrow="  ·  ".join(rotulo), title=title, subtitle=bajada,
@@ -1290,6 +1309,9 @@ def generate_html_report(
     
     html_parts.extend([
         f"    <tr style='font-weight: bold; background: {st.tint};'><td>{labels['governing']}</td><td>{data['governing']:.2f}</td><td>{data['governing'] * 35.3147:.0f}</td><td>100%</td></tr>",
+        *([f"    <tr><td>{labels['governing']} × {data['base'] / data['governing']:.2f}</td>"
+           f"<td>{data['base']:.2f}</td><td>{data['base'] * 35.3147:.0f}</td><td>-</td></tr>"]
+          if data['base'] > data['governing'] * (1 + 1e-6) > 0 else []),
         f"    <tr><td>{t('leakage', lang)}</td><td>{data['leakage']:.2f}</td><td>{data['leakage'] * 35.3147:.0f}</td><td>-</td></tr>",
         f"    <tr style='font-weight: bold; background: {st.primary}; color: {tinta};'><td>{t('report.total_row', lang)}</td><td>{data['total']:.2f}</td><td>{data['total'] * 35.3147:.0f}</td><td>-</td></tr>",
         "  </table>",

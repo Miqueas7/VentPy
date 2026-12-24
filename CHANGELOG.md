@@ -187,6 +187,24 @@ the error lists the rows by number. See
   apply, the pressure ratio: 1.000 at sea level whatever the air temperature. It
   used to report 1.017 at sea level with air at 20 C. `density_ratio` does not
   change.
+- With a safety factor the total no longer gains 1 m3/min from binary rounding
+  (30 workers at sea level with a factor of 1.1 gave 100; it is 99), and the
+  warning reads "Safety factor 1.1 applied".
+- Coverage: a mine with one zone could be reported as non-compliant with a
+  deficit of 1 m3/min while its only zone complied.
+- Charts with a safety factor: the dashboard, the comparison, the breakdown and
+  the leakage chart showed "governing + leakage" figures that did not add up
+  to the total and charged the safety factor to leakage. They now show the
+  governing airflow times the factor.
+- `plot_flow_comparison(unit="CFM")` converts the values; it only changed the
+  label.
+- `coverage_table` rejects a `standard` column: it was accepted and ignored.
+  The standard of a survey goes in the `standard` argument.
+- CLI: an invalid argument exits with 1 (2 stays reserved for an unreliable
+  result), and the output is UTF-8, so a redirected Windows console no longer
+  dies on a warning with a symbol.
+- `generate_html_report(include_charts=False)` works again without matplotlib,
+  and the wheel tests no longer fail to collect without it.
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

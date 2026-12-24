@@ -420,6 +420,10 @@ def _warn_old_names(argv):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    # Warnings carry symbols (ΔT) that a redirected Windows console (cp1252) cannot encode.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = build_parser()
     try:
         args = parser.parse_args(argv)
@@ -428,7 +432,7 @@ def main(argv=None):
         if code is None:
             return 0
         if isinstance(code, int):
-            return code
+            return 1 if code == 2 else code   # 2 is reserved for an unreliable result
         return 1
     _warn_old_names(argv)
 

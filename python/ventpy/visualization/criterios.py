@@ -714,7 +714,8 @@ def plot_leakage(
                      lambda: governor.calculate_total_demand(ventilation_input))
     pct = [100 * x for x in xs]
     q_fan = [r.q_at_fan_m3min for r in rs]
-    q_req = [r.q_governing_m3min for r in rs]
+    # the airflow leakage adds to: the governing one, safety factor included
+    q_req = [r.q_at_fan_m3min - r.q_leakage_m3min for r in rs]
     if ax is not None:
         return _leakage_on_axes(ax, pct, q_fan, q_req, title, config, style, lang)
     if not rs:
@@ -748,7 +749,7 @@ def plot_leakage(
 
         lugar = (f0 - x0) / (x1 - x0)
         if dado is not None and x0 <= f0 <= x1:
-            q, base = dado.q_at_fan_m3min, dado.q_governing_m3min
+            q, base = dado.q_at_fan_m3min, dado.q_at_fan_m3min - dado.q_leakage_m3min
             _punto(m, eje, f0, q, st.accent, t("criteria.design_point", lang))
             eje.vlines(f0, base, q, colors=st.text, linewidth=1.0 * k, zorder=3.6)
             fugas = t("leakage.amount", lang, q=thousands(q - base))
@@ -777,9 +778,9 @@ def plot_leakage(
         ficha = []
         if dado is not None:
             ficha = [(t("leakage.q_required", lang),
-                      f"{thousands(dado.q_governing_m3min)} {_FLOW}"),
+                      f"{thousands(dado.q_at_fan_m3min - dado.q_leakage_m3min)} {_FLOW}"),
                      (t("leakage", lang),
-                      f"{thousands(dado.q_at_fan_m3min - dado.q_governing_m3min)} {_FLOW}")]
+                      f"{thousands(dado.q_leakage_m3min)} {_FLOW}")]
         ficha.append((t("leakage.factor_row", lang), f"{f0:.0f} %"))
         _panel(m, t("leakage.q_fan", lang), dado.q_at_fan_m3min if dado else None,
                [t("leakage.with", lang, percent=f0)], ficha)

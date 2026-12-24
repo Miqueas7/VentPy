@@ -208,8 +208,9 @@ public:
         }
 
         r.coverage_ratio = r.q_measured_total_m3min / r.q_required_total_m3min;
+        // misma holgura que en la zona: el veredicto no puede diferir
         r.global_compliant =
-            r.q_measured_total_m3min >= r.q_required_total_m3min;
+            r.q_measured_total_m3min >= r.q_required_total_m3min - 1e-9;
         r.all_zones_compliant = true;
         for (const ZoneCoverageResult& zr : r.zones) {
             if (!zr.compliant) { r.all_zones_compliant = false; break; }

@@ -133,7 +133,8 @@ def _flat(report):
 
 def _inputs(rows, fleet, key, what):
     """Rows + optional fleet table -> list of (VentilationInput, row)."""
-    extra = {key, "standard"} | ({"q_measured_m3min"} if what == "zones" else set())
+    # a survey belongs to one mine: only the scenarios table takes a standard per row
+    extra = {key} | ({"q_measured_m3min"} if what == "zones" else {"standard"})
     _check_columns(rows, _INPUT_FLAT | extra, _INPUT_NESTED, what)
     fleets = {}
     if fleet is not None:

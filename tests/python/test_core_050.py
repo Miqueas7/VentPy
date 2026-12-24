@@ -155,3 +155,42 @@ def _personal_con_correccion(presion_kpa):
 def test_la_presion_medida_entra_en_la_correccion_opcional_de_personal():
     assert _personal_con_correccion(0.0) == pytest.approx(1.0, abs=1e-4)
     assert _personal_con_correccion(60.0) == pytest.approx(101.325 / 60.0, rel=1e-3)
+
+
+def _demanda(trabajadores, factor_seguridad):
+    inp = ventpy.VentilationInput()
+    inp.zone_type = ventpy.ZoneType.DevelopmentFace
+    inp.num_workers, inp.safety_factor, inp.leakage_factor = trabajadores, factor_seguridad, 0.0
+    return ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+
+
+@pytest.mark.parametrize("trabajadores, total", [(30, 99), (60, 198), (70, 231), (110, 363)])
+def test_factor_de_seguridad_no_suma_un_metro_cubico(trabajadores, total):
+    # 90 x 1.1 da 99.00000000000001 en binario: el techo no debe llevarlo a 100
+    assert _demanda(trabajadores, 1.1).q_total_m3min == total
+
+
+def test_cobertura_de_mina_y_de_zona_dan_el_mismo_veredicto():
+    vi = ventpy.VentilationInput()
+    vi.zone_type, vi.num_workers, vi.leakage_factor = ventpy.ZoneType.DevelopmentFace, 18, 0.0
+    st = ventpy.AirflowStation()
+    st.station_id, st.area_m2, st.velocity_mps = "E1", 3.0, 0.3   # 53.99999999999999 m3/min
+    medida = ventpy.ZoneMeasurement()
+    medida.stations = [st]
+    z = ventpy.ZoneSurvey()
+    z.zone_name, z.input, z.measurement = "Frente", vi, medida
+    r = ventpy.CoverageCalculator.analyze_survey([z], ventpy.RegulatoryConfig.peru())
+    assert r.zones[0].compliant and r.global_compliant and r.compliant
+    assert r.deficit_total_m3min == 0
+
+
+def test_la_tabla_de_cobertura_no_acepta_una_norma_por_fila():
+    # un aforo es de una sola mina: la norma va en el argumento, no en una columna
+    fila = {"zone_name": "Rampa", "zone_type": "Ramp", "num_workers": 10,
+            "q_measured_m3min": 80.0, "standard": "chile"}
+    with pytest.raises(ValueError, match="standard"):
+        ventpy.tables.coverage_table([fila])
+
+
+def test_el_aviso_del_factor_de_seguridad_no_trae_ceros_de_relleno():
+    assert "Safety factor 1.1 applied" in _demanda(30, 1.1).warnings

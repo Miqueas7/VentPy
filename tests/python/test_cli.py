@@ -602,3 +602,26 @@ class TestMainMisc:
         exit_code = cli.main([])
 
         assert exit_code != 0
+
+
+def test_argumento_invalido_sale_con_1_no_con_2():
+    # el 2 está reservado para «resultado no confiable»
+    assert cli.main(["demand", "no_importa.json", "--standard", "bolivia"]) == 1
+
+
+def test_salida_redirigida_en_windows_no_se_corta(tmp_path):
+    # el aviso térmico lleva «ΔT»: con la salida en cp1252 el comando moría sin imprimir nada
+    import os
+    import subprocess
+    import sys
+
+    archivo = _write_json(tmp_path, "termico.json", {
+        "zone_type": "DevelopmentFace", "num_workers": 5, "altitude_masl": 3000.0,
+        "thermal_params": {"virgin_rock_temp_c": 35.0, "depth_below_surface_m": 800.0,
+                           "heat_from_equipment_kw": 200.0}})
+    entorno = dict(os.environ, PYTHONIOENCODING="cp1252",
+                   PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+    r = subprocess.run([sys.executable, "-m", "ventpy.cli", "demand", archivo, "--json"],
+                       capture_output=True, env=entorno)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    assert "ΔT" in " ".join(json.loads(r.stdout.decode("utf-8"))["warnings"])

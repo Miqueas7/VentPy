@@ -315,8 +315,9 @@ public:
         // === 6. Aplicar factor de seguridad ===
         if (input.safety_factor > 1.0) {
             q_governing *= input.safety_factor;
-            result.warnings.push_back(
-                "Safety factor " + std::to_string(input.safety_factor) + " applied");
+            std::ostringstream fs;   // to_string escribía «1.250000»
+            fs << "Safety factor " << input.safety_factor << " applied";
+            result.warnings.push_back(fs.str());
         }
 
         // === 7. Caudal por Fugas (Q_Fug) ===
@@ -336,7 +337,8 @@ public:
             result.leakage = leak_result;
 
             // Caudal total = caudal en ventilador
-            result.q_total_m3min = safety_ceil(leak_result.q_at_fan);
+            // 90 x 1.1 = 99.00000000000001: sin la holgura el techo daba 100
+            result.q_total_m3min = safety_ceil(leak_result.q_at_fan - 1e-9);
         }
 
         // Anexo 38 num. 2: sin diésel rige el mayor entre el total con fugas
@@ -349,7 +351,7 @@ public:
                 result.q_leakage_m3min = 0.0;
                 result.leakage.reset();
                 result.q_at_fan_m3min = q_ex;
-                result.q_total_m3min = safety_ceil(q_ex);
+                result.q_total_m3min = safety_ceil(q_ex - 1e-9);
                 result.governing_factor = "blasting (Q_Ex, Anexo 38)";
             }
         }

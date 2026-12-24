@@ -506,8 +506,14 @@ def _halo(texto, style: VentPyStyle, width: float = 2.5):
 
 def _ink_on(color) -> str:
     """Near-black or white, whichever reads better over a fill of ``color``."""
-    from matplotlib.colors import to_rgb
-    r, g, b = to_rgb(color)
+    try:
+        from matplotlib.colors import to_rgb
+        r, g, b = to_rgb(color)
+    except ImportError:   # the HTML report without charts works without matplotlib
+        h = str(color).lstrip('#')
+        if len(h) != 6:
+            return '#FFFFFF'
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
     return '#1C2B33' if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 else '#FFFFFF'
 
 
