@@ -760,14 +760,45 @@ struct NetworkSolveResult {
 struct FanCurvePoint {
     double q_m3min = 0.0;      ///< Caudal del punto de catálogo [m³/min]
     double pressure_pa = 0.0;  ///< Presión total del ventilador [Pa] (≥ 0)
+    double efficiency = 0.0;   ///< Eficiencia total, fracción (0, 1]; 0 = sin dato
+    double power_kw = 0.0;     ///< Potencia al eje [kW]; 0 = sin dato
 };
 
 /// Curva de catálogo del fabricante. Puntos ESTRICTAMENTE crecientes en Q
 /// (mínimo 2). Referida a rated_density_kg_m3 (fan laws, ec. 10.28).
+/// La eficiencia y la potencia van en todos los puntos o en ninguno.
 struct FanCurve {
     std::string fan_id;
     std::vector<FanCurvePoint> points;
     double rated_density_kg_m3 = 1.2;
+    double diameter_m = 0.0;   ///< Diámetro del catálogo [m]; 0 = sin dato
+    double speed_rpm = 0.0;    ///< Velocidad del catálogo [rpm]; 0 = sin dato
+};
+
+/// Diseño por semejanza: diámetro y velocidad que llevan la curva al punto de trabajo.
+struct FanDesignParams {
+    std::string design_fan_id;       ///< Curva de diseño; vacío = la de mayor eficiencia
+    double diameter_m = 0.0;         ///< > 0: diámetro fijo (se busca la velocidad)
+    double speed_rpm = 0.0;          ///< > 0: velocidad fija (se busca el diámetro)
+    double air_density_kg_m3 = 0.0;  ///< Densidad a la que se pide la presión; 0 = la del catálogo
+    std::vector<double> motors_kw;   ///< Motores disponibles [kW]; vacío = sin selección
+};
+
+struct FanDesignResult {
+    std::string fan_id;               ///< Curva de diseño
+    int    design_index = 0;          ///< Su posición en la familia
+    double diameter_m = 0.0;
+    double speed_rpm = 0.0;
+    double q_m3min = 0.0;             ///< Punto de trabajo
+    double pressure_pa = 0.0;         ///< A air_density_kg_m3
+    double air_density_kg_m3 = 0.0;   ///< Densidad del punto de trabajo
+    double efficiency = 0.0;          ///< En el punto de trabajo
+    double efficiency_bep = 0.0;      ///< Máxima de la curva de diseño
+    double shaft_power_kw = 0.0;      ///< (Q/60)·P/η, a air_density_kg_m3
+    double motor_kw = 0.0;            ///< Menor motor que cubre la potencia; 0 = ninguno
+    std::vector<FanCurve> curves;     ///< Familia escalada (a rated_density de cada curva)
+    std::vector<std::string> warnings;
+    std::string biblio_ref;
 };
 
 struct FanOperatingParams {

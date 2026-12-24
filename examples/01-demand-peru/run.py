@@ -7,7 +7,7 @@ README). This script IS its own check: if any `assert` fails, the reference
 number (412 m3/min) no longer holds.
 
 CLI equivalent:
-    ventpy demand examples/01-demand-peru/input.json --json
+    ventpy demand examples/01-demand-peru/scenarios.csv --fleet examples/01-demand-peru/fleet.csv
 """
 import ventpy
 

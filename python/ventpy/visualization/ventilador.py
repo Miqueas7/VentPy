@@ -492,6 +492,203 @@ def _altitude_on_axes(ax, qs, filas, temperature_c: float, title: str, style: Ve
     return ax.figure, ax
 
 
+def _design_curves(result, num_points: int):
+    """(curve, airflows, pressures) of each scaled curve, at the air density of the duty point."""
+    filas = []
+    for c in result.curves:
+        qs = _caudales(c, num_points)
+        filas.append((c, qs, _curva(c, result.air_density_kg_m3, qs)))
+    return filas
+
+
+def _system_points(r: float, q_end: float, num_points: int):
+    q_sis = np.linspace(0, q_end, num_points)
+    return q_sis, r * (q_sis / 60) ** 2
+
+
+@_styled
+def plot_fan_design(
+    result: Any,
+    num_points: int = 100,
+    title: Optional[str] = None,
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (10, 6),
+    ax: Optional[Any] = None,
+    *,
+    lang: str = "en",
+) -> Tuple[Any, Any]:
+    """Curves of the designed fan (``FanCalculator.design``) and its duty point.
+
+    Every curve of the scaled family is drawn at the air density of the duty point and
+    named at its right end; the design curve is the strong one. The system curve goes
+    through the duty point, R = P / (Q/60)². The curves are referential (similarity),
+    not the manufacturer's: the subtitle says so.
+
+    The chart comes in the frame of the style's theme (report: a card and a side panel
+    with the size, speed, efficiency, power and motor; editorial: a ruled sheet with that
+    reading in the subtitle). With ``ax`` there is no frame: only the curves and a legend.
+    """
+    _check_numpy()
+    if title is None:
+        title = t("fan_design.title", lang)
+    filas = _design_curves(result, num_points)
+    q_d, p_d = result.q_m3min, result.pressure_pa
+    r = p_d / (q_d / 60) ** 2
+    en_stall = any(w.startswith("STALL ZONE") for w in result.warnings)
+    if ax is not None:
+        return _design_on_axes(ax, result, filas, r, en_stall, num_points, title, style, lang)
+
+    reporte = style.theme == 'report'
+    tamano = t("fan_design.size", lang, d=result.diameter_m, n=thousands(result.speed_rpm))
+    eficiencia = t("fan_design.efficiency_value", lang, eta=100 * result.efficiency,
+                   bep=100 * result.efficiency_bep)
+    potencia = f"{result.shaft_power_kw:.0f} kW"
+    con_motor = result.motor_kw > 0
+    sin_lista = not con_motor and not any("No motor" in w for w in result.warnings)
+    motor = (t("fan_design.motor_value", lang, kw=result.motor_kw) if con_motor else
+             "" if sin_lista else t("fan_design.no_motor", lang))
+    lectura = t("fan_design.reading", lang, q=thousands(q_d), p=thousands(p_d),
+                eta=100 * result.efficiency)
+    ficha_corta = "  ·  ".join([tamano, potencia] + ([motor] if motor else []))
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        fondo = st.surface if reporte else st.background
+        color_sistema = st.accent if reporte else st.series[0]
+        color_punto = st.alert if en_stall else (st.ok if reporte else st.accent)
+        nombres = [c.fan_id for c, _, _ in filas] + [t("fan.system_curve", lang)]
+        derecha = 0.3 + max(m.measure(n, 6.6, weight='semibold') for n in nombres) + (
+            0.12 if reporte else 0.0)
+        if reporte:
+            m.box(x, y, w, h)
+            ex, ey, ew, eh = x + 0.52, y + 0.42, w - 0.52 - derecha, h - 0.42 - 0.2
+        else:
+            ex, ey, ew, eh = x + 0.4, y + 0.4, w - 0.4 - derecha, h - 0.4 - 0.24
+        eje = m.axes(ex, ey, ew, eh)
+        x_max = max(max(qs) for _, qs, _ in filas) * 1.03
+        # editorial: aire libre arriba para la lectura del punto, sin tapar las curvas
+        techo = max(max(max(ps) for _, _, ps in filas), p_d) * (1.14 if reporte else 1.5)
+        eje.set_xlim(0, x_max)
+        eje.set_ylim(0, techo)
+        m.style_axes(eje, t("axis.airflow", lang), t("axis.pressure", lang))
+
+        q_fin = min(x_max, 60 * math.sqrt(techo / r))
+        cx = None
+        if not reporte:
+            # la lectura del punto, a un lado de donde la cruza la curva del sistema
+            ancho = max(m.measure(lectura, 8.0),
+                        m.measure(t("fan_design.duty_point", lang), 9.2, weight='bold')
+                        ) / ew * x_max
+            q_cruce = 60 * math.sqrt(0.9 * techo / r)
+            holgura = 0.04 * x_max + ancho / 2
+            cx = q_cruce + holgura
+            if cx + ancho / 2 > x_max:
+                cx = max(ancho / 2, q_cruce - holgura)
+        q_sis, p_sis = _system_points(r, q_fin, num_points)
+        eje.plot(q_sis, p_sis, color=color_sistema, linewidth=1.6 * k, linestyle=(0, (4, 2)),
+                 label=t("fan.system", lang, r=r), zorder=3.2)
+        finales = []
+        if q_fin < x_max:   # sale por arriba: su nombre va junto a esa salida, dentro del eje
+            # del lado contrario a la lectura del punto
+            derecha_libre = q_fin < 0.8 * x_max if cx is None else cx < q_fin
+            eje.annotate(t("fan.system_curve", lang), (q_fin, techo),
+                         xytext=((6 if derecha_libre else -6) * k, -3 * k),
+                         textcoords='offset points', ha='left' if derecha_libre else 'right',
+                         va='top', fontsize=6.6 * k,
+                         color=m.legible(color_sistema, fondo), **m.font('semibold'))
+        else:
+            finales.append((q_fin, r * (q_fin / 60) ** 2, t("fan.system_curve", lang),
+                            m.legible(color_sistema, fondo), ""))
+        for i, (c, qs, ps) in enumerate(filas):
+            diseno = i == result.design_index
+            color = st.primary if diseno else _mix(st.primary, fondo, 0.42)
+            eje.plot(qs, ps, color=color, linewidth=(2.6 if diseno else 1.5) * k,
+                     label=c.fan_id, zorder=3.4 if diseno else 3.0)
+            finales.append((qs[-1], ps[-1], c.fan_id, m.legible(color, fondo), ""))
+        _end_names(m, eje, finales)
+
+        guia = dict(color=st.muted, linewidth=0.7 * k, linestyle=(0, (1, 2.2)), zorder=2.8)
+        eje.plot([q_d, q_d], [0, p_d], **guia)
+        eje.plot([0, q_d], [p_d, p_d], **guia)
+        if reporte:
+            eje.plot([q_d], [p_d], marker=CIRCLE, markersize=17 * k, color=color_punto,
+                     alpha=0.2, markeredgewidth=0, linestyle='none', zorder=5)
+        eje.plot([q_d], [p_d], marker=CIRCLE, linestyle='none', markersize=9 * k,
+                 markerfacecolor=color_punto, markeredgecolor=fondo, markeredgewidth=1.6 * k,
+                 zorder=6, label=t("fan_design.duty_point", lang))
+        if reporte:   # solo el nombre: las cifras van en el panel lateral
+            a_la_izquierda = q_d > 0.5 * x_max
+            m.tag(eje, t("fan_design.duty_point", lang), (q_d, p_d), color_punto,
+                  offset=(-13 if a_la_izquierda else 13, 0),
+                  ha='right' if a_la_izquierda else 'left', size=6.6)
+        else:
+            eje.annotate(t("fan_design.duty_point", lang), (cx, 0.985 * techo), ha='center',
+                         va='top', fontsize=9.2 * k, color=m.legible(color_punto),
+                         **m.font('bold', serif=True))
+            # la guía sale de la lectura, bajo el título: así no cruza ningún texto
+            y_lectura = 0.985 * techo - 13 * k * techo / (eh * 72 * m.scale)
+            eje.annotate(lectura, (q_d, p_d), xytext=(cx, y_lectura), ha='center', va='top',
+                         fontsize=8.0 * k, color=st.text, zorder=5, **m.font(),
+                         arrowprops=dict(arrowstyle='-', color=st.text, linewidth=0.6 * k,
+                                         shrinkA=2 * k, shrinkB=6 * k, relpos=(0.5, 0)))
+            return
+
+        # Panel lateral: el tamaño del ventilador y su ficha
+        sx, sy, sw, sh = m.side
+        alto = min(1.28, 0.48 * (sh - 0.1))
+        m.stat(sx, sy + sh - alto, sw, alto, t("fan_design.fan", lang),
+               [(f"{result.diameter_m:.2f}", "m"), (thousands(result.speed_rpm), "rpm")],
+               big=22 * min(1.0, alto / 1.28))
+        ficha = [(t("fan_design.curve", lang), result.fan_id),
+                 (t("fan_design.airflow", lang), f"{thousands(q_d)} m³/min"),
+                 (t("fan_design.pressure", lang), f"{thousands(p_d)} Pa"),
+                 (t("fan_design.efficiency", lang), eficiencia),
+                 (t("fan_design.power", lang), potencia)]
+        if motor:
+            ficha.append((t("fan_design.motor", lang),
+                          (motor, st.ok if con_motor else st.alert)))
+        m.table(sx, sy, sw, sh - alto - 0.1, ficha)
+        cx, cy, cw, ch = m.corner
+        m.box(cx + cw - 0.46, cy + ch - 0.46, 0.46, 0.46, st.primary)
+        m.icon('fan', cx + cw - 0.23, cy + ch - 0.23, 0.34, m.ink(st.primary))
+
+    bajada = t("fan_design.subtitle", lang, density=result.air_density_kg_m3)
+    if not reporte:   # sin panel lateral: el tamaño, la potencia y el motor van aquí
+        bajada = f"{ficha_corta}  ·  {bajada}"
+    m = Frame(style, figsize, pintar,
+              eyebrow="  ·  ".join([t("fan_design.eyebrow", lang),
+                                    t("fan.name", lang, fan_id=result.fan_id)]),
+              title=title, subtitle=bajada, lang=lang, cite=result.biblio_ref,
+              side=1.62 if reporte else 0.0, corner=0.46 if reporte else 0.0)
+    return m.fig, m.ax
+
+
+def _design_on_axes(ax, result, filas, r, en_stall, num_points: int, title: str,
+                    style: VentPyStyle, lang: str) -> Tuple[Any, Any]:
+    """The designed fan on an axes of the caller: curves and a legend, no frame."""
+    for i, (c, qs, ps) in enumerate(filas):
+        diseno = i == result.design_index
+        ax.plot(qs, ps, color=style.colors['total'] if diseno else style.muted_text_color,
+                linewidth=3 if diseno else 1.4, label=c.fan_id)
+    q_max = max(max(qs) for _, qs, _ in filas)
+    techo = max(max(max(ps) for _, _, ps in filas), result.pressure_pa) * 1.1
+    q_sis, p_sis = _system_points(r, min(q_max, 60 * math.sqrt(techo / r)), num_points)
+    ax.plot(q_sis, p_sis, color=style.colors['governing'], linewidth=1.8,
+            linestyle=(0, (4, 2)), label=t("fan.system", lang, r=r))
+    ax.plot([result.q_m3min], [result.pressure_pa], marker=CIRCLE, linestyle='none',
+            markersize=12, color=style.status_colors['deficit' if en_stall else 'ok'],
+            markeredgecolor=style.axes_facecolor, markeredgewidth=2, zorder=4,
+            label=t("fan_design.duty_point", lang))
+    _style_axes(ax, style, title, t("axis.airflow", lang), t("axis.pressure", lang),
+                grid="both")
+    ax.set_xlim(0, q_max)
+    ax.set_ylim(0, techo)
+    ax.legend(fontsize=style.legend_fontsize)
+    _cite(ax.figure, result.biblio_ref, style, lang)
+    return ax.figure, ax
+
+
 def _compact(value: float, top: float) -> str:
     """Tick number of an axis that reaches ``top``: 8 000, or 8 k and 1 M on a wide one."""
     for desde, divisor, sufijo in ((1e6, 1e6, "M"), (1e3, 1e3, "k")):
@@ -791,5 +988,6 @@ def plot_duct_options(
 __all__ = [
     'plot_fan_operating_point',
     'plot_fan_altitude',
+    'plot_fan_design',
     'plot_duct_options',
 ]

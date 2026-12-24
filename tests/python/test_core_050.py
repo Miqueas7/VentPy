@@ -383,11 +383,9 @@ def test_el_titulo_xv_y_la_tabla_van_con_su_nombre_oficial():
 
 
 def test_demand_en_texto_lista_los_avisos_con_guion(tmp_path, capsys):
-    import json
     from ventpy import cli
-    archivo = tmp_path / "in.json"
-    archivo.write_text(json.dumps(
-        {"zone_type": "Stope", "num_workers": 1, "face_area_m2": 12.0}), encoding="utf-8")
+    archivo = tmp_path / "in.csv"
+    archivo.write_text("zone_type,num_workers,face_area_m2\nStope,1,12.0\n", encoding="utf-8")
     assert cli.main(["demand", str(archivo), "--standard", "mexico"]) == 0
     salida = capsys.readouterr().out
     assert "- [0]" not in salida

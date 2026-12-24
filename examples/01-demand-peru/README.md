@@ -14,24 +14,30 @@ using the Peruvian standard `DS 024-2016-EM` (the default preset of
 
 ## CLI command
 
+The input is two tables (CSV, or Excel with the same columns):
+`scenarios.csv` has one row per scenario and `fleet.csv` one row per diesel
+machine, joined by the `scenario` column.
+
 ```bash
-ventpy demand examples/01-demand-peru/input.json --json
+ventpy demand examples/01-demand-peru/scenarios.csv --fleet examples/01-demand-peru/fleet.csv
 ```
 
-## Expected output (relevant keys)
+Add `--out result.csv` (or `result.xlsx`) to save the result as a table,
+one row per scenario.
 
-```json
-{
-  "standard": "DS024_Peru",
-  "q_personnel_m3min": 90.0,
-  "q_diesel_m3min": 268.0,
-  "q_blasting_m3min": 0.0,
-  "q_velocity_m3min": 240.0,
-  "governing_factor": "personnel + diesel (Q_Per + Q_Eq)",
-  "q_total_m3min": 412.0,
-  "velocity_at_face_mps": 0.49722222222222223,
-  "velocity_ok": true
-}
+## Expected output (relevant lines)
+
+```text
+SCENARIO: Face 4200
+  standard: DS024_Peru
+  q_personnel_m3min: 90.0
+  q_diesel_m3min: 268.0
+  q_blasting_m3min: 0.0
+  q_velocity_m3min: 240.0
+  governing_factor: personnel + diesel (Q_Per + Q_Eq)
+  q_total_m3min: 412.0
+  velocity_at_face_mps: 0.49722222222222223
+  velocity_ok: True
 ```
 
 `q_total_m3min == 412.0` = ceil((90 + 268) × 1.15) = ceil(411.7).
@@ -62,7 +68,7 @@ Both figures are the ones of the standard, with no extra altitude
 correction: Art. 247 already steps the airflow per person with altitude and
 Anexo 38 fixes 3 m3/min per HP. The density correction that VentPy applied
 up to 0.4.0 is an optional engineering criterion,
-`altitude_correction = True` (key `altitude_correction` in the JSON), off
+`altitude_correction = True` (column `altitude_correction` in `scenarios.csv`), off
 by default.
 
 ## The exhaust gas check (not part of Q_Eq)

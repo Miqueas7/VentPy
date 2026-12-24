@@ -30,22 +30,25 @@ covered and one zone is not.
 
 ## CLI command
 
+The input is `zones.csv`: one row per zone of the survey, with its
+demand data and the measured airflow (`q_measured_m3min`).
+
 ```bash
-ventpy coverage examples/03-coverage-survey/input.json --json
+ventpy coverage examples/03-coverage-survey/zones.csv
 ```
 
-## Expected output (relevant keys) and INTENTIONAL exit code 2
+## Expected output and INTENTIONAL exit code 2
 
-```json
-{
-  "global_compliant": true,
-  "all_zones_compliant": false,
-  "compliant": false,
-  "zones": [
-    {"zone_name": "Ramp 4200", "deficit_m3min": 0.0,  "compliant": true},
-    {"zone_name": "Face N-02", "deficit_m3min": 66.0, "compliant": false}
-  ]
-}
+```text
+ZONE                         REQUIRED     MEASURED   COVERAGE %  STATUS
+-----------------------------------------------------------------------------
+Ramp 4200                      276.00       350.00       126.8%  OK
+Face N-02                      276.00       210.00        76.1%  DEFICIT
+
+TOTAL REQUIRED  : 552.00 m3/min
+TOTAL MEASURED  : 560.00 m3/min
+GLOBAL COVERAGE : 101.4 %
+global_compliant=True  all_zones_compliant=False  compliant=False
 ```
 
 The command above **ends with `exit code 2`**, not 0. This is intentional:
@@ -56,7 +59,7 @@ although the mine as a whole covers the total required airflow
 (560 >= 552), the zone "Face N-02" on its own is in deficit: a result that a
 shift engineer should NOT be able to overlook by looking only at the
 aggregate. `pytest`/CI runs that call this command must expect `exit == 2`
-for this `input.json`, not `0`.
+for this `zones.csv`, not `0`.
 
 ## Regulatory basis
 

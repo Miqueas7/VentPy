@@ -99,6 +99,7 @@ from ventpy._ventpy_core import (
     FanCurvePoint,
     FanCurve,
     FanOperatingParams,
+    FanDesignParams,
 
     # Red de ventilacion: structs de resultado
     FrictionFactorEntry,
@@ -109,6 +110,7 @@ from ventpy._ventpy_core import (
     BranchFlowResult,
     NetworkSolveResult,
     FanOperatingResult,
+    FanDesignResult,
 
     # Main classes
     DieselFleet,
@@ -233,6 +235,7 @@ __all__ = [
     "FanCurvePoint",
     "FanCurve",
     "FanOperatingParams",
+    "FanDesignParams",
 
     # Red de ventilacion: structs de resultado
     "FrictionFactorEntry",
@@ -243,6 +246,7 @@ __all__ = [
     "BranchFlowResult",
     "NetworkSolveResult",
     "FanOperatingResult",
+    "FanDesignResult",
 
     # Main classes
     "DieselFleet",

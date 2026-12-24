@@ -1,0 +1,3 @@
+zone_name,zone_type,num_workers,altitude_masl,face_area_m2,q_measured_m3min
+Ramp 4200,DevelopmentFace,10,4200,12,350
+Face N-02,DevelopmentFace,10,2500,12,210

@@ -1,23 +1,13 @@
 """VentPy command line: a presentation layer over the C++ core.
 
-No calculation logic: this module only parses JSON, builds API structs,
-calls the core and formats results.
+No calculation logic: this module reads tables (CSV or Excel), builds API
+structs with `ventpy.tables`, calls the core and formats results.
 Exit codes: 0 ok, 1 input error, 2 unreliable result.
 """
-import argparse, json, sys
+import argparse, csv, enum, functools, io, sys, unicodedata
 import ventpy
+from . import tables
 from ._schema import (
-    _ALLOWED_COVERAGE_REQUEST,
-    _ALLOWED_FAN_REQUEST,
-    _build_atmospheric,
-    _build_coverage_params,
-    _build_fan_curve,
-    _build_fan_operating_params,
-    _build_network_request,
-    _build_ventilation_input,
-    _build_zone_survey,
-    _check_allowed,
-    _coverage_status,
     _demand_report,
     _enum,
     _fan_operating_report,
@@ -34,20 +24,229 @@ def _deprecated(old, new):
     print(f"warning: {old} is deprecated and will be removed in 0.6; use {new}",
           file=sys.stderr)
 
-def _emit(obj_dict, as_json, text_printer=None):
-    """Print `obj_dict` as JSON or as a readable report.
 
-    `--json` is always the generic dump of `obj_dict` (stable contract). In
-    text mode the subcommand may register a `text_printer` (custom table)."""
-    if as_json:
-        print(json.dumps(obj_dict, indent=2, ensure_ascii=False))
+# ============================================================================
+# Lectura y escritura de tablas
+# ============================================================================
+_TEXT = str
+_TRUE = {"true", "1", "yes", "si", "verdadero"}
+_FALSE = {"false", "0", "no", "falso"}
+
+
+def _plain(text):
+    """Lower case without accents: a Spanish sheet may write the accented yes."""
+    return unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+
+
+def _struct_fields(obj):
+    return {name: getattr(obj, name) for name in dir(obj)
+            if not name.startswith("_") and not callable(getattr(obj, name))}
+
+
+def _kind(value):
+    """Python type a cell becomes, from the default of the struct field."""
+    if isinstance(value, bool):
+        return bool
+    if isinstance(value, enum.Enum) or isinstance(value, str):
+        return _TEXT
+    if isinstance(value, int):
+        return int
+    if isinstance(value, float):
+        return float
+    return None   # struct anidado o lista
+
+
+def _field_kind(obj, name, value):
+    """Type of a field; an optional one (None by default) is probed by assignment."""
+    if value is not None:
+        return _kind(value)
+    for kind, sample in ((float, 1.5), (int, 7), (bool, True), (_TEXT, "x")):
+        try:
+            setattr(type(obj)(), name, sample)
+            return kind
+        except (TypeError, ValueError):
+            continue
+    return None   # struct opcional
+
+
+def _nested_default(name):
+    """Optional struct field -> a default instance of its class (blasting_params -> BlastingParams)."""
+    base = name[:-len("_params")] if name.endswith("_params") else name
+    cls = getattr(ventpy, "".join(part.title() for part in base.split("_")) + "Params", None)
+    return cls() if cls is not None else None
+
+
+@functools.lru_cache(maxsize=None)
+def _column_types():
+    """Column -> type, from the structs the tables are built with."""
+    types = {"scenario": _TEXT, "standard": _TEXT, "zone_name": _TEXT, "fan_id": _TEXT,
+             "q_measured_m3min": float}
+    roots = (ventpy.VentilationInput(), ventpy.DieselEquipment(), ventpy.AirflowStation(),
+             ventpy.NetworkBranch(), ventpy.AirwaySingularity(), ventpy.FanCurvePoint())
+    for root in roots:
+        for name, value in _struct_fields(root).items():
+            kind = _field_kind(root, name, value)
+            if kind is not None:
+                types[name] = kind
+                continue
+            inner = value if value is not None else _nested_default(name)
+            if inner is None or isinstance(inner, list):
+                continue
+            for field, inner_value in _struct_fields(inner).items():
+                inner_kind = _field_kind(inner, field, inner_value)
+                if inner_kind is not None:
+                    types[f"{name}.{field}"] = inner_kind
+    return types
+
+
+def _cell(kind, text, decimal_comma):
+    if kind is bool:
+        if _plain(text) in _TRUE:
+            return True
+        if _plain(text) in _FALSE:
+            return False
+        raise ValueError(f"'{text}' is not true or false")
+    if kind in (int, float):
+        number_text = text
+        if decimal_comma and "," in text:   # Excel en español: 1.234,5
+            number_text = text.replace(".", "").replace(",", ".")
+        try:
+            number = float(number_text)
+        except ValueError:
+            raise ValueError(f"'{text}' is not a number") from None
+        if kind is int:
+            if not number.is_integer():
+                raise ValueError(f"'{text}' is not a whole number")
+            return int(number)
+        return number
+    return text
+
+
+def _raw_rows(path):
+    """File -> (list of dict rows of text, decimal comma?)."""
+    lower = path.lower()
+    if lower.endswith(".json"):
+        raise ValueError(
+            f"{path}: VentPy 0.5 reads tables (CSV or Excel), not JSON. "
+            "Each column is a field of the input; see the documentation of the subcommand.")
+    if lower.endswith((".xlsx", ".xlsm", ".xls")):
+        try:
+            import pandas
+            frame = pandas.read_excel(path, dtype=str, keep_default_na=False)
+        except ImportError:
+            raise ValueError(
+                f"{path}: reading Excel needs pandas and openpyxl "
+                "(pip install pandas openpyxl); or save the sheet as CSV") from None
+        twice = sorted({str(c).rsplit(".", 1)[0] for c in frame.columns
+                        if str(c).rsplit(".", 1)[-1].isdigit()} & set(map(str, frame.columns)))
+        if twice:   # pandas renombra la repetida a «nombre.1»
+            raise ValueError(f"{path}: the column '{twice[0]}' is in the header twice")
+        return frame.to_dict("records"), False
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252")   # «CSV (delimitado por comas)» de Excel en Windows
+    if text.lstrip()[:1] in ("{", "["):
+        raise ValueError(
+            f"{path}: VentPy 0.5 reads tables (CSV or Excel), not JSON. "
+            "Each column is a field of the input; see the documentation of the subcommand.")
+    header = text.splitlines()[0] if text.strip() else ""
+    delimiter = ";" if header.count(";") > header.count(",") else ","
+    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    names = [name.strip() for name in reader.fieldnames or []]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:   # DictReader se quedaría con la última en silencio
+        raise ValueError(f"{path}: the column '{twice[0]}' is in the header twice")
+    rows = []
+    for line, row in enumerate(reader, start=2):
+        if None in row:
+            raise ValueError(f"{path}, line {line}: the row has more cells than the header")
+        rows.append(row)
+    return rows, delimiter == ";"
+
+
+def _read_table(path):
+    """CSV or Excel table -> list of dict rows with typed values (empty cell = None)."""
+    raw, decimal_comma = _raw_rows(path)
+    types = _column_types()
+    rows = []
+    for line, row in enumerate(raw, start=2):
+        cells = {str(k).strip(): ("" if v is None else str(v).strip()) for k, v in row.items()}
+        if not any(cells.values()):
+            continue   # fila vacía
+        typed = {}
+        for column, text in cells.items():
+            try:
+                typed[column] = None if text == "" else _cell(
+                    types.get(column, _TEXT), text, decimal_comma)
+            except ValueError as exc:
+                raise ValueError(f"{path}, line {line}, column '{column}': {exc}") from None
+        rows.append(typed)
+    if not rows:
+        raise ValueError(f"{path}: the table has no rows (it needs a header and one row or more)")
+    return rows
+
+
+def _optional_table(path):
+    return _read_table(path) if path else None
+
+
+def _write_table(path, rows):
+    """Rows -> CSV (UTF-8 with BOM, so Excel shows the accents) or Excel by the extension."""
+    if not path:
         return
-    if text_printer is not None:
-        text_printer(obj_dict)
+    if path.lower().endswith(".xlsx"):
+        try:
+            import pandas
+            pandas.DataFrame(rows).to_excel(path, index=False)
+        except ImportError:
+            raise ValueError(
+                f"{path}: writing Excel needs pandas and openpyxl; or use a .csv name") from None
         return
-    _print_report(obj_dict, indent=0)
+    columns = list(dict.fromkeys(key for row in rows for key in row))
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(f, columns)
+        writer.writeheader()
+        writer.writerows(rows)
 
 
+# ============================================================================
+# Opciones que llenan los structs de parámetros (una por campo)
+# ============================================================================
+def _parse_bool(text):
+    if _plain(text) in _TRUE:
+        return True
+    if _plain(text) in _FALSE:
+        return False
+    raise argparse.ArgumentTypeError(f"'{text}' is not true or false")
+
+
+def _add_struct_options(sub, struct, prefix=""):
+    group = sub.add_argument_group(f"{struct.__name__} (one option per field)")
+    for name, default in sorted(_struct_fields(struct()).items()):
+        kind = _kind(default)
+        if kind in (None, _TEXT):
+            continue
+        group.add_argument(
+            "--" + (prefix + name).replace("_", "-"), dest=prefix + name, default=None,
+            type=_parse_bool if kind is bool else kind, metavar="VALUE",
+            help=f"{name} (default {default})")
+
+
+def _struct_from_options(args, struct, prefix=""):
+    obj = struct()
+    for name in _struct_fields(obj):
+        value = getattr(args, prefix + name, None)
+        if value is not None:
+            setattr(obj, name, value)
+    return obj
+
+
+# ============================================================================
+# Salida de texto
+# ============================================================================
 def _print_report(value, indent):
     pad = "  " * indent
     if isinstance(value, dict):
@@ -69,14 +268,15 @@ def _print_report(value, indent):
         print(f"{pad}{value}")
 
 
-def _flags_exit(ok_flags):
-    """dict of flags (name -> bool) -> exit 0 if all are true, otherwise 2."""
-    return 0 if all(ok_flags.values()) else 2
+def _print_warnings(warnings):
+    if warnings:
+        print("WARNINGS:")
+        for w in warnings:
+            print(f"  - {w}")
 
 
-# Traduccion SOLO para la columna ESTADO de la tabla de texto (el campo
-# "status" del --json NO cambia: sigue siendo OK/DEFICIT/SOBREVENTILADO/
-# ADVERTENCIA, contrato estable de _coverage_status).
+# Etiqueta de la columna STATUS de la tabla de texto (el campo «status» de la salida
+# --out no cambia: OK/DEFICIT/VELOCITY/OVERVENTILATED/WARNING).
 _COVERAGE_STATUS_LABEL = {
     "OK": "OK",
     "DEFICIT": "DEFICIT",
@@ -110,10 +310,7 @@ def _print_coverage_table(report):
         f"all_zones_compliant={report['all_zones_compliant']}  "
         f"compliant={report['compliant']}"
     )
-    if report["warnings"]:
-        print("WARNINGS:")
-        for w in report["warnings"]:
-            print(f"  - {w}")
+    _print_warnings(report["warnings"])
 
 
 def _print_network_table(report):
@@ -135,18 +332,12 @@ def _print_network_table(report):
         f"max_residual={report['max_residual_m3min']:.6f} m3/min"
     )
     print(f"meshes={report['mesh_count']}  nodes={report['node_count']}")
-    if report["warnings"]:
-        print("WARNINGS:")
-        for w in report["warnings"]:
-            print(f"  - {w}")
+    _print_warnings(report["warnings"])
 
 
-def _print_fan_table(report, stall_margin_required):
+def _print_fan_table(report):
     """Text report: operating point, catalog peak, actual vs required stall
-    margin with a verdict, flags and warnings.
-
-    `stall_margin_required` comes from FanOperatingParams.stall_margin; it is
-    not part of the `--json` dict (stable contract), so it is passed apart."""
+    margin with a verdict, flags and warnings."""
     print(f"FAN: {report['fan_id']}")
     print(
         f"OPERATING POINT: Q = {report['q_m3min']:.2f} m3/min  "
@@ -160,179 +351,180 @@ def _print_fan_table(report, stall_margin_required):
         else "STALL RISK (insufficient margin)"
     print(
         f"STALL MARGIN: actual = {report['stall_margin_actual'] * 100.0:.1f} %  "
-        f"required >= {stall_margin_required * 100.0:.1f} %  -> {veredicto}"
+        f"required >= {report['stall_margin_required'] * 100.0:.1f} %  -> {veredicto}"
     )
     print(
         f"converged={report['converged']}  "
         f"in_curve_range={report['in_curve_range']}  "
         f"stall_ok={report['stall_ok']}"
     )
-    if report["warnings"]:
-        print("WARNINGS:")
-        for w in report["warnings"]:
-            print(f"  - {w}")
+    _print_warnings(report["warnings"])
     if "network" in report:
         print()
         print("ASSOCIATED NETWORK:")
         _print_network_table(report["network"])
 
 
+def _print_fan_design(result, family_size):
+    print(f"FAN: {result.fan_id} (design curve {result.design_index + 1} of {family_size})")
+    print(f"DUTY POINT:  Q = {result.q_m3min:.2f} m3/min  P = {result.pressure_pa:.2f} Pa "
+          f"at {result.air_density_kg_m3:.3f} kg/m3")
+    print(f"DIAMETER:    {result.diameter_m:.4f} m")
+    print(f"SPEED:       {result.speed_rpm:.0f} rpm")
+    print(f"EFFICIENCY:  {result.efficiency * 100.0:.1f} % "
+          f"(highest of the curve {result.efficiency_bep * 100.0:.1f} %)")
+    print(f"SHAFT POWER: {result.shaft_power_kw:.1f} kW")
+    if result.motor_kw > 0:
+        print(f"MOTOR:       {result.motor_kw:g} kW")
+    _print_warnings(list(result.warnings))
+
+
 # ============================================================================
 # Subcomandos
 # ============================================================================
 def cmd_demand(args):
-    data = _load(args.file)
-
-    vent_input = _build_ventilation_input(data)
-    config = _standard(args.standard)
-    governor = ventpy.VentilationGovernor(config)
-    result = governor.calculate_total_demand(vent_input)
-
-    _emit(_demand_report(result), args.json)
-    # T1: la demanda siempre reporta exit 0 (salvo excepcion, capturada en
-    # main). Los criterios "no confiable" (velocity_ok, NO CONVERGIO) rigen
-    # los subcomandos de T2 (cobertura/red/ventilador) via _flags_exit.
+    out, _, results = tables._demand(
+        _read_table(args.file), _optional_table(args.fleet), args.standard)
+    for row, result in zip(out, results):
+        print(f"SCENARIO: {row['scenario']}")
+        _print_report(_demand_report(result), indent=1)
+        print()
+    _write_table(args.out, out)
+    # La demanda siempre sale con 0: los criterios de «no confiable» rigen la
+    # cobertura, la red y el ventilador.
     return 0
 
 
 def cmd_gas_limits(args):
-    config = _standard(args.standard)
-    standard = config.standard
-
+    standard = _standard(args.standard).standard
     if args.gas:
-        gas = _enum(ventpy.GasType, args.gas, "gas")
-        limit = ventpy.lmp_for(standard, gas)
-        report = {"standard": standard.name, **_gas_limit_report(limit)}
+        limits = [ventpy.lmp_for(standard, _enum(ventpy.GasType, args.gas, "gas"))]
     else:
         limits = ventpy.gas_limits(standard)
-        report = {
-            "standard": standard.name,
-            "gas_limits": [_gas_limit_report(l) for l in limits],
-        }
-
-    _emit(report, args.json)
+    rows = [{"standard": standard.name, **_gas_limit_report(l)} for l in limits]
+    for row in rows:
+        _print_report(row, indent=0)
+        print()
+    _write_table(args.out, rows)
     return 0
 
 
 def cmd_coverage(args):
-    data = _load(args.file)
-
-    _check_allowed(data, _ALLOWED_COVERAGE_REQUEST, "coverage")
-    zones = [_build_zone_survey(z) for z in data.get("zones", [])]
-    params = (_build_coverage_params(data["params"])
-              if "params" in data else ventpy.CoverageParams())
-    config = _standard(args.standard)
-
-    result = ventpy.CoverageCalculator.analyze_survey(zones, config, params)
-
-    _emit(_mine_coverage_report(result), args.json,
-          text_printer=_print_coverage_table)
-    return _flags_exit({"compliant": result.compliant})
+    out, _, result = tables._coverage(
+        _read_table(args.file), _optional_table(args.stations), args.standard,
+        _struct_from_options(args, ventpy.CoverageParams), _optional_table(args.fleet))
+    _print_coverage_table(_mine_coverage_report(result))
+    _write_table(args.out, out)
+    return 0 if result.compliant else 2
 
 
 def cmd_network(args):
-    data = _load(args.file)
+    out, _, result = tables._network(
+        _read_table(args.file), _optional_table(args.singularities),
+        _struct_from_options(args, ventpy.SolverParams),
+        _struct_from_options(args, ventpy.AtmosphericParams), args.standard)
+    _print_network_table(_network_report(result))
+    _write_table(args.out, out)
+    return 0 if result.converged else 2
 
-    network, atm, solver_params = _build_network_request(data)
-    result = ventpy.NetworkSolver.solve(
-        network, atm, solver_params, _standard(args.standard))
 
-    _emit(_network_report(result), args.json, text_printer=_print_network_table)
-    return _flags_exit({"converged": result.converged})
+def _one_curve(rows, fan_id, rated_density):
+    """The curve of the table; a table with a fan_id column may hold a family."""
+    if not any("fan_id" in row for row in rows):
+        return tables.fan_curve_from_table(rows, fan_id or "", rated_density)
+    family = tables.fan_family_from_table(rows, rated_density_kg_m3=rated_density)
+    ids = [c.fan_id for c in family]
+    if fan_id:
+        if fan_id not in ids:
+            raise ValueError(f"--fan-id '{fan_id}' is not in the table (it has: {', '.join(ids)})")
+        return family[ids.index(fan_id)]
+    if len(family) > 1:
+        raise ValueError(
+            f"the table has {len(family)} curves ({', '.join(ids)}): choose one with --fan-id")
+    return family[0]
 
 
 def cmd_fan(args):
-    data = _load(args.file)
-
-    _check_allowed(data, _ALLOWED_FAN_REQUEST, "fan")
-    curve = (_build_fan_curve(data["curve"])
-             if "curve" in data else ventpy.FanCurve())
-    params = (_build_fan_operating_params(data["params"])
-              if "params" in data else ventpy.FanOperatingParams())
-    mode = data.get("mode", "simple")
-    if mode == "red":
-        _deprecated("mode 'red'", "'network'")
-        mode = "network"
-
-    if mode == "simple":
-        if "r_system_ns2m8" not in data:
-            raise ValueError("mode 'simple' requires 'r_system_ns2m8'")
-        # Regresion (gemela de la de abajo en modo "red"): "network"
-        # y "fan_branch_id" son exclusivos del modo "red". Aceptarlos en
-        # modo "simple" los descartaria en silencio (exit 0) dejando creer
-        # al usuario que la red que escribio se tuvo en cuenta. Se rechaza
-        # explicitamente, igual que el atmospheric sobrante en modo "red".
-        if "network" in data or "fan_branch_id" in data:
-            sobra = "network" if "network" in data else "fan_branch_id"
-            raise ValueError(f"'{sobra}' is not allowed in mode 'simple'")
-        atm = (_build_atmospheric(data["atmospheric"])
-               if "atmospheric" in data else ventpy.AtmosphericParams())
-        result = ventpy.FanCalculator.operating_point(
-            curve, data["r_system_ns2m8"], atm, params)
-    elif mode == "network":
-        if "atmospheric" in data:
-            # Regresion: en modo "red" la atmosfera vive DENTRO
-            # de network{} (misma atm para el solver de red y para la curva
-            # del ventilador - operating_point_in_network solo acepta UNA).
-            # Aceptar tambien un atmospheric de nivel superior lo
-            # descartaria en silencio: el usuario obtendria un punto de
-            # operacion calculado con la atmosfera equivocada sin ninguna
-            # senal. Se rechaza explicitamente.
-            raise ValueError(
-                "in mode 'network' the atmosphere goes inside network{}; "
-                "remove the top-level atmospheric"
-            )
-        # Regresion: "r_system_ns2m8" es exclusivo
-        # del modo "simple" - en modo "red" la resistencia la define la red
-        # (network{}). Aceptarlo en modo "red" lo descartaria en silencio
-        # (exit 0), igual riesgo que el atmospheric de nivel superior arriba.
-        if "r_system_ns2m8" in data:
-            raise ValueError("'r_system_ns2m8' is not allowed in mode 'network'")
-        if "network" not in data:
-            raise ValueError("mode 'network' requires 'network'")
-        if "fan_branch_id" not in data:
-            raise ValueError("mode 'network' requires 'fan_branch_id'")
-        network, atm, solver_params = _build_network_request(data["network"])
+    curve = _one_curve(_read_table(args.file), args.fan_id, args.rated_density_kg_m3)
+    params = _struct_from_options(args, ventpy.FanOperatingParams)
+    atm = _struct_from_options(args, ventpy.AtmosphericParams)
+    if args.resistance is not None and args.branches:
+        raise ValueError("give --resistance (fan alone) or --branches (fan in a network), "
+                         "not both")
+    if args.resistance is not None:
+        result = ventpy.FanCalculator.operating_point(curve, args.resistance, atm, params)
+    elif args.branches:
+        if not args.fan_branch:
+            raise ValueError("--branches needs --fan-branch: the branch_id of the fan")
+        network = tables.network_from_table(
+            _read_table(args.branches), _optional_table(args.singularities))
         result = ventpy.FanCalculator.operating_point_in_network(
-            network, data["fan_branch_id"], curve, atm, solver_params,
-            params, _standard(args.standard))
+            network, args.fan_branch, curve, atm,
+            _struct_from_options(args, ventpy.SolverParams, "network_"), params,
+            _standard(args.standard))
     else:
-        raise ValueError(
-            f"unknown mode '{mode}' (valid: simple, network)")
+        raise ValueError("give --resistance R (fan alone) or --branches FILE --fan-branch ID "
+                         "(fan in a network)")
+    report = _fan_operating_report(result)
+    _print_fan_table(report)
+    _write_table(args.out, [{k: v for k, v in tables._flat(report).items()
+                             if k != "network"}])
+    return 0 if result.converged and result.stall_ok and result.in_curve_range else 2
 
-    _emit(
-        _fan_operating_report(result), args.json,
-        text_printer=lambda r: _print_fan_table(r, params.stall_margin),
-    )
-    return _flags_exit({
-        "converged": result.converged,
-        "stall_ok": result.stall_ok,
-        "in_curve_range": result.in_curve_range,
-    })
+
+def _motors(text):
+    try:
+        return [float(item) for item in text.replace(";", ",").split(",") if item.strip()]
+    except ValueError:
+        raise ValueError(f"--motors '{text}' must be powers in kW separated by commas") from None
+
+
+def cmd_fan_design(args):
+    family = tables.fan_family_from_table(
+        _read_table(args.file), args.catalog_diameter, args.catalog_speed,
+        args.rated_density_kg_m3)
+    params = ventpy.FanDesignParams()
+    params.design_fan_id = args.design_curve or ""
+    params.diameter_m = args.diameter or 0.0
+    params.speed_rpm = args.speed or 0.0
+    if args.motors:
+        params.motors_kw = _motors(args.motors)
+    if args.density is not None:
+        params.air_density_kg_m3 = args.density
+    elif args.altitude_masl is not None or args.dry_bulb_temp_c is not None:
+        default = ventpy.AtmosphericParams()
+        params.air_density_kg_m3 = ventpy.calculate_density_kg_m3(
+            args.altitude_masl if args.altitude_masl is not None else default.altitude_masl,
+            args.dry_bulb_temp_c if args.dry_bulb_temp_c is not None
+            else default.dry_bulb_temp_c)
+    result = ventpy.FanCalculator.design(family, args.flow, args.pressure, params)
+    _print_fan_design(result, len(family))
+    _write_table(args.out, [
+        {"fan_id": c.fan_id, "q_m3min": p.q_m3min, "pressure_pa": p.pressure_pa,
+         "efficiency": p.efficiency or None, "power_kw": p.power_kw or None}
+        for c in result.curves for p in c.points])
+    if args.plot:
+        try:
+            from . import visualization as viz
+            fig, _ = viz.plot_fan_design(result, style=getattr(viz.VentPyStyle, args.theme)(),
+                                         lang=args.lang)
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        viz.savefig(args.plot, fig=fig)
+    sin_motor = bool(params.motors_kw) and result.motor_kw == 0
+    en_stall = any(w.startswith("STALL ZONE") for w in result.warnings)
+    return 2 if sin_motor or en_stall else 0
 
 
 # ============================================================================
 # Parser / entrypoint
 # ============================================================================
 _EXIT_CODES_EPILOG = (
+    "Tables are CSV (comma or semicolon, as Excel saves them) or Excel (.xlsx, with "
+    "pandas and openpyxl); each column is a field of the input. "
     "Exit codes: 0 ok | 1 input error | 2 result NOT reliable "
-    "(did not converge / not compliant / outside the catalog)"
+    "(did not converge / not compliant / outside the catalog / no motor fits)"
 )
-
-
-def _no_duplicates(pairs):
-    data = {}
-    for key, value in pairs:
-        if key in data:
-            raise ValueError(f"duplicate key '{key}' in the input file")
-        data[key] = value
-    return data
-
-
-def _load(path):
-    """Read the input JSON (a UTF-8 BOM is accepted; a repeated key is an error)."""
-    with open(path, "r", encoding="utf-8-sig") as f:
-        return json.load(f, object_pairs_hook=_no_duplicates)
 
 
 def _add_standard(sub, help_text):
@@ -342,7 +534,8 @@ def _add_standard(sub, help_text):
     sub.add_argument(
         "--norma", dest="standard", type=str.lower, choices=sorted(_STANDARDS),
         help=argparse.SUPPRESS)
-    sub.add_argument("--json", action="store_true", help="Print the result as JSON")
+    sub.add_argument("--out", default=None, metavar="FILE",
+                     help="Save the result table (.csv, or .xlsx with pandas and openpyxl)")
 
 
 # Subcomando nuevo -> nombre anterior (alias con aviso hasta la 0.6).
@@ -365,51 +558,109 @@ def build_parser():
     )
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
+    commands = list(_OLD_NAMES) + ["fan-design"]
     subparsers = parser.add_subparsers(
-        dest="command", required=True, metavar="{" + ",".join(_OLD_NAMES) + "}")
+        dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
-    demand = subparsers.add_parser(
-        "demand", aliases=[_OLD_NAMES["demand"]],
-        help="Total ventilation demand of a zone or face")
-    demand.add_argument("file", help="JSON with a VentilationInput")
-    _add_standard(demand, "Regulatory standard to apply (default: peru)")
+    def command(name, help_text):
+        aliases = [_OLD_NAMES[name]] if name in _OLD_NAMES else []
+        return subparsers.add_parser(name, aliases=aliases, help=help_text,
+                                     epilog=_EXIT_CODES_EPILOG)
+
+    demand = command("demand", "Total ventilation demand, one row per scenario")
+    demand.add_argument("file", help="Scenarios table: the VentilationInput columns, plus "
+                                     "'scenario' and 'standard' (optional)")
+    demand.add_argument("--fleet", metavar="FILE",
+                        help="Fleet table: 'scenario' and the DieselEquipment columns")
+    _add_standard(demand, "Regulatory standard of the rows without one (default: peru)")
     demand.set_defaults(func=cmd_demand)
 
-    gas_limits = subparsers.add_parser(
-        "gas-limits", aliases=[_OLD_NAMES["gas-limits"]],
-        help="Exposure limits of the regulated gases")
+    gas_limits = command("gas-limits", "Exposure limits of the regulated gases")
     _add_standard(gas_limits, "Regulatory standard to apply (default: peru)")
     gas_limits.add_argument(
         "--gas", default=None,
         help="A single gas (e.g. CO); if omitted, the whole table is printed")
     gas_limits.set_defaults(func=cmd_gas_limits)
 
-    coverage = subparsers.add_parser(
-        "coverage", aliases=[_OLD_NAMES["coverage"]],
-        help="Deficit and coverage analysis of a ventilation survey",
-        epilog=_EXIT_CODES_EPILOG)
-    coverage.add_argument("file", help="JSON with the survey (zones/params)")
+    coverage = command("coverage", "Required against measured airflow of a survey")
+    coverage.add_argument("file", help="Zones table: 'zone_name', the VentilationInput "
+                                       "columns and 'q_measured_m3min' (optional)")
+    coverage.add_argument("--stations", metavar="FILE",
+                          help="Stations table: 'zone_name' and the AirflowStation columns")
+    coverage.add_argument("--fleet", metavar="FILE",
+                          help="Fleet table: 'zone_name' and the DieselEquipment columns")
     _add_standard(coverage, "Regulatory standard to apply (default: peru)")
+    _add_struct_options(coverage, ventpy.CoverageParams)
     coverage.set_defaults(func=cmd_coverage)
 
-    network = subparsers.add_parser(
-        "network", aliases=[_OLD_NAMES["network"]],
-        help="Balance of a ventilation network (Hardy Cross)",
-        epilog=_EXIT_CODES_EPILOG)
-    network.add_argument(
-        "file", help="JSON with the network (branches/solver/atmospheric)")
-    _add_standard(
-        network, "Standard for the velocity limits of each branch (default: peru)")
+    network = command("network", "Balance of a ventilation network (Hardy Cross)")
+    network.add_argument("file", help="Branches table: the NetworkBranch columns and "
+                                      "'airway.*' for the airway geometry")
+    network.add_argument("--singularities", metavar="FILE",
+                         help="Shock losses table: 'branch_id' and the AirwaySingularity "
+                              "columns")
+    _add_standard(network, "Standard for the velocity limits of each branch (default: peru)")
+    _add_struct_options(network, ventpy.SolverParams)
+    _add_struct_options(network, ventpy.AtmosphericParams)
     network.set_defaults(func=cmd_network)
 
-    fan = subparsers.add_parser(
-        "fan", aliases=[_OLD_NAMES["fan"]],
-        help="Operating point of a fan (alone or in a network)",
-        epilog=_EXIT_CODES_EPILOG)
-    fan.add_argument("file", help="JSON with the curve and the mode (simple/network)")
-    _add_standard(
-        fan, "Standard for the velocity limits in network mode (default: peru)")
+    fan = command("fan", "Operating point of a fan (alone or in a network)")
+    fan.add_argument("file", help="Curve table: q_m3min, pressure_pa and, optionally, "
+                                  "efficiency and power_kw; with 'fan_id', a family")
+    fan.add_argument("--fan-id", default=None, help="Curve of a family table to use")
+    fan.add_argument("--rated-density-kg-m3", type=float, default=None, metavar="VALUE",
+                     help="Air density the catalog curve refers to (default 1.2)")
+    fan.add_argument("--resistance", type=float, default=None, metavar="R",
+                     help="System resistance [N s2/m8]: the fan alone")
+    fan.add_argument("--branches", metavar="FILE", help="Branches table: the fan in a network")
+    fan.add_argument("--singularities", metavar="FILE",
+                     help="Shock losses table of the network")
+    fan.add_argument("--fan-branch", default=None, metavar="ID",
+                     help="branch_id of the fan in the network")
+    _add_standard(fan, "Standard for the velocity limits in a network (default: peru)")
+    _add_struct_options(fan, ventpy.FanOperatingParams)
+    _add_struct_options(fan, ventpy.AtmosphericParams)
+    _add_struct_options(fan, ventpy.SolverParams, "network_")
     fan.set_defaults(func=cmd_fan)
+
+    design = command("fan-design", "Size and speed of a fan by similarity (fan laws), "
+                                   "with its curves and chart")
+    design.add_argument("file", help="Family table: fan_id (one curve per blade angle), "
+                                     "q_m3min, pressure_pa, efficiency and, optionally, "
+                                     "power_kw")
+    design.add_argument("--flow", type=float, required=True, metavar="Q",
+                        help="Duty airflow [m3/min]")
+    design.add_argument("--pressure", type=float, required=True, metavar="P",
+                        help="Duty pressure [Pa] at the air of the site")
+    design.add_argument("--catalog-diameter", type=float, required=True, metavar="D",
+                        help="Diameter of the catalog curves [m]")
+    design.add_argument("--catalog-speed", type=float, required=True, metavar="N",
+                        help="Speed of the catalog curves [rpm]")
+    design.add_argument("--rated-density-kg-m3", type=float, default=None, metavar="VALUE",
+                        help="Air density the catalog curves refer to (default 1.2)")
+    design.add_argument("--diameter", type=float, default=None, metavar="D",
+                        help="Fixed diameter [m]: the design finds the speed")
+    design.add_argument("--speed", type=float, default=None, metavar="N",
+                        help="Fixed speed [rpm]: the design finds the diameter")
+    design.add_argument("--design-curve", default=None, metavar="ID",
+                        help="fan_id of the design curve (default: the most efficient one)")
+    design.add_argument("--motors", default=None, metavar="KW,KW",
+                        help="Available motor powers [kW], e.g. 160,200,250")
+    design.add_argument("--density", type=float, default=None, metavar="VALUE",
+                        help="Air density of the site [kg/m3]")
+    design.add_argument("--altitude-masl", type=float, default=None, metavar="VALUE",
+                        help="Altitude of the site, for its air density")
+    design.add_argument("--dry-bulb-temp-c", type=float, default=None, metavar="VALUE",
+                        help="Dry-bulb temperature of the site, for its air density")
+    design.add_argument("--out", default=None, metavar="FILE",
+                        help="Save the scaled curves (.csv, or .xlsx with pandas and openpyxl)")
+    design.add_argument("--plot", default=None, metavar="FILE",
+                        help="Save the chart of the fan curves (.png, .svg or .pdf)")
+    design.add_argument("--theme", choices=("report", "editorial"), default="report",
+                        help="Chart theme (default: report)")
+    design.add_argument("--lang", choices=("en", "es"), default="en",
+                        help="Language of the chart (default: en)")
+    design.set_defaults(func=cmd_fan_design)
 
     return parser
 
@@ -443,18 +694,13 @@ def main(argv=None):
 
     try:
         return args.func(args)
-    except RecursionError:
-        print("error: the input JSON is nested too deeply", file=sys.stderr)
-        return 1
-    except (ValueError, OSError, TypeError) as exc:
-        # ValueError: claves o enums invalidos, o excepciones del nucleo C++
+    except (ValueError, OSError, TypeError, csv.Error) as exc:
+        # ValueError: columnas o valores inválidos, o excepciones del núcleo C++
         # (nanobind traduce std::invalid_argument a ValueError).
-        # OSError: archivo de entrada inexistente o sin permisos.
-        # TypeError: formas de JSON que ningun constructor alcanza a traducir
-        # (un punto de curva escalar donde se esperaba [q, p]): mejor un
-        # "error:" limpio que un traceback.
+        # OSError: archivo inexistente o sin permisos.
+        # TypeError: un valor que ningún struct acepta (nanobind lista las firmas).
         message = str(exc)
-        if isinstance(exc, TypeError):   # nanobind lists every overload, with addresses
+        if isinstance(exc, TypeError):
             message = message.splitlines()[0] if message else "wrong type in the input"
         print(f"error: {message}", file=sys.stderr)
         return 1

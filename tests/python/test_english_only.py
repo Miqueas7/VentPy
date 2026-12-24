@@ -11,8 +11,6 @@ la CLI contra `citations_baseline.json`, generado antes de traducir
 proposito, cuando un cambio de numeros es intencional).
 """
 import ast
-import contextlib
-import io
 import json
 import re
 from pathlib import Path
@@ -29,7 +27,9 @@ OFFICIAL = re.compile(
     # partes de la norma con su nombre: Título XV (DS 132), Tabla I.1 (NOM-010)
     r"T[ií]tulo [IVXLC]+|Tabla I\.\d+|"
     # nombres anteriores de la CLI, vivos hasta la 0.6
-    r"--norma|lang=[\x27\"]es[\x27\"]")
+    r"--norma|lang=[\x27\"]es[\x27\"]|"
+    # el codigo de idioma solo, como opcion de --lang
+    r"^es$")
 
 SPANISH_WORDS = {
     "de", "del", "la", "el", "los", "las", "por", "para", "con", "sin", "que",
@@ -107,7 +107,6 @@ def test_no_spanish(rel):
 
 # --- Citas y numeros: traducir no los cambia --------------------------------
 
-EX = ROOT / "examples"
 STANDARDS = ["peru", "chile", "colombia", "mexico"]
 # (subcomando, archivo de entrada o None)
 CLI_CASES = [
@@ -117,7 +116,6 @@ CLI_CASES = [
     ("fan", "04-network-fan/input.json"),
     ("gas-limits", None),
 ]
-STANDARD_FLAG = "--standard"
 
 _ARTICLE = re.compile(r"Arts?\. ?\d+|Anexo \d+|DS \d+|Decreto \d+|NOM-\d+")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
@@ -150,16 +148,16 @@ def _numbers(node):
 def cli_fingerprint():
     """Por cada caso y norma: codigo de salida, los valores numericos del
     JSON de salida y, por cada texto, sus articulos y sus numeros, en orden."""
-    from ventpy import cli
+    import warnings
+    import json_casos
 
     result = {}
     for command, rel in CLI_CASES:
         for standard in STANDARDS:
-            argv = [command] + ([str(EX / rel)] if rel else []) + [STANDARD_FLAG, standard, "--json"]
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-                code = cli.main(argv)
-            data = json.loads(out.getvalue())
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                code, data = json_casos.run(command, json_casos.load(rel) if rel else None,
+                                            standard)
             texts = list(_strings(data))
             result[f"{command}|{rel}|{standard}"] = {
                 "exit": code,

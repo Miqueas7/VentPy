@@ -161,6 +161,28 @@ assert abs(selection.selected_diameter_m - 1.22) < 1e-9
 save("21_duct", viz.plot_duct_options(selection, max_velocity_mps=duct.max_velocity_mps,
                                        currency="USD")[0])
 
-assert len(saved) == 21
+# Fan design by similarity: the family of example 10, at the air of a mine at 4200 m.
+family = []
+for fan_id, rows in (("AX-001 25°", [(2600, 2800, 0.60), (4400, 2600, 0.74), (6200, 2150, 0.80),
+                                     (8000, 1450, 0.76), (9800, 600, 0.58)]),
+                     ("AX-001 30°", [(3000, 3200, 0.62), (5000, 3000, 0.76), (7000, 2500, 0.82),
+                                     (9000, 1700, 0.78), (11000, 700, 0.60)])):
+    blade = ventpy.FanCurve()
+    blade.fan_id, blade.diameter_m, blade.speed_rpm = fan_id, 1.6, 1180.0
+    points = []
+    for q, p, e in rows:
+        fp = ventpy.FanCurvePoint()
+        fp.q_m3min, fp.pressure_pa, fp.efficiency = q, p, e
+        points.append(fp)
+    blade.points = points
+    family.append(blade)
+design_params = ventpy.FanDesignParams()
+design_params.air_density_kg_m3 = ventpy.calculate_density_kg_m3(4200.0, 10.0)
+design_params.motors_kw = [250.0, 315.0, 355.0, 400.0, 450.0]
+design = ventpy.FanCalculator.design(family, 8400.0, 2200.0, design_params)
+assert design.motor_kw == 400.0
+save("22_fan_design", viz.plot_fan_design(design)[0])
+
+assert len(saved) == 22
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

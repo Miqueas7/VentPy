@@ -8,7 +8,7 @@ Q_Per + Q_Eq), but with the Chilean figures: 2.83 m3/min per HP (DS 132,
 Art. 132) instead of 3.0, and 3 m3/min per person. Q_total = 326.
 
 CLI equivalent:
-    ventpy demand examples/02-chile-preset/input.json --standard chile --json
+    ventpy demand examples/02-chile-preset/scenarios.csv --fleet examples/02-chile-preset/fleet.csv --standard chile
 """
 import ventpy
 

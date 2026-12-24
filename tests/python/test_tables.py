@@ -1,5 +1,4 @@
 """Calculo por tablas: un DataFrame o una lista de filas en vez de un bucle."""
-import json
 import math
 import subprocess
 import sys
@@ -8,13 +7,13 @@ from pathlib import Path
 import pytest
 
 import ventpy
-from ventpy import cli, tables
+from ventpy import tables
+
+import json_casos
 
 pd = pytest.importorskip("pandas")
 np = pytest.importorskip("numpy")
 
-EX = Path(__file__).resolve().parents[2] / "examples"
-_EX = {p.name[:2]: p for p in EX.iterdir() if p.is_dir()}
 
 SCENARIOS = [
     {"scenario": "A", "zone_type": "DevelopmentFace", "num_workers": 15,
@@ -36,14 +35,7 @@ FLEET = [
 ]
 
 
-def _cli_demand(tmp_path, capsys, data, standard):
-    path = tmp_path / "in.json"
-    path.write_text(json.dumps(data), encoding="utf-8")
-    assert cli.main(["demand", str(path), "--standard", standard, "--json"]) == 0
-    return json.loads(capsys.readouterr().out)
-
-
-def test_demand_table_matches_cli_row_by_row(tmp_path, capsys):
+def test_demand_table_matches_the_core_row_by_row():
     out = tables.demand_table(SCENARIOS, fleet=FLEET)
 
     fleet = lambda s: [{k: v for k, v in r.items() if k != "scenario"}
@@ -60,7 +52,8 @@ def test_demand_table_matches_cli_row_by_row(tmp_path, capsys):
     ]
     assert [r["scenario"] for r in out] == ["A", "B", "C"]
     for row, (data, standard) in zip(out, nested):
-        expected = _cli_demand(tmp_path, capsys, data, standard)
+        code, expected = json_casos.run("demand", data, standard)
+        assert code == 0
         expected["warnings"] = " | ".join(expected["warnings"])
         assert {k: v for k, v in row.items() if k != "scenario"} == expected
 
@@ -175,7 +168,7 @@ def test_fleet_from_table_equals_manual_fleet():
 
 
 def _fan_example():
-    return json.loads((_EX["04"] / "input.json").read_text(encoding="utf-8"))
+    return json_casos.load("04-network-fan/input.json")
 
 
 def test_fan_curve_from_table_equals_example_curve():
@@ -188,14 +181,12 @@ def test_fan_curve_from_table_equals_example_curve():
     assert [(p.q_m3min, p.pressure_pa) for p in curve.points] == [tuple(p) for p in data["points"]]
 
 
-def test_network_table_matches_cli(tmp_path, capsys):
+def test_network_table_matches_the_core():
     net = _fan_example()["network"]
-    path = tmp_path / "net.json"
     # Sin ventilador la red no tiene presion: se le da una al ramal F.
     net["branches"][0]["fan_pressure_pa"] = 800.0
-    path.write_text(json.dumps(net), encoding="utf-8")
-    assert cli.main(["network", str(path), "--json"]) == 0
-    expected = json.loads(capsys.readouterr().out)
+    code, expected = json_casos.run("network", net)
+    assert code == 0
 
     out = tables.network_table(pd.DataFrame(net["branches"]), solver=net["solver"])
 
@@ -231,13 +222,14 @@ def test_network_from_table_with_airway_columns_and_singularities():
         tables.network_from_table(branches, [{"branch_id": "Z", "type": kind}])
 
 
-def test_coverage_table_matches_cli(capsys):
-    path = _EX["03"] / "input.json"
-    assert cli.main(["coverage", str(path), "--json"]) == 2
-    expected = json.loads(capsys.readouterr().out)["zones"]
+def test_coverage_table_matches_the_core():
+    data = json_casos.load("03-coverage-survey/input.json")
+    code, report = json_casos.run("coverage", data)
+    assert code == 2
+    expected = report["zones"]
     zones = [{"zone_name": z["zone_name"], **z["input"],
               "q_measured_m3min": z["measurement"]["q_measured_m3min"]}
-             for z in json.loads(path.read_text(encoding="utf-8"))["zones"]]
+             for z in data["zones"]]
 
     out = tables.coverage_table(zones)
 

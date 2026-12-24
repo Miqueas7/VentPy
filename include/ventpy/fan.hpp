@@ -6,7 +6,9 @@
  * ec. (10.28) sec. 10.4.1: la presión del ventilador escala con la densidad a
  * igual caudal volumétrico (curvas de catálogo referidas a rated_density,
  * default 1.2 kg/m³); característica de stall de axiales sec. 10.1 (zona
- * inestable a la izquierda del pico de presión).
+ * inestable a la izquierda del pico de presión). Diseño por semejanza con las
+ * leyes del ventilador (sec. 10.4): Q ∝ n·d³, P ∝ ρ·n²·d², kW ∝ ρ·n³·d⁵ y la
+ * eficiencia igual; las curvas escaladas son referenciales, no del fabricante.
  *
  * Capa: types → atmosphere → atkinson → red → ventilador.
  * SIN safety_ceil: puntos de equilibrio crudos. Nunca se extrapola la curva
@@ -221,7 +223,203 @@ public:
         return r;
     }
 
+    /**
+     * @brief La curva llevada a otro diámetro y otra velocidad (leyes del ventilador).
+     * Con a = n/n0 y b = d/d0: Q×a·b³, P×a²·b², kW×a³·b⁵; la eficiencia no cambia.
+     * @throws std::invalid_argument sin diámetro o velocidad de catálogo.
+     */
+    [[nodiscard]] static FanCurve scale_curve(
+        const FanCurve& curve, double diameter_m, double speed_rpm
+    ) {
+        validate_curve(curve);
+        require_catalog_size(curve);
+        validation::require_positive(diameter_m, "diameter_m [m] - Fan diameter");
+        validation::require_positive(speed_rpm, "speed_rpm [rpm] - Fan speed");
+        return scaled(curve, speed_rpm / curve.speed_rpm, diameter_m / curve.diameter_m);
+    }
+
+    /**
+     * @brief Diámetro y velocidad que llevan la familia al punto de trabajo (Q, P).
+     *
+     * Libre: el punto de máxima eficiencia de la curva de diseño cae en (Q, P).
+     * Con el diámetro fijo, los puntos semejantes se mueven por P ∝ Q²; con la
+     * velocidad fija, por P ∝ Q^(2/3). Se toma el cruce más a la derecha (el
+     * lado estable de la curva). Todas las curvas de la familia se escalan igual.
+     * @throws std::invalid_argument entradas inválidas o punto inalcanzable.
+     */
+    [[nodiscard]] static FanDesignResult design(
+        const std::vector<FanCurve>& family, double q_m3min, double pressure_pa,
+        const FanDesignParams& params = {}
+    ) {
+        if (family.empty()) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: the fan family needs at least one curve.");
+        }
+        for (const FanCurve& c : family) {
+            validate_curve(c);
+            require_catalog_size(c);
+            if (c.points.front().efficiency <= 0.0) {
+                throw std::invalid_argument(
+                    "Domain error [VentPy]: fan '" + c.fan_id + "' has no efficiency; "
+                    "the design needs the efficiency of every catalog point.");
+            }
+        }
+        validation::require_positive(q_m3min, "q_m3min [m3/min] - Duty airflow");
+        validation::require_positive(pressure_pa, "pressure_pa [Pa] - Duty pressure");
+        validation::require_non_negative(params.diameter_m, "diameter_m [m] - Fixed diameter");
+        validation::require_non_negative(params.speed_rpm, "speed_rpm [rpm] - Fixed speed");
+        validation::require_non_negative(params.air_density_kg_m3,
+            "air_density_kg_m3 [kg/m3] - Air density of the duty pressure");
+        for (double kw : params.motors_kw)
+            validation::require_positive(kw, "motors_kw [kW] - Motor power");
+        if (params.diameter_m > 0.0 && params.speed_rpm > 0.0) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: fix the diameter or the speed, not both "
+                "(the other one is what the design finds).");
+        }
+
+        FanDesignResult r;
+        r.design_index = design_curve(family, params.design_fan_id);
+        const FanCurve& base = family[r.design_index];
+        r.fan_id = base.fan_id;
+        r.q_m3min = q_m3min;
+        r.pressure_pa = pressure_pa;
+        r.air_density_kg_m3 = params.air_density_kg_m3 > 0.0
+            ? params.air_density_kg_m3 : base.rated_density_kg_m3;
+        r.biblio_ref = BIBLIO_DESIGN;
+        // la presión pedida, llevada a la densidad del catálogo (P ∝ ρ)
+        const double p_cat = pressure_pa * base.rated_density_kg_m3 / r.air_density_kg_m3;
+
+        size_t bep = 0;
+        for (size_t i = 1; i < base.points.size(); ++i)
+            if (base.points[i].efficiency > base.points[bep].efficiency) bep = i;
+        r.efficiency_bep = base.points[bep].efficiency;
+
+        double a = 1.0, b = 1.0;   // a = n/n0, b = d/d0
+        if (params.diameter_m > 0.0) {
+            b = params.diameter_m / base.diameter_m;
+            const double q = crossing(scaled(base, 1.0, b), q_m3min, p_cat, 2.0, "diameter");
+            a = q_m3min / q;
+        } else if (params.speed_rpm > 0.0) {
+            a = params.speed_rpm / base.speed_rpm;
+            const double q = crossing(scaled(base, a, 1.0), q_m3min, p_cat, 2.0 / 3.0, "speed");
+            b = std::cbrt(q_m3min / q);
+        } else {
+            const double s = std::sqrt(p_cat / base.points[bep].pressure_pa);   // a·b
+            b = std::sqrt(q_m3min / base.points[bep].q_m3min / s);
+            a = s / b;
+        }
+        r.diameter_m = base.diameter_m * b;
+        r.speed_rpm = base.speed_rpm * a;
+        for (const FanCurve& c : family)
+            r.curves.push_back(scale_curve(c, r.diameter_m, r.speed_rpm));
+
+        const FanCurve& d = r.curves[r.design_index];
+        r.efficiency = interpolate(d, q_m3min, &FanCurvePoint::efficiency);
+        r.shaft_power_kw = (q_m3min / 60.0) * pressure_pa / r.efficiency / 1000.0;
+        r.warnings.push_back(
+            "Curves scaled by similarity (fan laws): referential, not the manufacturer's.");
+
+        size_t peak = 0;
+        for (size_t i = 1; i < d.points.size(); ++i)
+            if (d.points[i].pressure_pa > d.points[peak].pressure_pa) peak = i;
+        if (peak > 0 && q_m3min <= d.points[peak].q_m3min) {
+            r.warnings.push_back(
+                "STALL ZONE: the duty point is at or to the left of the pressure peak "
+                "of the scaled curve (McPherson Ch. 10, sec. 10.1)");
+        }
+        if (!params.motors_kw.empty()) {
+            for (double kw : params.motors_kw)
+                if (kw >= r.shaft_power_kw && (r.motor_kw == 0.0 || kw < r.motor_kw))
+                    r.motor_kw = kw;
+            if (r.motor_kw == 0.0) {
+                std::ostringstream oss;
+                oss << "No motor in the list covers the shaft power of "
+                    << r.shaft_power_kw << " kW";
+                r.warnings.push_back(oss.str());
+            }
+        }
+        return r;
+    }
+
 private:
+    static constexpr const char* BIBLIO_DESIGN =
+        "McPherson (2009), Ch. 10 'Fans': sec. 10.4 (fan laws, similarity), "
+        "eq. 10.28 (density)";
+
+    static void require_catalog_size(const FanCurve& c) {
+        if (!(c.diameter_m > 0.0) || !(c.speed_rpm > 0.0)) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: fan '" + c.fan_id + "' needs the catalog "
+                "diameter_m and speed_rpm to be scaled.");
+        }
+    }
+
+    static FanCurve scaled(const FanCurve& c, double a, double b) {
+        FanCurve s = c;
+        s.diameter_m = c.diameter_m * b;
+        s.speed_rpm = c.speed_rpm * a;
+        for (FanCurvePoint& p : s.points) {
+            p.q_m3min *= a * b * b * b;
+            p.pressure_pa *= a * a * b * b;
+            p.power_kw *= a * a * a * b * b * b * b * b;
+        }
+        return s;
+    }
+
+    static double interpolate(const FanCurve& c, double q, double FanCurvePoint::*field) {
+        const auto& pts = c.points;
+        for (size_t i = 0; i + 1 < pts.size(); ++i) {
+            if (q <= pts[i + 1].q_m3min) {
+                const double t = (q - pts[i].q_m3min) / (pts[i + 1].q_m3min - pts[i].q_m3min);
+                return pts[i].*field + t * (pts[i + 1].*field - pts[i].*field);
+            }
+        }
+        return pts.back().*field;
+    }
+
+    /// Caudal de la curva donde la cruza P = p_d·(q/q_d)^m: el cruce más a la derecha.
+    static double crossing(const FanCurve& c, double q_d, double p_d, double m,
+                           const char* fixed) {
+        const auto& pts = c.points;
+        auto g = [&](double q) {
+            return interpolate(c, q, &FanCurvePoint::pressure_pa) - p_d * std::pow(q / q_d, m);
+        };
+        for (size_t i = pts.size() - 1; i > 0; --i) {
+            double lo = pts[i - 1].q_m3min, hi = pts[i].q_m3min;
+            if (!(g(lo) >= 0.0 && g(hi) <= 0.0)) continue;
+            for (int it = 0; it < 200 && hi - lo > 1e-14 * hi; ++it) {
+                const double mid = 0.5 * (lo + hi);
+                (g(mid) > 0.0 ? lo : hi) = mid;
+            }
+            return 0.5 * (lo + hi);
+        }
+        std::ostringstream oss;
+        oss << "Domain error [VentPy]: with the " << fixed << " fixed, the duty point ("
+            << q_d << " m3/min, " << p_d << " Pa) cannot be reached: its similarity "
+            << "line does not cross the curve of fan '" << c.fan_id
+            << "' within the catalog.";
+        throw std::invalid_argument(oss.str());
+    }
+
+    static int design_curve(const std::vector<FanCurve>& family, const std::string& id) {
+        if (!id.empty()) {
+            for (size_t i = 0; i < family.size(); ++i)
+                if (family[i].fan_id == id) return static_cast<int>(i);
+            throw std::invalid_argument(
+                "Domain error [VentPy]: design_fan_id '" + id + "' is not in the family.");
+        }
+        int best = 0;
+        double best_eta = -1.0;
+        for (size_t i = 0; i < family.size(); ++i)
+            for (const FanCurvePoint& p : family[i].points)
+                if (p.efficiency > best_eta) {
+                    best_eta = p.efficiency;
+                    best = static_cast<int>(i);
+                }
+        return best;
+    }
+
     static constexpr const char* BIBLIO =
         "McPherson (2009), Ch. 10 'Fans': eq. 10.28 (fan laws, density); "
         "stall characteristic sec. 10.1";
@@ -300,6 +498,16 @@ private:
                 throw std::invalid_argument(
                     "Domain error [VentPy]: FanCurve points must "
                     "be strictly increasing in airflow.");
+            }
+            validation::require_in_range(c.points[i].efficiency, 0.0, 1.0,
+                "efficiency - Fan efficiency as a fraction (0.78 for 78 %)");
+            validation::require_non_negative(c.points[i].power_kw,
+                "power_kw [kW] - Shaft power of the catalog point");
+            if ((c.points[i].efficiency > 0.0) != (c.points.front().efficiency > 0.0) ||
+                (c.points[i].power_kw > 0.0) != (c.points.front().power_kw > 0.0)) {
+                throw std::invalid_argument(
+                    "Domain error [VentPy]: fan '" + c.fan_id + "' gives efficiency or "
+                    "power_kw on some points only: give it on every point or on none.");
             }
         }
     }

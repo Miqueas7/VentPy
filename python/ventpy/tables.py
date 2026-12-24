@@ -24,7 +24,7 @@ import ventpy
 from . import _schema as _s
 
 __all__ = [
-    "demand_table", "fleet_from_table", "fan_curve_from_table",
+    "demand_table", "fleet_from_table", "fan_curve_from_table", "fan_family_from_table",
     "network_from_table", "network_table", "coverage_table",
 ]
 
@@ -166,18 +166,8 @@ def _inputs(rows, fleet, key, what):
     return _per_row(rows, build)
 
 
-def demand_table(scenarios, fleet=None, standard="peru"):
-    """Total ventilation demand, one row per scenario.
-
-    `scenarios` has the VentilationInput columns, plus two optional ones:
-    `scenario` (a label, required when `fleet` is given) and `standard`
-    (peru, chile, colombia or mexico; overrides the `standard` argument for
-    that row). `fleet` is a second table with a `scenario` column and the
-    DieselEquipment columns: each row is one machine of that scenario.
-
-    Returns `scenario` plus the same fields as `ventpy demand --json`; the
-    warnings of a row are joined with " | ".
-    """
+def _demand(scenarios, fleet, standard):
+    """(output rows, table constructor, core results) of `demand_table`."""
     rows, make = _records(scenarios)
     inputs = _inputs(rows, fleet, "scenario", "scenarios")
     configs = _per_row(rows, lambda row: _s._standard(_value(row.get("standard")) or standard))
@@ -187,9 +177,25 @@ def demand_table(scenarios, fleet=None, standard="peru"):
         return ventpy.VentilationGovernor(config).calculate_total_demand(vent_input)
 
     results = _per_row(zip(inputs, configs), solve)
-    return make([
-        {"scenario": row.get("scenario", number), **_flat(_s._demand_report(result))}
-        for number, (row, result) in enumerate(zip(rows, results), start=1)])
+    out = [{"scenario": row.get("scenario", number), **_flat(_s._demand_report(result))}
+           for number, (row, result) in enumerate(zip(rows, results), start=1)]
+    return out, make, results
+
+
+def demand_table(scenarios, fleet=None, standard="peru"):
+    """Total ventilation demand, one row per scenario.
+
+    `scenarios` has the VentilationInput columns, plus two optional ones:
+    `scenario` (a label, required when `fleet` is given) and `standard`
+    (peru, chile, colombia or mexico; overrides the `standard` argument for
+    that row). `fleet` is a second table with a `scenario` column and the
+    DieselEquipment columns: each row is one machine of that scenario.
+
+    Returns `scenario` plus the fields of the demand result; the warnings of
+    a row are joined with " | ".
+    """
+    out, make, _ = _demand(scenarios, fleet, standard)
+    return make(out)
 
 
 def fleet_from_table(rows):
@@ -200,15 +206,61 @@ def fleet_from_table(rows):
     return _s._build_diesel_fleet([_nest(row) for row in records])
 
 
-def fan_curve_from_table(rows, fan_id="", rated_density_kg_m3=None):
-    """Table with `q_m3min` and `pressure_pa` columns -> FanCurve."""
+_FAN_COLUMNS = set(_s._FAN_POINT_FIELDS)
+
+
+def _fan_points(records):
+    def point(row):
+        if _value(row.get("q_m3min")) is None or _value(row.get("pressure_pa")) is None:
+            raise ValueError("a fan curve row needs q_m3min and pressure_pa")
+        return [_value(row.get(field)) for field in _s._FAN_POINT_FIELDS]
+    return _per_row(records, point)
+
+
+def fan_curve_from_table(rows, fan_id="", rated_density_kg_m3=None, diameter_m=None,
+                         speed_rpm=None):
+    """Table with `q_m3min` and `pressure_pa` columns -> FanCurve.
+
+    Optional columns: `efficiency` (a fraction, 0.78 for 78 %) and `power_kw`,
+    on every row or on none. `diameter_m` and `speed_rpm` are the catalog size
+    the curve was measured at; the design by similarity needs them.
+    """
     records, _ = _records(rows)
-    _check_columns(records, {"q_m3min", "pressure_pa"}, {}, "fan curve")
-    points = _per_row(records, lambda row: [row["q_m3min"], row["pressure_pa"]])
-    data = {"fan_id": fan_id, "points": [[_value(q), _value(p)] for q, p in points]}
-    if rated_density_kg_m3 is not None:
-        data["rated_density_kg_m3"] = rated_density_kg_m3
-    return _s._build_fan_curve(data)
+    _check_columns(records, _FAN_COLUMNS, {}, "fan curve")
+    data = {"fan_id": fan_id, "points": _fan_points(records)}
+    for key, value in (("rated_density_kg_m3", rated_density_kg_m3),
+                       ("diameter_m", diameter_m), ("speed_rpm", speed_rpm)):
+        if value is not None:
+            data[key] = value
+    curve = _s._build_fan_curve(data)
+    ventpy.FanCalculator.pressure_at(curve, curve.points[0].q_m3min, 1.2)   # valida la curva
+    return curve
+
+
+def fan_family_from_table(rows, diameter_m=None, speed_rpm=None, rated_density_kg_m3=None):
+    """Table of a fan family -> list of FanCurve, one per `fan_id` (table order).
+
+    A family is one fan at several blade angles: each `fan_id` (for example
+    "AX-001 30°") is one curve, with the columns of `fan_curve_from_table`.
+    All the curves share the catalog `diameter_m` and `speed_rpm`, which the
+    design by similarity needs.
+    """
+    records, _ = _records(rows)
+    _check_columns(records, _FAN_COLUMNS | {"fan_id"}, {}, "fan family")
+    groups = {}
+    for number, row in enumerate(records, start=1):
+        if _value(row.get("fan_id")) is None:
+            raise ValueError(f"the fan family table needs a 'fan_id' in every row (row {number})")
+        groups.setdefault(str(row["fan_id"]), []).append(
+            {k: v for k, v in row.items() if k != "fan_id"})
+    family = []
+    for fan_id, group in groups.items():
+        try:
+            family.append(fan_curve_from_table(group, fan_id, rated_density_kg_m3,
+                                               diameter_m, speed_rpm))
+        except ValueError as exc:
+            raise ValueError(f"fan '{fan_id}': {exc}") from None
+    return family
 
 
 def network_from_table(branches, singularities=None):
@@ -246,14 +298,8 @@ def _struct(value, build, default):
     return build(value) if isinstance(value, dict) else value
 
 
-def network_table(branches, singularities=None, solver=None, atmospheric=None,
-                  standard="peru"):
-    """Solve a network given as tables; one row per branch.
-
-    `solver` and `atmospheric` are dicts (as in the JSON of `ventpy network`)
-    or SolverParams / AtmosphericParams objects. Every row carries the
-    `converged` flag of the solution: check it before using the flows.
-    """
+def _network(branches, singularities, solver, atmospheric, standard):
+    """(output rows, table constructor, NetworkSolveResult) of `network_table`."""
     _, make = _records(branches)
     network = network_from_table(branches, singularities)
     result = ventpy.NetworkSolver.solve(
@@ -261,9 +307,21 @@ def network_table(branches, singularities=None, solver=None, atmospheric=None,
         _struct(atmospheric, _s._build_atmospheric, ventpy.AtmosphericParams),
         _struct(solver, _s._build_solver_params, ventpy.SolverParams),
         _s._standard(standard))
-    return make([
-        {**_flat(_s._branch_flow_report(branch)), "converged": result.converged}
-        for branch in result.branches])
+    out = [{**_flat(_s._branch_flow_report(branch)), "converged": result.converged}
+           for branch in result.branches]
+    return out, make, result
+
+
+def network_table(branches, singularities=None, solver=None, atmospheric=None,
+                  standard="peru"):
+    """Solve a network given as tables; one row per branch.
+
+    `solver` and `atmospheric` are dicts (field: value) or SolverParams /
+    AtmosphericParams objects. Every row carries the `converged` flag of the
+    solution: check it before using the flows.
+    """
+    out, make, _ = _network(branches, singularities, solver, atmospheric, standard)
+    return make(out)
 
 
 def coverage_table(zones, stations=None, standard="peru", params=None, fleet=None):
@@ -276,6 +334,12 @@ def coverage_table(zones, stations=None, standard="peru", params=None, fleet=Non
     column and the DieselEquipment columns. `params` is a dict or a
     CoverageParams object.
     """
+    out, make, _ = _coverage(zones, stations, standard, params, fleet)
+    return make(out)
+
+
+def _coverage(zones, stations, standard, params, fleet):
+    """(output rows, table constructor, MineCoverageResult) of `coverage_table`."""
     rows, make = _records(zones)
     if any(_value(row.get("zone_name")) is None for row in rows):
         raise ValueError("the zones table needs a 'zone_name' column in every row")
@@ -304,4 +368,4 @@ def coverage_table(zones, stations=None, standard="peru", params=None, fleet=Non
     result = ventpy.CoverageCalculator.analyze_survey(
         surveys, _s._standard(standard),
         _struct(params, _s._build_coverage_params, ventpy.CoverageParams))
-    return make([_flat(_s._zone_coverage_report(zone)) for zone in result.zones])
+    return [_flat(_s._zone_coverage_report(zone)) for zone in result.zones], make, result

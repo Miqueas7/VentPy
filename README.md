@@ -71,7 +71,7 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (335 C++ tests and 1242 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (345 C++ tests and 1238 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
 > **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. Three defaults changed as well: dust suppression with water only counts when `DustParams.water_suppression` is set (it was on, at 70 %); the airflow for minimum velocity uses the velocity of the standard, not an engineering value by type of working; and the 30 m/min thermal floor is kept above 29 °C. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -133,7 +133,7 @@ Nine worked, self-verifying examples (each `run.py` asserts its own documented n
 
 ## Batch calculation from tables
 
-`ventpy.tables` calculates a whole table in one call: one row per scenario, with the same column names as the JSON input of the CLI. It takes a list of dicts or a pandas DataFrame and returns the same kind of object. pandas is optional.
+`ventpy.tables` calculates a whole table in one call: one row per scenario, with the same column names as the tables of the CLI. It takes a list of dicts or a pandas DataFrame and returns the same kind of object. pandas is optional.
 
 ```python
 import pandas as pd
@@ -156,13 +156,14 @@ Since 0.5.0 the warnings, the errors and the CLI of VentPy are in English only; 
 
 ## Command Line Interface
 
-Installing VentPy also installs the `ventpy` command, a thin presentation layer over the same public API (no calculation logic of its own) with 5 subcommands:
+Installing VentPy also installs the `ventpy` command, a thin presentation layer over the same public API (no calculation logic of its own) with 6 subcommands. The input is a CSV or Excel table and `--out result.csv` saves the result as a table:
 
-- `ventpy demand <file.json> [--standard peru|chile|colombia|mexico] [--json]` — total ventilation demand for a zone/face
-- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--json]` — permissible exposure limits (LMP) for regulated gases
-- `ventpy coverage <file.json> [--standard peru|chile|colombia|mexico] [--json]` — coverage/deficit analysis of a zone survey
-- `ventpy network <file.json> [--standard peru|chile|colombia|mexico] [--json]` — ventilation network balance (Hardy Cross)
-- `ventpy fan <file.json> [--standard peru|chile|colombia|mexico] [--json]` — fan operating point (standalone or coupled to a network)
+- `ventpy demand <scenarios.csv> [--fleet fleet.csv] [--standard peru|chile|colombia|mexico] [--out FILE]` — total ventilation demand, one row per scenario
+- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--out FILE]` — permissible exposure limits (LMP) for regulated gases
+- `ventpy coverage <zones.csv> [--stations stations.csv] [--standard ...] [--out FILE]` — coverage/deficit analysis of a zone survey
+- `ventpy network <branches.csv> [--singularities FILE] [--standard ...] [--out FILE]` — ventilation network balance (Hardy Cross)
+- `ventpy fan <curve.csv> (--resistance R | --branches branches.csv --fan-branch ID) [--out FILE]` — fan operating point (standalone or coupled to a network)
+- `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out FILE]` — fan size and speed by similarity, with the motor and the chart of its curves
 
 Exit codes are meaningful: `0` success, `1` invalid input, `2` a calculated-but-unreliable result (a network that did not converge, a zone in deficit, a fan operating point outside its catalog curve). See each subcommand's help (`ventpy <subcommand> -h`).
 

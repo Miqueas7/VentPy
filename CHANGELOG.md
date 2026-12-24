@@ -71,7 +71,7 @@ Four more changes move figures (decided on 2026-12-24):
 
 ### Charts redesigned
 
-- Two themes for the 21 charts, the dashboard and the HTML report:
+- Two themes for the 22 charts, the dashboard and the HTML report:
   `VentPyStyle.report()` (the default, a data sheet with a title block, a card
   for the plot and side panels with the key figure) and
   `VentPyStyle.editorial()` (serif titles on a paper background). Each figure
@@ -133,8 +133,8 @@ output of the previous version for the four standards.
 |---|---|---|
 | `ventpy demanda`, `lmp`, `cobertura`, `red`, `ventilador` | `ventpy demand`, `gas-limits`, `coverage`, `network`, `fan` | works with a warning, removed in 0.6 |
 | `--norma` | `--standard` | works with a warning, removed in 0.6 |
-| fan input `"mode": "red"` | `"mode": "network"` | works with a warning, removed in 0.6 |
-| coverage `--json` status `SOBREVENTILADO`, `ADVERTENCIA` | `OVERVENTILATED`, `WARNING` (`OK` and `DEFICIT` unchanged) | **not kept**: update any script that reads it |
+| CLI JSON input and `--json` | CSV or Excel tables and `--out` | **not kept**: a `.json` file exits with code 1 and a message that points to the tables |
+| coverage status `SOBREVENTILADO`, `ADVERTENCIA` | `OVERVENTILATED`, `WARNING` (`OK` and `DEFICIT` unchanged) | **not kept**: update any script that reads it |
 | C++ headers `caudal_*.hpp`, `cobertura.hpp`, `ducto.hpp`, `limites_gases.hpp`, `normativa.hpp`, `red.hpp`, `ventilador.hpp` | `diesel_flow.hpp`, `blasting_flow.hpp`, `leakage_flow.hpp`, `personnel_flow.hpp`, `dust_flow.hpp`, `thermal_flow.hpp`, `coverage.hpp`, `duct.hpp`, `gas_limits.hpp`, `regulations.hpp`, `network.hpp`, `fan.hpp` | forwarding headers with a compiler message, removed in 0.6 |
 | chart texts in Spanish | English by default | pass `lang="es"` to any `plot_*` function |
 | example folders in Spanish | `01-demand-peru` … `08-synthetic-mine` | renamed |
@@ -152,19 +152,67 @@ the same kind of object. pandas is optional and is never imported by VentPy.
 - `demand_table(scenarios, fleet=None, standard="peru")`
 - `coverage_table(zones, stations=None, standard="peru", params=None, fleet=None)`
 - `network_table(branches, singularities=None, solver=None, atmospheric=None, standard="peru")`
-- `fleet_from_table`, `fan_curve_from_table`, `network_from_table`
+- `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`,
+  `network_from_table`
 
-Columns use the same names as the JSON input of the CLI, with a dot for
+Columns use the same names as the tables of the CLI, with a dot for
 nested fields (`atmospheric.altitude_masl`). An empty cell means "not given".
 An unknown column or an invalid row stops the run before any calculation, and
 the error lists the rows by number. See
 [`examples/09-tables`](examples/09-tables/).
 
+### The command line reads tables
+
+The CLI input is a CSV or Excel table, one row per scenario, zone, branch or
+curve point, with the column names of `ventpy.tables`. JSON input and
+`--json` are removed: a `.json` file, or one that starts with `{` or `[`,
+exits with code 1 and a message that points to the tables.
+
+- `--out result.csv` (or `.xlsx`) saves the result table: one row per
+  scenario, zone, branch, gas or curve point. It is written even when the
+  exit code is 2.
+- `--fleet`, `--stations`, `--branches` and `--singularities` take the
+  other tables; the parameters that are not a table (`CoverageParams`,
+  `SolverParams`, the atmosphere of the fan) are options.
+- The delimiter is detected: with `;` the comma is the decimal mark. The
+  encoding is UTF-8 (with or without BOM) or cp1252. Excel reads the first
+  sheet.
+- Booleans take `true/false`, `yes/no`, `1/0`, `si/sí/no` and
+  `verdadero/falso`.
+- Errors name the file, the row and the column: an unknown column, a cell
+  that cannot be read and a repeated header stop the run before any
+  calculation.
+- The examples 01 to 04 read CSV files; the JSON cases moved to
+  `tests/python/data/examples_json` as references of the tests.
+
+### Fan design by similarity
+
+- `FanCalculator.scale_curve(curve, diameter_m, speed_rpm)` moves a
+  catalog curve with the fan laws (McPherson 2009, sec. 10.4).
+- `FanCalculator.design(family, q_m3min, pressure_pa, params)` takes a
+  family of curves of one model (several blade angles), fixes the speed or
+  the diameter, finds the other one for the duty point and returns the
+  curve used, the efficiency, the shaft power and the smallest listed motor
+  that covers it (`FanDesignParams`, `FanDesignResult`). Without a motor
+  that is large enough the result carries a warning.
+- `FanCurvePoint.efficiency` and `power_kw`, `FanCurve.diameter_m` and
+  `speed_rpm`; all optional.
+- `fan_family_from_table` builds the family from a table with a `fan_id`
+  column.
+- `ventpy fan-design family.csv --flow Q --pressure P --catalog-diameter D
+  --catalog-speed N`, with `--plot` for the chart and `--out` for the
+  scaled curves; exit 2 when no listed motor fits or the duty point is in
+  the stall zone.
+- `plot_fan_design` (chart 22): the scaled family, the system curve and the
+  duty point, with the design on the side.
+- [`examples/10-fan-design`](examples/10-fan-design/).
+
 ### Added
 
-- CLI input keys that were only reachable from Python: `blasting_levels`,
-  `silica_cristobalite_or_tridymite`, `coal_mine`, `personnel` and
-  `duct_params`.
+- CLI columns that were only reachable from Python: `blasting_levels.*`,
+  `silica_cristobalite_or_tridymite`, `coal_mine`, `personnel.*` and
+  `duct_params.*`.
+- `openpyxl` in the `test` extra, for the Excel tests.
 - `ventpy --version`.
 - `ThermalFlowResult.ventilation_feasible`: false when the temperature margin is
   0.5 C or less. The airflow is then 0, or only the velocity floor, because
@@ -238,8 +286,6 @@ the error lists the rows by number. See
 - The fleet tables and the CLI take `has_dpf`, `has_doc` and
   `no2_fraction_of_nox`, which the documentation pointed to and the schema
   rejected.
-- CLI: a wrong type in the input JSON and a JSON nested too deeply give a
-  one-line error instead of a list of overloads or a traceback.
 - `python -m ventpy` runs the command line.
 - The HTML report escapes the title and the warnings, and no longer shows
   percentages of a governing airflow of zero.
@@ -268,12 +314,11 @@ the error lists the rows by number. See
 - `ventpy demand` in text mode lists the warnings one per line with a dash
 - `save_report` takes `style`, like `generate_html_report`
 - The docstring of `safety_factor` says ">= 1.0", which is what is validated (it said 1.0 to 2.0)
-- A shortcut given together with its block is an error, in the JSON input and in the tables: `num_workers` with `personnel.num_workers`, `altitude_masl` with `atmospheric.altitude_masl`, `leakage_factor` with `duct_params` (one of the two was dropped without notice)
+- A shortcut given together with its block is an error, in the tables and in the CLI: `num_workers` with `personnel.num_workers`, `altitude_masl` with `atmospheric.altitude_masl`, `leakage_factor` with `duct_params` (one of the two was dropped without notice)
 - Tables: an unknown nested column lists the valid columns of its block (`blasting_params.kg` lists `blasting_params.explosive_kg` and the rest)
 - `calculate_personnel_flow` cites the altitude scale of Art. 247 when it applies, as the Governor already did (the citation said "3 m3/min per person" next to a result of 6)
 - Tables: an argument that is not a table (a dict of lists, a file name) gives an error that says what a table is, instead of a Python conversion error
-- `ventpy fan --json` carries `stall_margin_required`, which the text report already showed
-- CLI: a `null` where a `VentilationInput` object is expected is a one-line input error
+- `ventpy fan --out` carries `stall_margin_required`, which the text report already showed
 - Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning
 - Examples and tests use neutral identifiers (`AX-001`, `Scoop LHD`) instead of a commercial model name
 - Thermal: a warning when the margin between the inlet and the target
@@ -287,9 +332,9 @@ the error lists the rows by number. See
   pressure too.
 - An altitude above 11 000 m a.s.l. is an error; the pressure used to be clipped
   to the one at 11 000 m without notice.
-- CLI: a JSON file with a UTF-8 BOM is read; `--standard PERU` is accepted; a
-  repeated key and `true`/`false` in a numeric field are errors; a wrong
-  number type gives a one-line message.
+- CLI: `--standard PERU` is accepted; a repeated column and `true`/`false`
+  in a numeric cell are errors; a wrong number type gives a one-line
+  message.
 
 ## [0.4.0] — 2026-12-15
 

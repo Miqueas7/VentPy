@@ -286,3 +286,154 @@ TEST(FanEnRed, FlujoInvertidoAdvierteYNoConverge) {
         if (w.find("REVERSED FLOW") != std::string::npos) aviso = true;
     EXPECT_TRUE(aviso);
 }
+
+// ============================================================================
+// Diseño por semejanza (leyes del ventilador, McPherson Cap. 10)
+// ============================================================================
+
+namespace {
+FanCurve curva_con_eficiencia(const std::string& id = "A-30", double escala_p = 1.0) {
+    FanCurve c;
+    c.fan_id = id;
+    c.diameter_m = 1.0;
+    c.speed_rpm = 1000.0;
+    const double q[] = {600.0, 1200.0, 1800.0, 2400.0, 3000.0};
+    const double p[] = {2000.0, 1800.0, 1400.0, 800.0, 200.0};
+    const double e[] = {0.55, 0.72, 0.80, 0.70, 0.40};
+    for (int i = 0; i < 5; ++i) {
+        FanCurvePoint pt;
+        pt.q_m3min = q[i];
+        pt.pressure_pa = p[i] * escala_p;
+        pt.efficiency = e[i];
+        pt.power_kw = (q[i] / 60.0) * pt.pressure_pa / e[i] / 1000.0;
+        c.points.push_back(pt);
+    }
+    return c;
+}
+} // namespace
+
+TEST(FanSemejanza, EscalaLaCurvaConLasLeyesDelVentilador) {
+    // a = n/n0 = 1.2, b = d/d0 = 1.2: Q×a·b³, P×a²·b², kW×a³·b⁵, η igual
+    const FanCurve base = curva_con_eficiencia();
+    const FanCurve s = FanCalculator::scale_curve(base, 1.2, 1200.0);
+    EXPECT_DOUBLE_EQ(s.diameter_m, 1.2);
+    EXPECT_DOUBLE_EQ(s.speed_rpm, 1200.0);
+    EXPECT_EQ(s.fan_id, base.fan_id);
+    for (size_t i = 0; i < base.points.size(); ++i) {
+        EXPECT_NEAR(s.points[i].q_m3min, base.points[i].q_m3min * std::pow(1.2, 4), 1e-9);
+        EXPECT_NEAR(s.points[i].pressure_pa, base.points[i].pressure_pa * std::pow(1.2, 4), 1e-9);
+        EXPECT_NEAR(s.points[i].power_kw, base.points[i].power_kw * std::pow(1.2, 8), 1e-9);
+        EXPECT_DOUBLE_EQ(s.points[i].efficiency, base.points[i].efficiency);
+    }
+}
+
+TEST(FanSemejanza, EscalarSinDiametroOVelocidadDeCatalogoLanza) {
+    FanCurve c = curva_con_eficiencia();
+    c.diameter_m = 0.0;
+    EXPECT_THROW((void)FanCalculator::scale_curve(c, 1.2, 1200.0), std::invalid_argument);
+    c = curva_con_eficiencia();
+    EXPECT_THROW((void)FanCalculator::scale_curve(c, 0.0, 1200.0), std::invalid_argument);
+}
+
+TEST(FanSemejanza, EficienciaFueraDeRangoOIncompletaLanza) {
+    FanCurve c = curva_con_eficiencia();
+    c.points[2].efficiency = 80.0;   // en por ciento, no en fracción
+    EXPECT_THROW((void)FanCalculator::pressure_at(c, 1500.0, 1.2), std::invalid_argument);
+    c = curva_con_eficiencia();
+    c.points[2].efficiency = 0.0;    // un punto sin dato y los demás con dato
+    EXPECT_THROW((void)FanCalculator::pressure_at(c, 1500.0, 1.2), std::invalid_argument);
+}
+
+TEST(FanDiseno, LibrePoneElPuntoDeMaximaEficienciaEnElPuntoDeTrabajo) {
+    // BEP (1800, 1400, η 0.80); trabajo (3600, 2800): a = b = 2^(1/4)
+    FanDesignParams p;
+    p.motors_kw = {160.0, 200.0, 250.0};
+    const FanDesignResult r = FanCalculator::design({curva_con_eficiencia()}, 3600.0, 2800.0, p);
+    EXPECT_NEAR(r.diameter_m, 1.189207115002721, 1e-9);
+    EXPECT_NEAR(r.speed_rpm, 1189.207115002721, 1e-6);
+    EXPECT_NEAR(r.efficiency, 0.80, 1e-12);
+    EXPECT_NEAR(r.efficiency_bep, 0.80, 1e-12);
+    EXPECT_NEAR(r.shaft_power_kw, 210.0, 1e-9);     // (Q/60)·P/η
+    EXPECT_DOUBLE_EQ(r.motor_kw, 250.0);            // el menor que cubre 210 kW
+    ASSERT_EQ(r.curves.size(), 1u);
+    // el punto de trabajo cae sobre la curva escalada
+    EXPECT_NEAR(FanCalculator::pressure_at(r.curves[0], 3600.0, 1.2), 2800.0, 1e-6);
+    EXPECT_FALSE(r.warnings.empty());               // curvas referenciales
+}
+
+TEST(FanDiseno, ConDensidadDeSitioLaPresionSeLlevaALaDelCatalogo) {
+    FanDesignParams p;
+    p.air_density_kg_m3 = 0.9;   // 2800 Pa a 0.9 kg/m³ = 3733.3 Pa a 1.2 kg/m³
+    const FanDesignResult r = FanCalculator::design({curva_con_eficiencia()}, 3600.0, 2800.0, p);
+    EXPECT_DOUBLE_EQ(r.air_density_kg_m3, 0.9);
+    EXPECT_NEAR(FanCalculator::pressure_at(r.curves[0], 3600.0, 0.9), 2800.0, 1e-6);
+    EXPECT_NEAR(r.shaft_power_kw, 210.0, 1e-9);     // potencia al aire del sitio
+}
+
+TEST(FanDiseno, DiametroFijoMueveElPuntoPorLaParabolaDeSemejanza) {
+    FanDesignParams p;
+    p.diameter_m = 1.0;
+    const FanDesignResult r = FanCalculator::design({curva_con_eficiencia()}, 2400.0, 1600.0, p);
+    EXPECT_DOUBLE_EQ(r.diameter_m, 1.0);
+    EXPECT_NEAR(r.speed_rpm, 1175.390529679106, 1e-6);
+    EXPECT_NEAR(r.efficiency, 0.7596875762567151, 1e-9);
+    EXPECT_NEAR(FanCalculator::pressure_at(r.curves[0], 2400.0, 1.2), 1600.0, 1e-6);
+}
+
+TEST(FanDiseno, VelocidadFijaBuscaElDiametro) {
+    FanDesignParams p;
+    p.speed_rpm = 1000.0;
+    const FanDesignResult r = FanCalculator::design({curva_con_eficiencia()}, 3600.0, 2800.0, p);
+    EXPECT_DOUBLE_EQ(r.speed_rpm, 1000.0);
+    EXPECT_NEAR(r.diameter_m, 1.3306491910989897, 1e-9);
+    EXPECT_NEAR(r.efficiency, 0.7637279027832973, 1e-9);
+    EXPECT_NEAR(FanCalculator::pressure_at(r.curves[0], 3600.0, 1.2), 2800.0, 1e-6);
+}
+
+TEST(FanDiseno, EligeLaCurvaDeMayorEficienciaYEscalaLaFamilia) {
+    FanCurve otra = curva_con_eficiencia("A-25", 0.8);
+    for (auto& pt : otra.points) pt.efficiency -= 0.05;
+    const FanDesignResult r = FanCalculator::design(
+        {otra, curva_con_eficiencia("A-30")}, 3600.0, 2800.0);
+    EXPECT_EQ(r.fan_id, "A-30");
+    EXPECT_EQ(r.design_index, 1);
+    ASSERT_EQ(r.curves.size(), 2u);
+    EXPECT_EQ(r.curves[0].fan_id, "A-25");
+    EXPECT_DOUBLE_EQ(r.curves[0].diameter_m, r.diameter_m);
+    EXPECT_DOUBLE_EQ(r.curves[0].speed_rpm, r.speed_rpm);
+    // con design_fan_id se usa la curva pedida
+    FanDesignParams p;
+    p.design_fan_id = "A-25";
+    EXPECT_EQ(FanCalculator::design({otra, curva_con_eficiencia("A-30")}, 3600.0, 2800.0, p)
+                  .design_index, 0);
+}
+
+TEST(FanDiseno, SinMotorQueAlcanceAvisa) {
+    FanDesignParams p;
+    p.motors_kw = {75.0, 110.0};
+    const FanDesignResult r = FanCalculator::design({curva_con_eficiencia()}, 3600.0, 2800.0, p);
+    EXPECT_DOUBLE_EQ(r.motor_kw, 0.0);
+    bool aviso = false;
+    for (const auto& w : r.warnings) aviso = aviso || w.find("motor") != std::string::npos;
+    EXPECT_TRUE(aviso);
+}
+
+TEST(FanDiseno, EntradasInvalidasLanzan) {
+    const FanCurve c = curva_con_eficiencia();
+    FanDesignParams ambos;
+    ambos.diameter_m = 1.0;
+    ambos.speed_rpm = 1000.0;
+    EXPECT_THROW((void)FanCalculator::design({c}, 3600.0, 2800.0, ambos), std::invalid_argument);
+    EXPECT_THROW((void)FanCalculator::design({}, 3600.0, 2800.0), std::invalid_argument);
+    FanCurve sin_eta = curva_tipica();
+    sin_eta.diameter_m = 1.0;
+    sin_eta.speed_rpm = 1000.0;
+    EXPECT_THROW((void)FanCalculator::design({sin_eta}, 3600.0, 2800.0), std::invalid_argument);
+    FanDesignParams otro;
+    otro.design_fan_id = "NO-EXISTE";
+    EXPECT_THROW((void)FanCalculator::design({c}, 3600.0, 2800.0, otro), std::invalid_argument);
+    // con diámetro fijo, un punto que la parábola no cruza dentro del catálogo
+    FanDesignParams fijo;
+    fijo.diameter_m = 1.0;
+    EXPECT_THROW((void)FanCalculator::design({c}, 100.0, 50000.0, fijo), std::invalid_argument);
+}

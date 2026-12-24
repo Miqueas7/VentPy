@@ -98,7 +98,9 @@ _ALLOWED_SOLVER_PARAMS = frozenset({"tolerance_m3min", "max_iterations"})
 _ALLOWED_NETWORK_REQUEST = frozenset({"branches", "solver", "atmospheric"})
 
 # --- T2: ventilador ------------------------------------------------------
-_ALLOWED_FAN_CURVE = frozenset({"fan_id", "rated_density_kg_m3", "points"})
+_ALLOWED_FAN_CURVE = frozenset({
+    "fan_id", "rated_density_kg_m3", "points", "diameter_m", "speed_rpm",
+})
 
 _ALLOWED_FAN_OPERATING_PARAMS = frozenset({
     "stall_margin", "under_relaxation", "max_iterations",
@@ -458,17 +460,21 @@ def _network_report(result):
 # ============================================================================
 # T2: Construccion de ventilador (FanCalculator) desde JSON
 # ============================================================================
+_FAN_POINT_FIELDS = ("q_m3min", "pressure_pa", "efficiency", "power_kw")
+
+
 def _build_fan_curve_points(points):
     pts = []
     for i, pair in enumerate(points):
-        if len(pair) != 2:
+        if not 2 <= len(pair) <= 4:
             raise ValueError(
-                f"invalid curve point at index {i} "
-                "(expected 2 values [q_m3min, pressure_pa])"
+                f"invalid curve point at index {i} (expected "
+                "[q_m3min, pressure_pa] plus optional efficiency and power_kw)"
             )
         point = ventpy.FanCurvePoint()
-        point.q_m3min = pair[0]
-        point.pressure_pa = pair[1]
+        for field, value in zip(_FAN_POINT_FIELDS, pair):
+            if value is not None:
+                setattr(point, field, value)
         pts.append(point)
     return pts
 

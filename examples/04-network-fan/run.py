@@ -12,7 +12,7 @@ Engineering" (2009) - Ch. 7 (networks, Hardy Cross, section 7.3.2) and Ch. 10
 (fans, fan curves and stall detection).
 
 CLI equivalent:
-    ventpy fan examples/04-network-fan/input.json --json
+    ventpy fan examples/04-network-fan/curve.csv --branches examples/04-network-fan/branches.csv --fan-branch F
 """
 import ventpy
 

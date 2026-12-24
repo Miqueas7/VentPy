@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (335 pruebas en C++ y 1242 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (345 pruebas en C++ y 1238 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. También cambian tres valores por defecto: la supresión de polvo con agua solo cuenta si se declara en `DustParams.water_suppression` (antes venía activa, al 70 %); el caudal por velocidad mínima usa la velocidad de la norma y no un valor de ingeniería por tipo de labor; y el piso térmico de 30 m/min se mantiene sobre 29 °C. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -133,7 +133,7 @@ Nueve ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios n
 
 ## Cálculo por tablas
 
-`ventpy.tables` calcula una tabla completa en una sola llamada: una fila por escenario, con los mismos nombres de columna que el JSON de entrada de la CLI. Recibe una lista de diccionarios o un DataFrame de pandas y devuelve el mismo tipo de objeto. pandas es opcional.
+`ventpy.tables` calcula una tabla completa en una sola llamada: una fila por escenario, con los mismos nombres de columna que las tablas de la CLI. Recibe una lista de diccionarios o un DataFrame de pandas y devuelve el mismo tipo de objeto. pandas es opcional.
 
 ```python
 import pandas as pd
@@ -156,13 +156,14 @@ Desde la 0.5.0 los avisos, los errores y la CLI de VentPy están solo en inglés
 
 ## Interfaz de línea de comandos
 
-Instalar VentPy también instala el comando `ventpy`, una capa de presentación delgada sobre la misma API pública (sin lógica de cálculo propia) con 5 subcomandos:
+Instalar VentPy también instala el comando `ventpy`, una capa de presentación delgada sobre la misma API pública (sin lógica de cálculo propia) con 6 subcomandos. La entrada es una tabla CSV o Excel y `--out result.csv` guarda el resultado como tabla:
 
-- `ventpy demand <archivo.json> [--standard peru|chile|colombia|mexico] [--json]` — demanda total de ventilación de una zona/frente
-- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--json]` — límites máximos permisibles (LMP) de gases regulados
-- `ventpy coverage <archivo.json> [--standard peru|chile|colombia|mexico] [--json]` — análisis de déficit/cobertura de un levantamiento de zonas
-- `ventpy network <archivo.json> [--standard peru|chile|colombia|mexico] [--json]` — balance de una red de ventilación (Hardy Cross)
-- `ventpy fan <archivo.json> [--standard peru|chile|colombia|mexico] [--json]` — punto de operación de un ventilador (independiente o acoplado a una red)
+- `ventpy demand <scenarios.csv> [--fleet fleet.csv] [--standard peru|chile|colombia|mexico] [--out ARCHIVO]` — demanda total de ventilación, una fila por escenario
+- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--out ARCHIVO]` — límites máximos permisibles (LMP) de gases regulados
+- `ventpy coverage <zones.csv> [--stations stations.csv] [--standard ...] [--out ARCHIVO]` — análisis de déficit/cobertura de un levantamiento de zonas
+- `ventpy network <branches.csv> [--singularities ARCHIVO] [--standard ...] [--out ARCHIVO]` — balance de una red de ventilación (Hardy Cross)
+- `ventpy fan <curve.csv> (--resistance R | --branches branches.csv --fan-branch ID) [--out ARCHIVO]` — punto de operación de un ventilador (independiente o acoplado a una red)
+- `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out ARCHIVO]` — diámetro y velocidad de un ventilador por semejanza, con el motor y el gráfico de sus curvas
 
 Los códigos de salida son significativos: `0` éxito, `1` entrada inválida, `2` un resultado calculado pero no confiable (una red que no convergió, una zona en déficit, un punto de operación de ventilador fuera de su curva de catálogo). Ver la ayuda de cada subcomando (`ventpy <subcomando> -h`).
 

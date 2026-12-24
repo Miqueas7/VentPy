@@ -22,22 +22,21 @@ iterating by fixed point until both converge to the same `(Q, P)`.
 
 ## CLI command
 
+The input is two tables: `curve.csv` (the catalog curve, one row per
+point) and `branches.csv` (the network, one row per branch).
+
 ```bash
-ventpy fan examples/04-network-fan/input.json --json
+ventpy fan examples/04-network-fan/curve.csv --branches examples/04-network-fan/branches.csv --fan-branch F
 ```
 
-## Expected output (relevant keys)
+## Expected output (relevant lines)
 
-```json
-{
-  "q_m3min": 2797.4402293280987,
-  "converged": true,
-  "in_curve_range": true,
-  "stall_ok": true,
-  "warnings": [
-    "Monotonically decreasing curve within the catalog: no observable stall zone (peak at the first point)"
-  ]
-}
+```text
+FAN: AX-001
+OPERATING POINT: Q = 2797.44 m3/min  P = 519.30 Pa
+converged=True  in_curve_range=True  stall_ok=True
+WARNINGS:
+  - Monotonically decreasing curve within the catalog: no observable stall zone (peak at the first point)
 ```
 
 `q_m3min ~= 2797.4 m3/min` (within the ±1.0 numerical tolerance of the

@@ -1153,7 +1153,11 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("q_m3min", &FanCurvePoint::q_m3min,
                 "Airflow of the catalog point [m3/min]")
         .def_rw("pressure_pa", &FanCurvePoint::pressure_pa,
-                "Fan total pressure [Pa] (>= 0)");
+                "Fan total pressure [Pa] (>= 0)")
+        .def_rw("efficiency", &FanCurvePoint::efficiency,
+                "Fan total efficiency as a fraction (0, 1]; 0 = not given")
+        .def_rw("power_kw", &FanCurvePoint::power_kw,
+                "Shaft power [kW]; 0 = not given");
 
     nb::class_<FanCurve>(m, "FanCurve",
         "Manufacturer catalog curve. Points STRICTLY increasing\n"
@@ -1164,7 +1168,11 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("points", &FanCurve::points,
                 "Catalog points (FanCurvePoint)")
         .def_rw("rated_density_kg_m3", &FanCurve::rated_density_kg_m3,
-                "Reference density of the curve [kg/m3] (default 1.2)");
+                "Reference density of the curve [kg/m3] (default 1.2)")
+        .def_rw("diameter_m", &FanCurve::diameter_m,
+                "Catalog diameter [m]; 0 = not given")
+        .def_rw("speed_rpm", &FanCurve::speed_rpm,
+                "Catalog speed [rpm]; 0 = not given");
 
     nb::class_<FanOperatingParams>(m, "FanOperatingParams",
         "Parameters of the fan operating point.")
@@ -1175,6 +1183,20 @@ NB_MODULE(_ventpy_core, m) {
                 "Damping of the fixed point (network mode) (0, 1]")
         .def_rw("max_iterations", &FanOperatingParams::max_iterations,
                 "Fixed-point iterations (network mode)");
+
+    nb::class_<FanDesignParams>(m, "FanDesignParams",
+        "Parameters of the fan design by similarity.")
+        .def(nb::init<>())
+        .def_rw("design_fan_id", &FanDesignParams::design_fan_id,
+                "Design curve; empty = the one with the highest efficiency")
+        .def_rw("diameter_m", &FanDesignParams::diameter_m,
+                "> 0: fixed diameter [m] (the design finds the speed)")
+        .def_rw("speed_rpm", &FanDesignParams::speed_rpm,
+                "> 0: fixed speed [rpm] (the design finds the diameter)")
+        .def_rw("air_density_kg_m3", &FanDesignParams::air_density_kg_m3,
+                "Air density of the duty pressure [kg/m3]; 0 = the catalog one")
+        .def_rw("motors_kw", &FanDesignParams::motors_kw,
+                "Available motor powers [kW]; empty = no motor selection");
 
     // ========================================================================
     // Red de ventilacion: structs de resultado (auditables)
@@ -1346,6 +1368,32 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("biblio_ref", &FanOperatingResult::biblio_ref,
                 "McPherson Ch. 10 'Fans', eq. 10.28");
 
+    nb::class_<FanDesignResult>(m, "FanDesignResult",
+        "Fan design by similarity: size, speed, power and the scaled family.")
+        .def_ro("fan_id", &FanDesignResult::fan_id, "Design curve")
+        .def_ro("design_index", &FanDesignResult::design_index,
+                "Position of the design curve in the family")
+        .def_ro("diameter_m", &FanDesignResult::diameter_m, "Fan diameter [m]")
+        .def_ro("speed_rpm", &FanDesignResult::speed_rpm, "Fan speed [rpm]")
+        .def_ro("q_m3min", &FanDesignResult::q_m3min, "Duty airflow [m3/min]")
+        .def_ro("pressure_pa", &FanDesignResult::pressure_pa,
+                "Duty pressure [Pa] at air_density_kg_m3")
+        .def_ro("air_density_kg_m3", &FanDesignResult::air_density_kg_m3,
+                "Air density of the duty point [kg/m3]")
+        .def_ro("efficiency", &FanDesignResult::efficiency,
+                "Efficiency at the duty point (fraction)")
+        .def_ro("efficiency_bep", &FanDesignResult::efficiency_bep,
+                "Highest efficiency of the design curve (fraction)")
+        .def_ro("shaft_power_kw", &FanDesignResult::shaft_power_kw,
+                "Shaft power (Q/60)*P/efficiency [kW]")
+        .def_ro("motor_kw", &FanDesignResult::motor_kw,
+                "Smallest listed motor that covers the shaft power [kW]; 0 = none")
+        .def_ro("curves", &FanDesignResult::curves,
+                "Scaled family (referential), at the catalog density of each curve")
+        .def_ro("warnings", &FanDesignResult::warnings, "Warnings")
+        .def_ro("biblio_ref", &FanDesignResult::biblio_ref,
+                "McPherson Ch. 10 'Fans', sec. 10.4 (similarity) and eq. 10.28");
+
     // ========================================================================
     // AtkinsonCalculator: tablas y calculador de resistencia de ramal
     // ========================================================================
@@ -1447,7 +1495,18 @@ NB_MODULE(_ventpy_core, m) {
              "Operating point of the fan INSIDE a network: fixed point\n"
              "with under-relaxation over NetworkSolver::solve. The\n"
              "fan_pressure_pa declared in the branch is ignored (the curve\n"
-             "governs it); a warning is raised if it was > 0.");
+             "governs it); a warning is raised if it was > 0.")
+        .def_static("scale_curve", &FanCalculator::scale_curve,
+             nb::arg("curve"), nb::arg("diameter_m"), nb::arg("speed_rpm"),
+             "The curve at another diameter and speed (fan laws): Q x a*b^3,\n"
+             "P x a^2*b^2, kW x a^3*b^5, same efficiency (a = n/n0, b = d/d0).")
+        .def_static("design", &FanCalculator::design,
+             nb::arg("family"), nb::arg("q_m3min"), nb::arg("pressure_pa"),
+             nb::arg("params") = FanDesignParams{},
+             "Diameter and speed that take the family to the duty point\n"
+             "(similarity). Free: the best-efficiency point of the design curve\n"
+             "lands on (Q, P). With a fixed diameter or speed, the other one is\n"
+             "found. The scaled curves are referential, not the manufacturer's.");
 
     // ========================================================================
     // AtmosphereCalculator (acceso directo)

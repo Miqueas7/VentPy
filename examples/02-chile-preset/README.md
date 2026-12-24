@@ -14,20 +14,19 @@ instead of the default `DS024_Peru`:
 ## CLI command
 
 ```bash
-ventpy demand examples/02-chile-preset/input.json --standard chile --json
+ventpy demand examples/02-chile-preset/scenarios.csv --fleet examples/02-chile-preset/fleet.csv --standard chile
 ```
 
-## Expected output (relevant keys)
+## Expected output (relevant lines)
 
-```json
-{
-  "standard": "DS132_Chile",
-  "q_personnel_m3min": 30.0,
-  "q_diesel_m3min": 253.0,
-  "q_velocity_m3min": 180.0,
-  "governing_factor": "personnel + diesel (Q_Per + Q_Eq)",
-  "q_total_m3min": 326.0
-}
+```text
+SCENARIO: Level 4200
+  standard: DS132_Chile
+  q_personnel_m3min: 30.0
+  q_diesel_m3min: 253.0
+  q_velocity_m3min: 180.0
+  governing_factor: personnel + diesel (Q_Per + Q_Eq)
+  q_total_m3min: 326.0
 ```
 
 `q_total_m3min == 326.0`. The same criterion as in Example 1 governs

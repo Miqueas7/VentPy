@@ -14,7 +14,7 @@ perfectly valid and auditable, it only requires the attention of the engineer
 before it is accepted for operation.
 
 CLI equivalent (INTENTIONAL exit code 2, see the README of this example):
-    ventpy coverage examples/03-coverage-survey/input.json --json
+    ventpy coverage examples/03-coverage-survey/zones.csv
 """
 import ventpy
 
