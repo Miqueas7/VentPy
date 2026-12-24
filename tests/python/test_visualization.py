@@ -1104,9 +1104,9 @@ def test_reporte_html_por_idioma(viz, tmp_path):
     assert _hits(en) == []
     es = viz.generate_html_report(_CAUDALES, include_charts=False, lang="es")
     for texto in ("<html lang='es'>", "<h1>Reporte de ventilación</h1>",
-                  "<h2>Resultados principales</h2>", "<h2>Desglose de Caudales</h2>",
+                  "<h2>Resultados principales</h2>", "<h2>Desglose de caudales</h2>",
                   "<th>Componente</th><th>Caudal (m³/min)</th><th>Caudal (CFM)</th>"
-                  "<th>% del Gobernante</th>", "<td>Personal (Q_Per)</td>",
+                  "<th>% del gobernante</th>", "<td>Personal (Q_Per)</td>",
                   "<p>Generado con VentPy: cálculo de ventilación de minas subterráneas</p>"):
         assert texto in es, texto
     con_graficos = viz.generate_html_report(_CAUDALES, lang="es")

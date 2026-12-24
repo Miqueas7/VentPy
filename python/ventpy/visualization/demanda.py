@@ -223,6 +223,16 @@ def _figure_text(value: float, whole: bool = False) -> str:
     return thousands(value, 0 if whole and float(value).is_integer() else 1)
 
 
+def _plus_leakage(data: Dict[str, float], lang: str) -> str:
+    """'governing + 15 % leakage', with the safety factor when there is one."""
+    if not (data['governing'] > 0 and data['leakage'] > 0):
+        return ""
+    texto = t("comparison.plus_leakage", lang, percent=_share(data['leakage'], data['base']))
+    if data['base'] > data['governing'] * (1 + 1e-6):
+        texto = texto.replace(" +", f" × {data['base'] / data['governing']:.2f} +", 1)
+    return texto
+
+
 def _share(part: float, whole: float) -> float:
     return 100 * part / whole if whole > 0 else 0.0
 
@@ -294,12 +304,7 @@ def plot_flow_comparison(
         for i, icono in enumerate(c for c in ('diesel', 'personnel') if c in filas.governing):
             m.icon('drop' if icono == 'diesel' else 'person', x + w - 0.2 - 0.26 * i,
                    y + h - 0.19, 0.2, suave)
-        lineas = []
-        if filas.q_base > filas.q_governing * (1 + 1e-6) > 0:
-            lineas.append(f"× {filas.q_base / filas.q_governing:.2f}")
-        if filas.q_governing > 0 and data['leakage'] > 0:
-            lineas.append(t("comparison.plus_leakage", lang,
-                            percent=_share(data['leakage'], filas.q_base)))
+        lineas = [_plus_leakage(data, lang)] if _plus_leakage(data, lang) else []
         if unit == "m³/min" and data['total'] > 0:
             lineas.append(f"{thousands(data['total'] * 35.3147)} CFM")
         m.stat(x, y, w, h - alto - 0.1, t("comparison.total_block", lang),
@@ -654,8 +659,7 @@ def plot_flow_breakdown(
     de_que = t("breakdown.of_governing" if conocido else "breakdown.of_sum", lang,
                percent=partes[mayor])
     con_total = data['total'] > 0
-    fugas = (t("comparison.plus_leakage", lang, percent=_share(data['leakage'], data['base']))
-             if data['governing'] > 0 and data['leakage'] > 0 else "")
+    fugas = _plus_leakage(data, lang)
 
     def pintar(m):
         st = m.style
@@ -1358,7 +1362,7 @@ def generate_html_report(
     # Footer
     html_parts.extend([
         "  <div class='footer'>",
-        *([f"    <p><strong>{t('report.standard', lang)}</strong> {_standard_name(result)}</p>"]
+        *([f"    <p><strong>{t('report.standard', lang)}</strong> {cite_text(_standard_name(result), lang)}</p>"]
           if _standard_name(result) else []),
         f"    <p>{t('report.footer', lang)}</p>",
         "  </div>",

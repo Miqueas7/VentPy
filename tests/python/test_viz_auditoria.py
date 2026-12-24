@@ -137,3 +137,14 @@ def test_una_estacion_bajo_el_minimo_de_su_zona_no_se_marca_sobre_el_maximo(viz)
     assert not r.zones[0].stations[0].velocity_ok and r.velocity_min_mpm == 25
     fig, _ = viz.plot_station_velocities(r, cfg)
     assert "▲" not in _leido(fig) and "▼" in _leido(fig) and "25" in _leido(fig)
+
+
+@pytest.mark.parametrize("grafico", ["plot_flow_comparison", "plot_flow_breakdown"])
+def test_el_total_con_factor_de_seguridad_lo_dice_en_una_linea(viz, grafico):
+    texto = _leido(getattr(viz, grafico)(_resultado())[0])
+    assert "governing × 1.25 + 15 % leakage" in texto
+
+
+def test_el_reporte_html_en_espanol_cita_la_norma_en_espanol(viz):
+    html = viz.generate_html_report(_resultado(), lang="es", include_charts=False)
+    assert "(Perú)" in html and "(Peru)" not in html
