@@ -867,7 +867,7 @@ def test_diesel_a_la_altitud_usa_el_factor_corregido_del_governor(viz):
     assert _linea(ax, "Perú").get_ydata()[0] < ys[0]
     # con el marco, la nota del motor va en el panel lateral (antes, en el título de la leyenda)
     nota = next(s for s in _textos_de(*fig.axes) if s.startswith("A 4500 msnm el motor rinde"))
-    assert f"{d.altitude_derate_factor:.2f}".replace(".", ",") in nota
+    assert f"{d.altitude_derate_factor:.2f}" in nota
 
 
 def test_ducto_dibuja_la_velocidad_maxima(viz):

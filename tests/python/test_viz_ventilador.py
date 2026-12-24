@@ -228,7 +228,7 @@ def test_ducto_ficha_de_seleccion(viz, tema):
                   f"{elegido.pressure_drop_pa:.0f} Pa", f"{elegido.velocity_mps:.1f} m/s",
                   "2 de 8", "Rechazados: velocidad sobre el máximo"):
         assert cifra in plano, cifra
-    assert "económico: costo total mínimo" in fig._ventpy_cita[0]    # la cita, en el idioma
+    assert "Económico: costo total mínimo" in fig._ventpy_cita[0]    # la cita, en el idioma
     # la información por diámetro sigue en los ejes
     costos = {l.get_label(): list(l.get_ydata()) for l in ax_cost.get_lines()}
     assert costos["Energía"] == [o.energy_cost for o in r.options]

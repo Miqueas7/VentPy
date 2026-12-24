@@ -283,7 +283,7 @@ def test_diesel_un_nombre_por_pais_y_su_factor(viz, tema):
         assert f"{ventpy.calculate_diesel_flow(flota, cfg).hp_factor_base:.2f}" in todo
     assert "Factor de la norma" in textos
     assert "Corregido por altitud (4200 msnm)" in textos
-    assert "el motor rinde 0,8" in todo
+    assert "el motor rinde 0.8" in todo
     # sin altitud no se habla de corrección
     fig, ax = viz.plot_diesel_flow(num_points=5, style=estilo, lang="es")
     assert len(ax.get_lines()) == 4 and "Factor de la norma" not in _todos(fig)

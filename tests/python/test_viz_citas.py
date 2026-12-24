@@ -138,3 +138,15 @@ def _curva():
         puntos.append(fp)
     curva.points = puntos
     return curva
+
+
+def test_las_cifras_en_espanol_usan_un_solo_separador_decimal():
+    # todas las cifras de las figuras van con punto: una sola con coma confunde
+    from ventpy.visualization._i18n import t
+    assert t("decimal_sep", "es") == "."
+
+
+def test_la_cita_empieza_con_mayuscula():
+    from ventpy.visualization._i18n import cite_text
+    assert cite_text("economic: minimum total cost", "en").startswith("Economic")
+    assert cite_text("DS 024-2016-EM, Art. 247", "es").startswith("DS 024")

@@ -10,7 +10,7 @@ from __future__ import annotations
 _ROWS = [
     # Comunes
     ("no_data", "No data", "Sin datos"),
-    ("decimal_sep", ".", ","),
+    ("decimal_sep", ".", "."),   # todas las cifras de las figuras van con punto
     ("std.peru", "Peru", "Perú"),
     ("std.chile", "Chile", "Chile"),
     ("std.colombia", "Colombia", "Colombia"),
@@ -580,4 +580,4 @@ def cite_text(text: str, lang: str) -> str:
     if lang == "es":
         for en, es in _CITE_ES:
             text = text.replace(en, es)
-    return text
+    return text[:1].upper() + text[1:]
