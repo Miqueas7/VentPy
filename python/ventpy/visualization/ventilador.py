@@ -47,7 +47,7 @@ def plot_fan_operating_point(
     style: VentPyStyle = DEFAULT_STYLE,
     figsize: Tuple[float, float] = (10, 6),
     ax: Optional[Any] = None,
-    stall_margin: float = 0.10,
+    stall_margin: Optional[float] = None,
     *,
     lang: str = "en",
 ) -> Tuple[Any, Any]:
@@ -63,6 +63,8 @@ def plot_fan_operating_point(
     their ends). With ``ax`` there is no frame: only the curves, on that axes.
     """
     _check_numpy()
+    if stall_margin is None:   # the margin of the calculation, so the limit matches stall_ok
+        stall_margin = getattr(result, "stall_margin_required", 0.10)
     if title is None:
         title = t("fan.title", lang)
     if not result.in_curve_range:

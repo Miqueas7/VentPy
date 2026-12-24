@@ -353,7 +353,11 @@ def plot_station_velocities(
     """
     if title is None:
         title = t("stations.title", lang)
-    v_min, v_max = CoverageCalculator.velocity_limits(params or CoverageParams(), config)
+    if params is None and getattr(result, "velocity_min_mpm", 0.0) > 0:
+        # the limits the survey was judged against, so chart and result agree
+        v_min, v_max = result.velocity_min_mpm, result.velocity_max_mpm
+    else:
+        v_min, v_max = CoverageCalculator.velocity_limits(params or CoverageParams(), config)
     if ax is not None:
         return _stations_on_axes(ax, result, config, v_min, v_max, title, style, lang)
     zonas = [(z.zone_name, list(z.stations)) for z in result.zones if len(z.stations)]
@@ -362,7 +366,7 @@ def plot_station_velocities(
     n = len(zonas)
     sin_maximo = math.isinf(v_max)
     malas = [s for s in estaciones if not s.velocity_ok]
-    bajas = sum(1 for s in malas if s.velocity_mpm < v_min)
+    bajas = sum(1 for s in malas if s.velocity_mpm <= v_max)
     rango = (t("stations.minimum", lang, v_min=v_min) if sin_maximo
              else t("stations.range", lang, v_min=v_min, v_max=v_max))
     de_cuantas = t("stations.of_stations", lang, n=len(estaciones))
@@ -375,7 +379,7 @@ def plot_station_velocities(
     def etiqueta(s) -> str:
         if s.velocity_ok:
             return f"{s.station_id} {s.velocity_mpm:.0f}"
-        return f"{s.station_id} {'▼' if s.velocity_mpm < v_min else '▲'} {s.velocity_mpm:.0f}"
+        return f"{s.station_id} {'▼' if s.velocity_mpm <= v_max else '▲'} {s.velocity_mpm:.0f}"
 
     def pintar(m):
         st, k = m.style, m.k

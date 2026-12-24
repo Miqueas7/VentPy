@@ -244,6 +244,7 @@ private:
     /// de la densidad (factor común a toda la curva).
     static void assess_stall(FanOperatingResult& r, const FanCurve& curve,
                              const FanOperatingParams& params) {
+        r.stall_margin_required = params.stall_margin;
         size_t peak = 0;
         for (size_t i = 1; i < curve.points.size(); ++i)
             if (curve.points[i].pressure_pa > curve.points[peak].pressure_pa)

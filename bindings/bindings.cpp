@@ -951,6 +951,10 @@ NB_MODULE(_ventpy_core, m) {
                 "Overall measured/required ratio, raw")
         .def_ro("deficit_total_m3min", &MineCoverageResult::deficit_total_m3min,
                 "safety_ceil(sum required - sum measured) if positive")
+        .def_ro("velocity_min_mpm", &MineCoverageResult::velocity_min_mpm,
+                "Minimum velocity the stations were judged against [m/min]")
+        .def_ro("velocity_max_mpm", &MineCoverageResult::velocity_max_mpm,
+                "Maximum velocity the stations were judged against [m/min]; inf if none")
         .def_ro("global_compliant", &MineCoverageResult::global_compliant,
                 "Whether the measured sum >= the required sum (Art. 252.f)")
         .def_ro("all_zones_compliant", &MineCoverageResult::all_zones_compliant,
@@ -1327,6 +1331,8 @@ NB_MODULE(_ventpy_core, m) {
                 "Q_op >= Q_peak*(1+margin)")
         .def_ro("stall_margin_actual", &FanOperatingResult::stall_margin_actual,
                 "(Q_op - Q_peak)/Q_peak (raw, signed)")
+        .def_ro("stall_margin_required", &FanOperatingResult::stall_margin_required,
+                "Margin asked for in FanOperatingParams")
         .def_ro("converged", &FanOperatingResult::converged,
                 "Fixed point converged (network); true in standalone mode if there is a solution")
         .def_ro("iterations", &FanOperatingResult::iterations,

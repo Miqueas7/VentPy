@@ -617,6 +617,8 @@ struct MineCoverageResult {
     double q_measured_total_m3min = 0.0;
     double coverage_ratio = 0.0;          ///< global, crudo
     double deficit_total_m3min = 0.0;     ///< safety_ceil(Σreq − Σmed) si positivo
+    double velocity_min_mpm = 0.0;        ///< Mínimo con el que se juzgaron las estaciones
+    double velocity_max_mpm = 0.0;        ///< Máximo (infinito si la norma no lo fija)
     bool   global_compliant = false;      ///< Σ medido ≥ Σ requerido (Art. 252.f)
     bool   all_zones_compliant = false;   ///< ninguna zona en déficit (Art. 252.g)
     bool   compliant = false;             ///< ambos (criterio estricto)
@@ -785,6 +787,7 @@ struct FanOperatingResult {
     double pressure_peak_pa = 0.0;
     bool   stall_ok = false;          ///< Q_op ≥ Q_pico·(1+margen)
     double stall_margin_actual = 0.0; ///< (Q_op − Q_pico)/Q_pico (crudo, con signo)
+    double stall_margin_required = 0.10; ///< El margen pedido en FanOperatingParams
     // Modo red
     bool   converged = false;         ///< punto fijo convergió (red); true en modo simple si hay solución
     int    iterations = 0;

@@ -34,6 +34,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -160,6 +161,7 @@ public:
 
         const VentilationGovernor governor{config};
         MineCoverageResult r;
+        std::tie(r.velocity_min_mpm, r.velocity_max_mpm) = velocity_limits(params, config);
 
         for (const ZoneSurvey& z : zones) {
             VentilationDemandResult demand = governor.calculateTotalDemand(z.input);

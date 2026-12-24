@@ -205,6 +205,16 @@ the error lists the rows by number. See
   dies on a warning with a symbol.
 - `generate_html_report(include_charts=False)` works again without matplotlib,
   and the wheel tests no longer fail to collect without it.
+- Charts take their limits from the calculation: `plot_station_velocities`
+  uses the velocity range the survey was judged against
+  (`MineCoverageResult.velocity_min_mpm` and `velocity_max_mpm`, new) and
+  `plot_fan_operating_point` the stall margin of the operating point
+  (`FanOperatingResult.stall_margin_required`, new). A chart drawn without
+  repeating the parameters could contradict the result.
+- `plot_network`: the total airflow no longer depends on the order of the
+  branches, and a `root` that is not a node of the network is an error.
+- `plot_pressure_losses` and `plot_pressure_profile` say in the title when the
+  network did not converge.
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

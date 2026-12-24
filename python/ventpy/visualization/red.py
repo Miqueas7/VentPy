@@ -354,6 +354,8 @@ def plot_pressure_losses(
     """
     if title is None:
         title = t("losses.title", lang)
+    if not getattr(results, "converged", True):
+        title += t("network.not_converged", lang)
     de_red = hasattr(results, 'branches')
     if top is None and ax is None and de_red and len(results.branches) > _PARETO_ROWS:
         top = _PARETO_ROWS   # un Pareto lee los mayores: más filas no caben legibles
@@ -812,10 +814,14 @@ def plot_network(
         _no_data(ax, lang)
         return fig, ax
     nodos = {n for b in ramales for n in (b.from_node, b.to_node)}
+    if root is not None and root not in nodos:
+        raise ValueError(f"root '{root}' is not a node of the network")
+    con_raiz = root is not None
     if root is None:
         # el nodo de superficie se reconoce con su nombre en cualquiera de los dos idiomas
         nombres = [textos["network.root"] for textos in TEXTS.values()]
         root = next((n for n in nombres if n in nodos), nombres[0])
+        con_raiz = root in nodos
     raiz = None
     if coordinates is not None:
         faltan = sorted(n for n in nodos if n not in coordinates)
@@ -849,7 +855,11 @@ def plot_network(
     caudales = [abs(b.q_m3min) for b in ramales]
     q_min, q_max = min(caudales), max(caudales) or 1.0
     entrada = raiz if raiz is not None else (root if root in nodos else ramales[0].from_node)
-    q_total = sum(abs(b.q_m3min) for b in ramales if _sentido(b)[0] == entrada)
+    salidas: Dict[str, float] = {}
+    for b in ramales:
+        salidas[_sentido(b)[0]] = salidas.get(_sentido(b)[0], 0.0) + abs(b.q_m3min)
+    # sin raíz dada, el total es el del nodo por el que pasa más aire: no depende del orden
+    q_total = salidas.get(entrada, 0.0) if con_raiz else max(salidas.values())
     con_ventilador = {b.branch_id for b in ramales if b.fan_pressure_pa > 0}
     con_aviso = {b.branch_id for b in ramales if len(b.warnings) > 0}
 
@@ -1235,6 +1245,8 @@ def plot_pressure_profile(
         raise ValueError("the path needs at least two nodes")
     if title is None:
         title = t("profile.title", lang)
+    if not getattr(result, "converged", True):
+        title += t("network.not_converged", lang)
     acumulado, con_fan = [0.0], []
     for a, z in zip(path[:-1], path[1:]):
         candidatos = [b for b in result.branches if {b.from_node, b.to_node} == {a, z}]
