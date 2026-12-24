@@ -103,7 +103,7 @@ struct VentilationInput {
     // Factor de fugas simple (si no se especifican duct_params)
     std::optional<double> leakage_factor;
 
-    // Factor de seguridad adicional [1.0 - 2.0]
+    // Factor de seguridad adicional (>= 1.0; menor es un error)
     double safety_factor = 1.0;
 
     /// Mina de carbón. Solo cambia el máximo en tajos con el Decreto 1886
@@ -139,6 +139,8 @@ public:
     [[nodiscard]] VentilationDemandResult calculateTotalDemand(
         const VentilationInput& input
     ) const {
+        validation::require_non_negative(input.face_area_m2,
+            "face_area_m2 [m2] - Cross-section of the working");
         validation::require_finite(input.safety_factor, "safety_factor");
         if (input.safety_factor < 1.0) {
             throw std::invalid_argument(

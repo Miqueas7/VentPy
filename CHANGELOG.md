@@ -245,6 +245,10 @@ the error lists the rows by number. See
   percentages of a governing airflow of zero.
 - Charts need matplotlib 3.8 or later (`ventpy[viz]`); 3.7 was declared but
   the charts use a function it does not have.
+- A velocity exactly at a limit of the standard (3000 m3/min in 12 m2, 250
+  m/min) no longer warns of being out of range.
+- A negative or non-numeric `face_area_m2` in the demand is an error; it was
+  accepted in silence.
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
   29 911 m3/min without notice.

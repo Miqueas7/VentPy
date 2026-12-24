@@ -750,7 +750,8 @@ enum class RegulatoryTopic {
     const double v_min = min_air_velocity_mpm(config.standard(), true)
         .value_or(constants::MIN_VELOCITY_DEVELOPMENT_MPS * 60.0);
     const auto v_max = max_air_velocity_mpm(config.standard());
-    if (v_mpm >= v_min && (!v_max || v_mpm <= *v_max)) return std::nullopt;
+    // caudal / área puede caer unos ulps fuera del límite exacto
+    if (v_mpm >= v_min - 1e-9 && (!v_max || v_mpm <= *v_max + 1e-9)) return std::nullopt;
 
     std::ostringstream oss;
     oss << "outside the range [" << v_min << ", ";

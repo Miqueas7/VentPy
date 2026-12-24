@@ -257,3 +257,19 @@ def test_la_cita_de_personal_dice_cuando_el_caudal_sube_por_criterio_de_ingenier
     assert (pesado.q_personnel, moderado.q_personnel) == (78, 60)   # la norma da 60
     assert "engineering criterion" in pesado.regulation_ref
     assert "engineering criterion" not in moderado.regulation_ref
+
+
+def test_la_velocidad_justo_en_el_limite_no_avisa():
+    # 3000 m3/min en 12 m2 son 250.00000000000003 m/min: el máximo es 250
+    p = ventpy.AirwayParams()
+    p.length_m, p.area_m2, p.perimeter_m, p.atkinson_k = 100.0, 12.0, 14.0, 0.012
+    r = ventpy.AtkinsonCalculator.calculate(p, ventpy.AtmosphericParams(), 3000.0)
+    assert not any("outside the range" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("area", [-5.0, float("nan")])
+def test_una_seccion_negativa_o_no_numerica_es_un_error(area):
+    inp = ventpy.VentilationInput()
+    inp.zone_type, inp.num_workers, inp.face_area_m2 = ventpy.ZoneType.DevelopmentFace, 5, area
+    with pytest.raises(ValueError, match="face_area_m2"):
+        _gobernante(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
