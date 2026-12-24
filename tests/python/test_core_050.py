@@ -362,7 +362,7 @@ def test_velocity_ok_es_falso_sobre_la_maxima_de_la_norma():
 def test_el_aviso_de_velocidad_minima_sale_redondeado():
     r = _gobernante(ventpy.RegulatoryConfig.mexico()).calculate_total_demand(
         _labor(ventpy.ZoneType.Stope, 12.0))
-    assert any(w.startswith("Velocity 0.167 m/min < minimum 12 m/min") for w in r.warnings)
+    assert any(w.startswith("Velocity 0.17 m/min < minimum 12 m/min") for w in r.warnings)
 
 
 def test_los_textos_del_termico_infactible_son_ascii():
@@ -390,7 +390,7 @@ def test_demand_en_texto_lista_los_avisos_con_guion(tmp_path, capsys):
     assert cli.main(["demand", str(archivo), "--standard", "mexico"]) == 0
     salida = capsys.readouterr().out
     assert "- [0]" not in salida
-    assert "  - Velocity 0.167 m/min" in salida
+    assert "  - Velocity 0.17 m/min" in salida
 
 
 def test_save_report_acepta_el_estilo(tmp_path):

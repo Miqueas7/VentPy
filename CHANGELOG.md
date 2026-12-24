@@ -263,7 +263,7 @@ the error lists the rows by number. See
 - Importing `ventpy.__main__` no longer ends the process.
 - `velocity_ok` of the demand follows the standard: it is false below the minimum or above the maximum that the standard sets, and true where the standard sets none. The engineering minimum by type of working is only a warning (a 20 m2 ramp under DS 132 at 15 m/min gave `velocity_ok = False` against 18 m/min)
 - Parts of a standard keep their official name in the citations: "Título XV" and "Título V" (DS 132), "Tabla I.1" (NOM-010-STPS-2014) and "numeral 8.4.4" (NOM-023-STPS-2012), instead of "Title", "Table" and "section"
-- The minimum velocity warning rounds the velocity ("Velocity 0.167 m/min", not "0.166667")
+- The minimum velocity warning rounds the velocity ("Velocity 0.17 m/min", two decimals, not "0.166667")
 - The thermal texts write "DT" instead of the Greek delta, which a cp1252 console could not print from a user script
 - `ventpy demand` in text mode lists the warnings one per line with a dash
 - `save_report` takes `style`, like `generate_html_report`

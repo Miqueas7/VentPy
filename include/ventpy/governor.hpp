@@ -35,7 +35,6 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
-#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -385,8 +384,9 @@ public:
                 // el valor por tipo de labor, se declara criterio.
                 const bool by_norm = norm_min && *norm_min / 60.0 >= min_vel;
                 std::ostringstream oss;
-                oss << "Velocity " << std::setprecision(3)
-                    << result.velocity_at_face_mps * 60.0 << std::setprecision(6)
+                // dos decimales: 15.25 frente a una mínima de 15.24 debe leerse
+                oss << "Velocity "
+                    << std::round(result.velocity_at_face_mps * 6000.0) / 100.0
                     << " m/min < minimum " << min_vel * 60.0 << " m/min ("
                     << (by_norm
                             ? regulation_reference(
