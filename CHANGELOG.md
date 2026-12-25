@@ -319,7 +319,7 @@ exits with code 1 and a message that points to the tables.
 - `calculate_personnel_flow` cites the altitude scale of Art. 247 when it applies, as the Governor already did (the citation said "3 m3/min per person" next to a result of 6)
 - Tables: an argument that is not a table (a dict of lists, a file name) gives an error that says what a table is, instead of a Python conversion error
 - `ventpy fan --out` carries `stall_margin_required`, which the text report already showed
-- Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning
+- Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning. Under Colombia outside coal, where the decree sets no minimum, the engineering 15 m/min only warns; a `min_velocity_mpm` set by the user still counts
 - Examples and tests use neutral identifiers (`AX-001`, `Scoop LHD`) instead of a commercial model name
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave

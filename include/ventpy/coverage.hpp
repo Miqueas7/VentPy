@@ -207,7 +207,7 @@ public:
                 r.warnings.push_back(oss.str());
             }
             for (const StationResult& sr : zr.stations) {
-                if (!sr.velocity_ok) {
+                if (!sr.warning.empty()) {
                     r.warnings.push_back("Zone '" + z.zone_name + "', " + sr.warning);
                 }
             }
@@ -314,9 +314,15 @@ private:
         // 1e-6 m/min es despreciable frente a la precision de un anemometro
         // (~0.6 m/min); NO relaja el limite configurado.
         constexpr double VEL_TOL_MPM = 1e-6;
-        r.velocity_ok = (r.velocity_mpm >= min_effective - VEL_TOL_MPM) &&
-                        (r.velocity_mpm <= max_effective + VEL_TOL_MPM);
-        if (!r.velocity_ok) {
+        const bool below = r.velocity_mpm < min_effective - VEL_TOL_MPM;
+        const bool above = r.velocity_mpm > max_effective + VEL_TOL_MPM;
+        // Sin mínimo de la norma ni del usuario, los 15 m/min de ingeniería
+        // solo avisan: no dejan la zona en «No cumple».
+        const bool engineering_min_only =
+            !min_air_velocity_mpm(config.standard(), true) &&
+            params.min_velocity_mpm <= 0.0;
+        r.velocity_ok = !above && (!below || engineering_min_only);
+        if (below || above) {
             std::ostringstream oss;
             oss << "Station '" << s.station_id << "': velocity "
                 << r.velocity_mpm << " m/min outside the range [" << min_effective
@@ -335,9 +341,7 @@ private:
                 r.velocity_mpm < min_effective) {
                 oss << "; minimum 25 m/min with ANFO or other blasting agents";
             }
-            if (!min_air_velocity_mpm(config.standard(), true) &&
-                params.min_velocity_mpm <= 0.0 &&
-                r.velocity_mpm < min_effective) {
+            if (engineering_min_only && below) {
                 oss << "; minimum of 15 m/min as an engineering criterion";
             }
             oss << ")";

@@ -685,6 +685,8 @@ TEST(CitasNormativas, CoberturaColombiaYMexico) {
     medida.zone_name = "Frente N-02";
     // 12 m/min: bajo los 15 de ingeniería (Colombia) y los 15,24 del 8.4.4 b)
     // (México). Con 18 m/min ambas cumplen: el mínimo peruano de 20 no rige.
+    // En Colombia el criterio de ingeniería solo avisa; en México la norma
+    // deja la estación fuera.
     medida.stations.push_back({"E-1", 12.0, 0.20});
 
     for (const MarcoNormativo& m : marcos_nuevos()) {
@@ -694,7 +696,9 @@ TEST(CitasNormativas, CoberturaColombiaYMexico) {
         EXPECT_TRUE(contiene(r.regulation_ref, m.marca));
         EXPECT_TRUE(contiene(r.regulation_ref, "engineering criterion"));
         EXPECT_EQ(marca_ajena(m, r.regulation_ref), "");
-        ASSERT_FALSE(r.stations[0].velocity_ok);
+        EXPECT_EQ(r.stations[0].velocity_ok,
+                  m.config.standard() == RegulatoryStandard::D1886_Colombia);
+        ASSERT_FALSE(r.stations[0].warning.empty());
         EXPECT_FALSE(contiene(r.stations[0].warning, "248"));
         EXPECT_EQ(marca_ajena(m, r.stations[0].warning), "");
     }

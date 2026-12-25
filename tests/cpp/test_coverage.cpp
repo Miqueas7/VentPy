@@ -609,3 +609,30 @@ TEST(CoverageVelocityLimits, ValidacionSinArticuloPeruano) {
         EXPECT_EQ(std::string(e.what()).find("248"), std::string::npos);
     }
 }
+
+// Colombia no fija velocidad mínima fuera del carbón (Decreto 1886 de 2015,
+// Art. 56): bajo los 15 m/min de ingeniería la estación solo avisa y la zona
+// puede cumplir. Un mínimo que fija el usuario sí deja la zona sin cumplir.
+TEST(CoverageVelocityLimits, ColombiaBajoElCriterioDeIngenieriaSoloAvisa) {
+    ZoneSurvey z = make_zone("Frente C-01", 2500.0, 0.0);
+    z.measurement.q_measured_m3min.reset();
+    z.measurement.stations.push_back({"E-1", 30.0, 12.0 / 60.0});  // 360 m3/min
+
+    const auto r = CoverageCalculator::analyze_survey({z}, RegulatoryConfig::colombia());
+    ASSERT_EQ(r.zones.size(), 1u);
+    const auto& st = r.zones[0].stations[0];
+    EXPECT_TRUE(st.velocity_ok);
+    EXPECT_NE(st.warning.find("engineering criterion"), std::string::npos);
+    EXPECT_TRUE(r.zones[0].velocity_ok);
+    EXPECT_TRUE(r.zones[0].compliant);
+    bool avisa = false;
+    for (const auto& w : r.warnings) avisa = avisa || w.find("engineering criterion") != std::string::npos;
+    EXPECT_TRUE(avisa);
+
+    CoverageParams propio;
+    propio.min_velocity_mpm = 18.0;
+    const auto u = CoverageCalculator::compare_zone(
+        100.0, z.measurement, propio, RegulatoryConfig::colombia());
+    EXPECT_FALSE(u.stations[0].velocity_ok);
+    EXPECT_FALSE(u.compliant);
+}
