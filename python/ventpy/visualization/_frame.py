@@ -33,6 +33,16 @@ _WHITE, _DARK = '#FFFFFF', '#1A2433'
 _WEIGHTS = dict(light=300, normal=400, semibold=600, bold=700)
 
 
+def caps(text: str) -> str:
+    """Upper case for eyebrows and labels, keeping the units: «50 mg/s», «100 kg»."""
+    return ' '.join(p if '/' in p or p.strip('.,;:()') in _UNITS else p.upper()
+                    for p in text.split(' '))
+
+
+_UNITS = {"kg", "g", "mg", "t", "m", "mm", "cm", "km", "m²", "m³", "msnm", "kW", "W", "Pa",
+          "kPa", "rpm", "s", "min", "h", "ppm", "°C", "mL", "L"}
+
+
 def thousands(value: float, decimals: int = 0) -> str:
     """Number with a thin space between thousands (2 797)."""
     return f"{value:,.{decimals}f}".replace(",", "\u2009")
@@ -155,7 +165,7 @@ class Frame:
         else:
             y = H - 0.22
             if cab['eyebrow']:
-                self.text(M, y, cab['eyebrow'].upper(), 6.2, self.legible(st.accent),
+                self.text(M, y, caps(cab['eyebrow']), 6.2, self.legible(st.accent),
                           weight='semibold', va='top', max_w=ancho)
                 y -= alto(6.2) + 0.07
             cuerpo, fuente, tinta, bajada = 12.5, dict(weight='semibold'), st.primary, 7.4
@@ -321,7 +331,7 @@ class Frame:
         fondo, tinta, suave = self.tone(tone)
         self.box(x, y, w, h, fondo)
         yy = y + h - 0.22
-        self.text(x + 0.15, yy, label.upper(), 6.0, suave, weight='semibold', max_w=w - 0.3)
+        self.text(x + 0.15, yy, caps(label), 6.0, suave, weight='semibold', max_w=w - 0.3)
         for valor, unidad in values:
             yy -= big * 0.0183
             ancho_u = self.measure(unidad, 6.8) + 0.05 if unidad else 0.0

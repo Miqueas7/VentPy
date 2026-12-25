@@ -975,9 +975,12 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("q_required_m3min"), nb::arg("measurement"),
              nb::arg("params") = CoverageParams{},
              nb::arg("config") = RegulatoryConfig::peru(),
+             nb::arg("diesel") = true, nb::arg("coal_stope") = false,
              "Pure level: compares an already calculated requirement against the measurement.\n"
              "config sets the standard of the citation issued (by default, the Peruvian\n"
-             "preset). Raises ValueError if the measurement does not have exactly\n"
+             "preset). diesel: diesel machinery operates in the zone (the minimum of\n"
+             "NOM-023-STPS-2012 applies); coal_stope: a coal stope (270 m/min maximum of\n"
+             "Decreto 1886 de 2015). Raises ValueError if the measurement does not have exactly\n"
              "one source, or on any out-of-domain data.")
         .def_static("analyze_survey", &CoverageCalculator::analyze_survey,
              nb::arg("zones"), nb::arg("config"),
@@ -990,6 +993,7 @@ NB_MODULE(_ventpy_core, m) {
         .def_static("velocity_limits", &CoverageCalculator::velocity_limits,
              nb::arg("params") = CoverageParams{},
              nb::arg("config") = RegulatoryConfig::peru(),
+             nb::arg("diesel") = true, nb::arg("coal_stope") = false,
              "Effective velocity limits [m/min]: (minimum, maximum).\n"
              "They start from the standard in config; params only tightens them. With no\n"
              "maximum in the standard or in params, the maximum is inf.");

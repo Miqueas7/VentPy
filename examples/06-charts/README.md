@@ -3,8 +3,8 @@
 ## What it does
 
 Builds the 22 charts of `ventpy.visualization` with the cases of examples 1 to
-5 (face with 15 workers at 4200 m a.s.l., coverage survey, network with the
-AX-001 fan and duct selection) and other synthetic ones (blast of 100 kg, dust
+5 and 10 (face with 15 workers at 4200 m a.s.l., coverage survey, network with
+the AX-001 fan, duct selection and fan design) and other synthetic ones (blast of 100 kg, dust
 with 5 % silica, hot working at a depth of 400 m). Each figure is 16 cm wide,
 the usable width of an A4 page in Word.
 

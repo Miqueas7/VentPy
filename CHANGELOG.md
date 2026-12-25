@@ -209,7 +209,7 @@ exits with code 1 and a message that points to the tables.
 
 ### Added
 
-- CLI columns that were only reachable from Python: `blasting_levels.*`,
+- CLI columns that were only reachable from Python: `blasting_params.blasting_levels`,
   `silica_cristobalite_or_tridymite`, `coal_mine`, `personnel.*` and
   `duct_params.*`.
 - `openpyxl` in the `test` extra, for the Excel tests.
@@ -319,7 +319,21 @@ exits with code 1 and a message that points to the tables.
 - `calculate_personnel_flow` cites the altitude scale of Art. 247 when it applies, as the Governor already did (the citation said "3 m3/min per person" next to a result of 6)
 - Tables: an argument that is not a table (a dict of lists, a file name) gives an error that says what a table is, instead of a Python conversion error
 - `ventpy fan --out` carries `stall_margin_required`, which the text report already showed
-- Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning. Under Colombia outside coal, where the decree sets no minimum, the engineering 15 m/min only warns; a `min_velocity_mpm` set by the user still counts
+- Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning. Under Colombia, where VentPy applies no minimum of the decree (it sets them only for coal mines), the engineering 15 m/min only warns; a `min_velocity_mpm` set by the user still counts
+- Coverage under Mexico: the minimum of 15.24 m/min (numeral 8.4.4 b) applies to a zone only when it has a `diesel_fleet`; without diesel the engineering 15 m/min only warns
+- Coverage under Colombia: a stope of a coal mine (`coal_mine`) is held to the maximum of 270 m/min, as the demand already was, and the coal-mine warning of the demand is repeated in the coverage warnings with the name of the zone
+- Coverage: when the minimum velocity of a station is a `min_velocity_mpm` set by the user, the warning says so
+- `compare_zone` and `velocity_limits` take `diesel` and `coal_stope` (defaults `True` and `False`, the behaviour they had)
+- Network: a warning when no branch has `fan_pressure_pa`; the airflows came out close to zero without notice
+- Fan design: the "cannot be reached" message gives the pressure at the air density of the site, and a 0 in a partial set of efficiencies says that it counts as not given
+- `ventpy fan-design --out`: pressure and power at the air density of the site, with a new column `air_density_kg_m3`; they were at the catalog density while the text report was at the site's. `--density` together with `--altitude-masl` or `--dry-bulb-temp-c` is an error
+- CLI tables: with `;` as separator the point groups thousands (`1.250,5`) and a decimal point is an error; a `.xls` file is rejected with a message to save it as `.xlsx` or CSV; an `.xlsx` that cannot be read names the file; a row shorter than the header is an error; the line numbers in errors count blank lines
+- CLI: `--out` must end in `.csv` or `.xlsx` and `--plot` in `.png`, `.svg` or `.pdf`, in a folder that exists; this is checked before the calculation, not after it
+- `ventpy coverage`: the line `TOTAL DEFICIT` is now `GLOBAL DEFICIT`, the deficit of the mine as a whole (Art. 252, lit. f); the deficit of each zone is in the warnings and in `--out`
+- Tables: the values of `zone_type` and the other enumerations ignore capitals (`stope`, `STOPE`)
+- Tables: with a fleet table, a repeated scenario key is an error; the rows with the same key were merged into one scenario
+- Charts: `plot_coverage` has a third state, "Velocity out of range", for a zone that fails on velocity with enough airflow (it was drawn as a deficit of 0); the eyebrows keep units as written (kg, m³) when they turn the text to capitals; the blasting card rounds CO and NOx up; the values of `plot_balance_by_year` no longer sit on the 100 % line; the labels of `plot_fan_design` no longer cross the curves
+- `examples/10-fan-design/run.py` prints in UTF-8 on any console (the name of the curve carries a degree sign)
 - Examples and tests use neutral identifiers (`AX-001`, `Scoop LHD`) instead of a commercial model name
 - Thermal: a warning when the margin between the inlet and the target
   temperature is under 2 C. With a target of 28 C, air at 27.49 C gave

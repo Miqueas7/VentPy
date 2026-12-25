@@ -79,9 +79,11 @@ public:
         double q_required_m3min,
         const ZoneMeasurement& measurement,
         const CoverageParams& params = {},
-        const RegulatoryConfig& config = RegulatoryConfig::peru()
+        const RegulatoryConfig& config = RegulatoryConfig::peru(),
+        bool diesel = true,
+        bool coal_stope = false
     ) {
-        (void)velocity_limits(params, config);  // valida params frente a la norma
+        (void)velocity_limits(params, config, diesel, coal_stope);  // valida params
         validation::require_positive(q_required_m3min,
             "q_required_m3min [m3/min] - Required airflow of the zone");
 
@@ -103,7 +105,7 @@ public:
             r.q_measured_m3min = *measurement.q_measured_m3min;
         } else {
             for (const AirflowStation& s : measurement.stations) {
-                StationResult sr = evaluate_station(s, params, config);
+                StationResult sr = evaluate_station(s, params, config, diesel, coal_stope);
                 r.q_measured_m3min += sr.q_station_m3min;
                 r.stations.push_back(std::move(sr));
             }
@@ -176,8 +178,20 @@ public:
                     "' generates no airflow demand (q_total = 0) - check "
                     "its VentilationInput (workers/fleet/blasting).");
             }
+            // Diésel y carbón de la zona, como en la demanda: NOM-023 8.4.4 b)
+            // (mínimo con diésel) y Decreto 1886 Art. 56 par. 2 (tajos de carbón).
+            const bool diesel = z.input.diesel_fleet.has_value() &&
+                                !z.input.diesel_fleet->empty();
+            const bool coal_stope = z.input.coal_mine &&
+                                    z.input.zone_type == ZoneType::Stope;
             ZoneCoverageResult zr = compare_zone(
-                demand.q_total_m3min, z.measurement, params, config);
+                demand.q_total_m3min, z.measurement, params, config,
+                diesel, coal_stope);
+            for (const std::string& w : demand.warnings) {
+                if (w.rfind("Coal mine:", 0) == 0) {
+                    r.warnings.push_back("Zone '" + z.zone_name + "': " + w);
+                }
+            }
             zr.zone_name = z.zone_name;
             zr.demand = demand;
 
@@ -246,12 +260,14 @@ public:
      */
     [[nodiscard]] static std::pair<double, double> velocity_limits(
         const CoverageParams& params,
-        const RegulatoryConfig& config = RegulatoryConfig::peru()
+        const RegulatoryConfig& config = RegulatoryConfig::peru(),
+        bool diesel = true,
+        bool coal_stope = false
     ) {
         validate_params(params);
         const auto norm_min = min_air_velocity_mpm(
-            config.standard(), true, params.anfo_or_blasting_agents);
-        const auto norm_max = max_air_velocity_mpm(config.standard());
+            config.standard(), diesel, params.anfo_or_blasting_agents);
+        const auto norm_max = max_air_velocity_mpm(config.standard(), coal_stope);
 
         double v_min = norm_min.value_or(
             params.min_velocity_mpm > 0.0
@@ -293,7 +309,9 @@ private:
     [[nodiscard]] static StationResult evaluate_station(
         const AirflowStation& s,
         const CoverageParams& params,
-        const RegulatoryConfig& config
+        const RegulatoryConfig& config,
+        bool diesel,
+        bool coal_stope
     ) {
         validation::require_positive(s.area_m2,
             "area_m2 [m2] - Cross-sectional area of the measuring station");
@@ -307,7 +325,8 @@ private:
         r.velocity_mpm = s.velocity_mps * 60.0;
         r.q_station_m3min = s.area_m2 * s.velocity_mps * 60.0;
 
-        const auto [min_effective, max_effective] = velocity_limits(params, config);
+        const auto [min_effective, max_effective] =
+            velocity_limits(params, config, diesel, coal_stope);
 
         // Tolerancia absoluta para el artefacto de punto flotante del
         // roundtrip m/s ↔ m/min (p.ej. 250.0/60.0*60.0 = 250.000000000003).
@@ -319,7 +338,7 @@ private:
         // Sin mínimo de la norma ni del usuario, los 15 m/min de ingeniería
         // solo avisan: no dejan la zona en «No cumple».
         const bool engineering_min_only =
-            !min_air_velocity_mpm(config.standard(), true) &&
+            !min_air_velocity_mpm(config.standard(), diesel) &&
             params.min_velocity_mpm <= 0.0;
         r.velocity_ok = !above && (!below || engineering_min_only);
         if (below || above) {
@@ -343,6 +362,11 @@ private:
             }
             if (engineering_min_only && below) {
                 oss << "; minimum of 15 m/min as an engineering criterion";
+            }
+            if (below && params.min_velocity_mpm > 0.0 &&
+                min_effective == params.min_velocity_mpm) {
+                oss << "; minimum " << params.min_velocity_mpm
+                    << " m/min set by the user";
             }
             oss << ")";
             r.warning = oss.str();

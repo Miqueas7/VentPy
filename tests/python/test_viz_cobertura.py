@@ -36,10 +36,14 @@ def viz():
 # --- Casos sintéticos --------------------------------------------------------------
 
 
-def _zona(nombre, q=None, velocidades=()):
+def _zona(nombre, q=None, velocidades=(), diesel=False):
     vi = ventpy.VentilationInput()
     vi.zone_type = ventpy.ZoneType.DevelopmentFace
     vi.num_workers, vi.altitude_masl, vi.face_area_m2 = 10, 4200.0, 12.0   # requerido = 276
+    if diesel:   # la NOM-023 exige su mínimo solo donde opera maquinaria diésel
+        flota = ventpy.DieselFleet()
+        flota.add_equipment("Scoop LHD", 150.0, 0.85, 0.70)
+        vi.diesel_fleet = flota
     medida = ventpy.ZoneMeasurement()
     if q is not None:
         medida.q_measured_m3min = q
@@ -65,10 +69,10 @@ def _cobertura(cfg=None):
     return r
 
 
-def _aforo(cfg):
-    zonas = [_zona("Rampa 4200", velocidades=[25.0, 32.0, 60.0]),
-             _zona("Frente N-02", velocidades=[10.0, 22.0]),
-             _zona("Tajo 3", velocidades=[200.0, 90.0])]
+def _aforo(cfg, diesel=False):
+    zonas = [_zona("Rampa 4200", velocidades=[25.0, 32.0, 60.0], diesel=diesel),
+             _zona("Frente N-02", velocidades=[10.0, 22.0], diesel=diesel),
+             _zona("Tajo 3", velocidades=[200.0, 90.0], diesel=diesel)]
     return ventpy.CoverageCalculator.analyze_survey(zonas, cfg)
 
 
@@ -94,7 +98,8 @@ PIEZAS = {
     "cobertura": lambda viz, **kw: viz.plot_coverage(_cobertura(), **kw),
     "estaciones": lambda viz, **kw: viz.plot_station_velocities(_aforo(_CHILE()), _CHILE(), **kw),
     "estaciones_sin_maximo": lambda viz, **kw: viz.plot_station_velocities(
-        _aforo(ventpy.RegulatoryConfig.mexico()), ventpy.RegulatoryConfig.mexico(), **kw),
+        _aforo(ventpy.RegulatoryConfig.mexico(), diesel=True), ventpy.RegulatoryConfig.mexico(),
+        **kw),
     "balance": lambda viz, **kw: viz.plot_balance_by_year(*_ANIOS, target_range=(100, 105), **kw),
 }
 
@@ -284,7 +289,7 @@ def test_estaciones_franja_puntos_y_fuera_de_rango(viz, tema):
 def test_estaciones_sin_maximo_y_sin_estaciones(viz, tema):
     st = getattr(viz.VentPyStyle, tema)()
     mexico = ventpy.RegulatoryConfig.mexico()
-    fig, ax = viz.plot_station_velocities(_aforo(mexico), mexico, style=st)
+    fig, ax = viz.plot_station_velocities(_aforo(mexico, diesel=True), mexico, style=st)
     franja = next(p for p in ax.patches if p.get_label().startswith("Minimum"))
     assert franja.get_x() == pytest.approx(15.24) and franja.get_width() < 1e6
     assert "Out of range" in _texto(fig) or "OUT OF RANGE" in _texto(fig)
@@ -361,3 +366,27 @@ def test_balance_cita_la_formula_o_la_fuente_del_usuario(viz):
     textos = _todos_los_textos(fig)
     assert "Estudio de ventilación 2026, cuadro 4.1" in textos
     assert "Coverage = supplied airflow" not in textos
+
+
+@pytest.mark.parametrize("tema", ["report", "editorial"])
+def test_cobertura_velocidad_fuera_de_rango_no_es_deficit(viz, tema):
+    """Una zona con caudal suficiente y una estación lenta es «velocidad», no déficit."""
+    r = ventpy.CoverageCalculator.analyze_survey(
+        [_zona("Frente N-02", 210.0), _zona("Tajo 3", velocidades=[10.0, 30.0])],
+        ventpy.RegulatoryConfig.peru())
+    assert r.zones[1].deficit_m3min == 0 and not r.zones[1].compliant
+    texto = _texto(viz.plot_coverage(r, style=getattr(viz.VentPyStyle, tema)(), lang="es")[0])
+    assert "1 de 2" in texto                       # solo una zona en déficit
+    assert "−" not in texto and "-390" not in texto
+    assert "◆" in texto
+    if tema == "report":
+        assert "66 m³/min" in texto                # aire faltante: solo la zona en déficit
+        assert "Velocidad fuera de rango" in texto
+
+
+def test_las_mayusculas_del_antetitulo_respetan_las_unidades():
+    from ventpy.visualization._frame import caps
+    assert caps("50 mg/s de polvo · Ventilador AX-001") == "50 mg/s DE POLVO · VENTILADOR AX-001"
+    assert caps("100 kg de explosivo") == "100 kg DE EXPLOSIVO"
+    assert caps("aire a 0.739 kg/m³") == "AIRE A 0.739 kg/m³"
+    assert caps("15 trabajadores a 4200 msnm") == "15 TRABAJADORES A 4200 msnm"

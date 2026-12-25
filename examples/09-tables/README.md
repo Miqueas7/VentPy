@@ -45,7 +45,7 @@ DataFrames give the same numbers as lists of rows.
 
 - `coverage_table(zones, stations=None)`: required against measured airflow, one row per zone.
 - `network_table(branches, singularities=None)`: a solved network, one row per branch.
-- `fleet_from_table`, `fan_curve_from_table`, `network_from_table`: build one object from many rows.
+- `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`, `network_from_table`: build one object from many rows (`fan_family_from_table` gives one curve per `fan_id`, the input of `FanCalculator.design`).
 
 A column the library does not know is an error before anything is calculated,
 and invalid rows are reported together, with their row number.

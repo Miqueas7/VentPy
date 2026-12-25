@@ -266,3 +266,27 @@ def test_fleet_takes_the_emission_fields_the_docs_point_to():
     out = tables.demand_table([{"scenario": "a", "zone_type": "DevelopmentFace",
                                 "num_workers": 5}], fleet=fleet)
     assert out[0]["q_diesel_m3min"] > 0
+
+
+def test_a_repeated_scenario_with_a_fleet_is_an_error():
+    filas = [{"scenario": "A", "zone_type": "Stope", "num_workers": 10},
+             {"scenario": "A", "zone_type": "Stope", "num_workers": 12}]
+    flota = [{"scenario": "A", "name": "Scoop", "horsepower": 150,
+              "availability": 0.85, "utilization": 0.7}]
+    with pytest.raises(ValueError, match="scenario 'A' is repeated"):
+        tables.demand_table(filas, fleet=flota)
+
+
+def test_a_fan_family_error_names_the_fan_once():
+    filas = [{"fan_id": "A", "q_m3min": 600, "pressure_pa": 2000, "efficiency": 0.7},
+             {"fan_id": "A", "q_m3min": 1200, "pressure_pa": 1800}]
+    with pytest.raises(ValueError) as exc:
+        tables.fan_family_from_table(filas)
+    assert str(exc.value).count("fan 'A'") == 1
+
+
+def test_an_explicit_zero_efficiency_says_it_counts_as_not_given():
+    filas = [{"fan_id": "A", "q_m3min": 600, "pressure_pa": 2000, "efficiency": 0.0},
+             {"fan_id": "A", "q_m3min": 1200, "pressure_pa": 1800, "efficiency": 0.7}]
+    with pytest.raises(ValueError, match="a 0 counts as not given"):
+        tables.fan_family_from_table(filas)

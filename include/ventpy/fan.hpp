@@ -298,11 +298,13 @@ public:
         double a = 1.0, b = 1.0;   // a = n/n0, b = d/d0
         if (params.diameter_m > 0.0) {
             b = params.diameter_m / base.diameter_m;
-            const double q = crossing(scaled(base, 1.0, b), q_m3min, p_cat, 2.0, "diameter");
+            const double q = crossing(scaled(base, 1.0, b), q_m3min, p_cat, 2.0, "diameter",
+                                      pressure_pa, r.air_density_kg_m3);
             a = q_m3min / q;
         } else if (params.speed_rpm > 0.0) {
             a = params.speed_rpm / base.speed_rpm;
-            const double q = crossing(scaled(base, a, 1.0), q_m3min, p_cat, 2.0 / 3.0, "speed");
+            const double q = crossing(scaled(base, a, 1.0), q_m3min, p_cat, 2.0 / 3.0, "speed",
+                                      pressure_pa, r.air_density_kg_m3);
             b = std::cbrt(q_m3min / q);
         } else {
             const double s = std::sqrt(p_cat / base.points[bep].pressure_pa);   // a·b
@@ -380,7 +382,7 @@ private:
 
     /// Caudal de la curva donde la cruza P = p_d·(q/q_d)^m: el cruce más a la derecha.
     static double crossing(const FanCurve& c, double q_d, double p_d, double m,
-                           const char* fixed) {
+                           const char* fixed, double p_site, double rho_site) {
         const auto& pts = c.points;
         auto g = [&](double q) {
             return interpolate(c, q, &FanCurvePoint::pressure_pa) - p_d * std::pow(q / q_d, m);
@@ -396,7 +398,8 @@ private:
         }
         std::ostringstream oss;
         oss << "Domain error [VentPy]: with the " << fixed << " fixed, the duty point ("
-            << q_d << " m3/min, " << p_d << " Pa) cannot be reached: its similarity "
+            << q_d << " m3/min, " << p_site << " Pa at " << rho_site
+            << " kg/m3) cannot be reached: its similarity "
             << "line does not cross the curve of fan '" << c.fan_id
             << "' within the catalog.";
         throw std::invalid_argument(oss.str());
@@ -507,7 +510,8 @@ private:
                 (c.points[i].power_kw > 0.0) != (c.points.front().power_kw > 0.0)) {
                 throw std::invalid_argument(
                     "Domain error [VentPy]: fan '" + c.fan_id + "' gives efficiency or "
-                    "power_kw on some points only: give it on every point or on none.");
+                    "power_kw on some points only (a 0 counts as not given): give it on "
+                    "every point or on none.");
             }
         }
     }

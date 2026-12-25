@@ -437,3 +437,18 @@ TEST(FanDiseno, EntradasInvalidasLanzan) {
     fijo.diameter_m = 1.0;
     EXPECT_THROW((void)FanCalculator::design({c}, 100.0, 50000.0, fijo), std::invalid_argument);
 }
+
+// El error del punto inalcanzable muestra la presión que dio el usuario, a la
+// densidad del sitio, no la llevada a la densidad del catálogo.
+TEST(FanDiseno, PuntoInalcanzableMuestraLaPresionDelUsuario) {
+    FanDesignParams p;
+    p.speed_rpm = 1000.0;
+    p.air_density_kg_m3 = 0.9;
+    try {
+        (void)FanCalculator::design({curva_con_eficiencia()}, 50.0, 2800.0, p);
+        FAIL() << "debía lanzar";
+    } catch (const std::invalid_argument& e) {
+        const std::string msg = e.what();
+        EXPECT_NE(msg.find("(50 m3/min, 2800 Pa at 0.9 kg/m3)"), std::string::npos) << msg;
+    }
+}

@@ -10,6 +10,7 @@ With ``ax`` there is no frame: only the chart, on that axes.
 
 from __future__ import annotations
 
+import math
 import re
 import textwrap
 import warnings
@@ -321,8 +322,9 @@ def plot_blasting_flow_vs_time(
             return
         ficha = []
         if dado is not None:
-            ficha = [("CO", f"{thousands(dado.q_for_co_dilution)} {_FLOW}"),
-                     ("NOx", f"{thousands(dado.q_for_nox_dilution)} {_FLOW}")]
+            # redondeo hacia arriba, como el total (safety_ceil): 13 333,3 -> 13 334
+            ficha = [("CO", f"{thousands(math.ceil(dado.q_for_co_dilution - 1e-9))} {_FLOW}"),
+                     ("NOx", f"{thousands(math.ceil(dado.q_for_nox_dilution - 1e-9))} {_FLOW}")]
         ficha += [(t("blasting.max_time_row", lang), f"{t_max:g} min"),
                   (t("criteria.status", lang),
                    (t("blasting.over" if t0 > t_max else "blasting.within", lang), color))]

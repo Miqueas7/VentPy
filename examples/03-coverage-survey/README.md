@@ -48,13 +48,21 @@ Face N-02                      276.00       210.00        76.1%  DEFICIT
 TOTAL REQUIRED  : 552.00 m3/min
 TOTAL MEASURED  : 560.00 m3/min
 GLOBAL COVERAGE : 101.4 %
+GLOBAL DEFICIT  : 0.00 m3/min
 global_compliant=True  all_zones_compliant=False  compliant=False
+WARNINGS:
+  - Zone 'Face N-02': DEFICIT of 66 m3/min (coverage 76.087%) - DS 024-2016-EM (as amended by DS 023-2017-EM), Art. 252 lit. g - coverage of the airflow demand per working
 ```
+
+`GLOBAL DEFICIT` is the deficit of the mine as a whole (Art. 252, lit. f):
+0 here, because the mine receives 560 of the 552 m3/min it needs. The
+deficit of each zone is in the warnings and in the `deficit_m3min` column
+of `--out`.
 
 The command above **ends with `exit code 2`**, not 0. This is intentional:
 the CLI uses exit codes to tell an "input error" (1) from a "result
-calculated correctly but not reliable" (2, see
-`python/ventpy/cli.py::_flags_exit`). Here `compliant = false` because,
+calculated correctly but not reliable" (2: `cmd_coverage` in
+`python/ventpy/cli.py` returns 2 when `compliant` is false). Here `compliant = false` because,
 although the mine as a whole covers the total required airflow
 (560 >= 552), the zone "Face N-02" on its own is in deficit: a result that a
 shift engineer should NOT be able to overlook by looking only at the

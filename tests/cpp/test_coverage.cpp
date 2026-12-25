@@ -636,3 +636,64 @@ TEST(CoverageVelocityLimits, ColombiaBajoElCriterioDeIngenieriaSoloAvisa) {
     EXPECT_FALSE(u.stations[0].velocity_ok);
     EXPECT_FALSE(u.compliant);
 }
+
+namespace {
+ZoneSurvey zona_con_estacion(const std::string& name, ZoneType tipo, double v_mpm) {
+    ZoneSurvey z;
+    z.zone_name = name;
+    z.input.zone_type = tipo;
+    z.input.num_workers = 10;
+    z.input.altitude_masl = 2500.0;
+    z.input.face_area_m2 = 12.0;
+    z.measurement.zone_name = name;
+    z.measurement.stations.push_back({"E-1", 30.0, v_mpm / 60.0});
+    return z;
+}
+bool algun_aviso(const MineCoverageResult& r, const std::string& texto) {
+    for (const auto& w : r.warnings) if (w.find(texto) != std::string::npos) return true;
+    return false;
+}
+} // namespace
+
+// Decreto 1886 de 2015, Art. 56 par. 2: 4,5 m/s (270 m/min) en tajos de
+// carbón; la cobertura usa el coal_mine de la zona, como la demanda.
+TEST(CoverageVelocityLimits, ColombiaTajoDeCarbonUsaMaximo270) {
+    ZoneSurvey z = zona_con_estacion("Tajo C", ZoneType::Stope, 300.0);
+    z.input.coal_mine = true;
+    const auto r = CoverageCalculator::analyze_survey({z}, RegulatoryConfig::colombia());
+    EXPECT_FALSE(r.zones[0].stations[0].velocity_ok);
+    EXPECT_NE(r.zones[0].stations[0].warning.find("270]"), std::string::npos);
+    EXPECT_FALSE(r.zones[0].compliant);
+    EXPECT_TRUE(algun_aviso(r, "Coal mine:"));
+
+    z.input.coal_mine = false;   // fuera del carbón rige 360
+    EXPECT_TRUE(CoverageCalculator::analyze_survey({z}, RegulatoryConfig::colombia())
+                    .zones[0].stations[0].velocity_ok);
+}
+
+// NOM-023-STPS-2012, 8.4.4 b): 15,24 m/min solo donde opera maquinaria
+// diésel. Sin flota en la zona el mínimo es el de ingeniería y solo avisa.
+TEST(CoverageVelocityLimits, MexicoSinDieselSoloAvisa) {
+    ZoneSurvey z = zona_con_estacion("Z12", ZoneType::DevelopmentFace, 12.0);
+    const auto sin = CoverageCalculator::analyze_survey({z}, RegulatoryConfig::mexico());
+    EXPECT_TRUE(sin.zones[0].stations[0].velocity_ok);
+    EXPECT_NE(sin.zones[0].stations[0].warning.find("engineering criterion"),
+              std::string::npos);
+
+    DieselFleet flota;
+    flota.add_equipment("Scoop LHD", 150.0, 0.8, 0.7);
+    z.input.diesel_fleet = flota;
+    const auto con = CoverageCalculator::analyze_survey({z}, RegulatoryConfig::mexico());
+    EXPECT_FALSE(con.zones[0].stations[0].velocity_ok);
+    EXPECT_NE(con.zones[0].stations[0].warning.find("8.4.4 b)"), std::string::npos);
+}
+
+// Un mínimo que fija el usuario se nombra como suyo, no como de la norma.
+TEST(CoverageVelocityLimits, MinimoDelUsuarioSeNombra) {
+    CoverageParams p;
+    p.min_velocity_mpm = 18.0;
+    const ZoneSurvey z = zona_con_estacion("Z12", ZoneType::DevelopmentFace, 12.0);
+    const auto r = CoverageCalculator::analyze_survey({z}, RegulatoryConfig::colombia(), p);
+    EXPECT_NE(r.zones[0].stations[0].warning.find("minimum 18 m/min set by the user"),
+              std::string::npos);
+}

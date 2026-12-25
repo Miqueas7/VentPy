@@ -1190,3 +1190,14 @@ def test_tablero_en_espanol_traduce_el_factor_que_gobierna(viz):
     fig, axes = viz.create_dashboard(r)
     assert r.governing_factor in " ".join(
         t.get_text().replace("\n", " ") for t in axes[1].texts)
+
+
+def test_balance_un_102_no_se_rotula_sobre_la_linea_del_100(viz):
+    # 102 % entre dos años más altos: bajo el punto caería encima de la línea del 100 %
+    for estilo in (viz.VentPyStyle.report(), viz.VentPyStyle.editorial()):
+        fig, (_, ax_pct) = viz.plot_balance_by_year(
+            [2027, 2028, 2029], [1000, 1000, 1000], [1150, 1020, 1150], style=estilo)
+        fig.canvas.draw()
+        caja = next(a for a in ax_pct.texts if a.get_text() == "102 %").get_window_extent()
+        y100 = ax_pct.transData.transform((0, 100))[1]
+        assert caja.y0 > y100, (estilo.theme, caja.y0, y100)

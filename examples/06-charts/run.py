@@ -1,7 +1,7 @@
 """Example 6 - All the VentPy charts, ready for a report in Word.
 
 Generates one figure per chart of the `ventpy.visualization` module with
-synthetic cases (the same ones as examples 1 to 5) and saves them 16 cm wide,
+synthetic cases (the same ones as examples 1 to 5 and 10) and saves them 16 cm wide,
 the usable width of an A4 page. Requires the `viz` extra (matplotlib, numpy).
 
 Usage:

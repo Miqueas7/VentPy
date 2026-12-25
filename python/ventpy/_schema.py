@@ -1,4 +1,4 @@
-"""Schema of the JSON and table inputs: allowed keys, builders and reports.
+"""Schema of the table inputs: allowed keys, builders and reports.
 
 Shared by the command line (`ventpy.cli`) and by `ventpy.tables`. No
 calculation logic: it only builds API structs and flattens results.
@@ -128,8 +128,10 @@ def _standard(nombre):
 
 def _enum(cls, nombre, campo):
     """string -> member of enum `cls`; ValueError listing the valid options."""
+    # Excel y la escritura a mano cambian mayúsculas: «developmentface» vale
+    por_minuscula = {k.lower(): v for k, v in cls.__members__.items()}
     try:
-        return cls.__members__[nombre]
+        return por_minuscula[str(nombre).lower()]
     except KeyError:
         opciones = ", ".join(sorted(cls.__members__))
         raise ValueError(
@@ -141,7 +143,7 @@ def _build(struct_cls, data, allowed, builders=None):
     """Instantiate struct_cls() and apply each key of `data`.
 
     A key outside `allowed` raises ValueError. A builder registered for the key
-    (nested struct or enum) runs before the assignment. A wrong JSON shape
+    (nested struct or enum) runs before the assignment. A wrong shape
     (a list where an object is expected, a wrong scalar type) also raises
     ValueError instead of a raw nanobind error."""
     builders = builders or {}
@@ -164,11 +166,11 @@ def _build(struct_cls, data, allowed, builders=None):
                 # Propaga el error del sub-struct/enum anidado con la clave
                 # contenedora al frente (ej. "blasting_params": ... en vez
                 # de solo "BlastingParams": ...) para que el usuario ubique
-                # de inmediato que parte del JSON esta mal formada.
+                # de inmediato que parte de la entrada esta mal formada.
                 raise ValueError(f"'{key}': {e}") from e
         try:
             setattr(obj, key, value)
-            # JSON true/false would pass as 1/0 in a numeric field.
+            # A bool true/false would pass as 1/0 in a numeric field.
             if isinstance(value, bool) and not isinstance(getattr(obj, key), bool):
                 raise TypeError
         except TypeError as e:
@@ -189,7 +191,7 @@ def _check_allowed(data, allowed, label):
 
 
 # ============================================================================
-# Construccion de VentilationInput desde JSON
+# Construccion de VentilationInput desde un dict (una fila de tabla)
 # ============================================================================
 def _build_diesel_fleet(items):
     fleet = ventpy.DieselFleet()
@@ -287,7 +289,7 @@ def _gas_limit_report(limit):
 
 
 # ============================================================================
-# T2: Construccion de cobertura desde JSON
+# T2: Construccion de cobertura desde un dict (filas de tabla)
 # ============================================================================
 def _build_zone_measurement(data):
     return _build(
@@ -375,7 +377,7 @@ def _mine_coverage_report(result):
 
 
 # ============================================================================
-# T2: Construccion de red (NetworkSolver) desde JSON
+# T2: Construccion de red (NetworkSolver) desde un dict (filas de tabla)
 # ============================================================================
 def _build_singularity(data):
     return _build(
@@ -458,7 +460,7 @@ def _network_report(result):
 
 
 # ============================================================================
-# T2: Construccion de ventilador (FanCalculator) desde JSON
+# T2: Construccion de ventilador (FanCalculator) desde un dict (filas de tabla)
 # ============================================================================
 _FAN_POINT_FIELDS = ("q_m3min", "pressure_pa", "efficiency", "power_kw")
 

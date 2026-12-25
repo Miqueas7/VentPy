@@ -23,12 +23,13 @@ from ._frame import Frame, thousands
 from ._i18n import CIRCLE, t
 
 # El estado no depende solo del color: también lleva un símbolo junto al porcentaje
-_SIMBOLO = {'ok': '', 'near': '! ', 'deficit': '▼ ', 'over': '▲ '}
+_SIMBOLO = {'ok': '', 'near': '! ', 'deficit': '▼ ', 'velocity': '◆ ', 'over': '▲ '}
 
 
 def _estado(zona) -> str:
     if not zona.compliant:
-        return 'deficit'
+        # caudal suficiente y una estación fuera de los límites: no es déficit
+        return 'deficit' if zona.deficit_m3min > 0 else 'velocity'
     if zona.near_deficit_warning:
         return 'near'
     if zona.overventilated:
@@ -64,6 +65,7 @@ def _state_colours(style: VentPyStyle) -> dict:
 
         colores['over'] = next((c for c in (style.accent, *style.series) if lejos(c)),
                                style.primary)
+    colores.setdefault('velocity', colores['deficit'])   # no cumple: el símbolo la distingue
     return colores
 
 
@@ -187,7 +189,7 @@ def plot_coverage(
         fondo = st.surface if reporte else st.background
         muestras = [(t("required", lang), st.primary, 'tick')] + [
             (f"{t(f'coverage.{e}', lang)} {_SIMBOLO[e]}".strip(), colores[e], 'bar')
-            for e in ('ok', 'near', 'deficit', 'over') if e in estados]
+            for e in ('ok', 'near', 'deficit', 'velocity', 'over') if e in estados]
         arriba = _top(m, m.body, muestras, reporte, t("coverage.global", lang),
                       t("coverage.summary", lang, percent=cobertura, count=en_deficit))
 
@@ -273,6 +275,7 @@ def plot_coverage(
             m.pill(x_pil, yy, texto, colores[e], ha='right', size=tam - 0.8, on=eje)
 
         mal = 'deficit' in estados
+        estado = 'deficit' if mal else 'velocity' if 'velocity' in estados else 'ok'
         _side(m, t("coverage.global", lang), [(f"{cobertura:.0f}", "%")],
               [t("coverage.of_required", lang, measured=thousands(medido),
                  required=thousands(requerido))],
@@ -282,8 +285,7 @@ def plot_coverage(
                 f"{thousands(faltante)} m³/min" if mal else "–"),
                (t("coverage.over_row", lang), str(estados.count('over'))),
                (t("coverage.status", lang),
-                (t("coverage.deficit" if mal else "coverage.ok", lang),
-                 colores['deficit' if mal else 'ok']))])
+                (t(f"coverage.{estado}", lang), colores[estado]))])
 
     cita = zonas[0].regulation_ref if zonas else ""
     rotulo = [t("coverage.eyebrow", lang)] + ([_short(cita)] if cita else [])
@@ -671,6 +673,9 @@ def plot_balance_by_year(
                  for i, a in enumerate(anchos)]
         centros = [i + dict(left=a / 2, right=-a / 2, center=0.0)[lado]
                    for i, (a, lado) in enumerate(zip(anchos, lados))]
+        # lo que baja un valor rotulado bajo su punto, en % del eje
+        alto_pt = eje_p.get_position().height * eje_p.figure.get_figheight() * 72
+        caida = (5 + 1.3 * 6.2) * k * (techo - piso) / alto_pt
         puestos: list = []
         for i in dict.fromkeys(bajo[:1] + [menor, mayor, n - 1, 0] + bajo + xs):
             if all(abs(centros[i] - centros[j]) >= (anchos[i] + anchos[j]) / 2 for j in puestos):
@@ -678,7 +683,8 @@ def plot_balance_by_year(
                 en_deficit = i in bajo
                 vecinos = [cobertura[j] for j in (i - 1, i + 1) if 0 <= j < n]
                 # bajo el punto si la línea sube hacia los vecinos o el año está en déficit
-                abajo = en_deficit or (vecinos and cobertura[i] < sum(vecinos) / len(vecinos) - 0.5)
+                abajo = en_deficit or (vecinos and cobertura[i] < sum(vecinos) / len(vecinos) - 0.5
+                                       and not 100 <= cobertura[i] < 100 + caida)  # ni sobre el 100 %
                 _stroke(eje_p.annotate(
                     textos[i], (i, cobertura[i]), xytext=(0, (-5 if abajo else 5) * k),
                     textcoords='offset points', ha=lados[i], va='top' if abajo else 'bottom',

@@ -4,7 +4,7 @@ No calculation logic: this module reads tables (CSV or Excel), builds API
 structs with `ventpy.tables`, calls the core and formats results.
 Exit codes: 0 ok, 1 input error, 2 unreliable result.
 """
-import argparse, csv, enum, functools, io, sys, unicodedata
+import argparse, csv, enum, functools, io, os, re, sys, unicodedata
 import ventpy
 from . import tables
 from ._schema import (
@@ -99,6 +99,9 @@ def _column_types():
     return types
 
 
+_THOUSANDS = re.compile(r"[+-]?\d{1,3}(\.\d{3})+(,\d*)?")
+
+
 def _cell(kind, text, decimal_comma):
     if kind is bool:
         if _plain(text) in _TRUE:
@@ -108,7 +111,10 @@ def _cell(kind, text, decimal_comma):
         raise ValueError(f"'{text}' is not true or false")
     if kind in (int, float):
         number_text = text
-        if decimal_comma and "," in text:   # Excel en español: 1.234,5
+        if decimal_comma:   # Excel en español: 1.234,5 y 4.200 (punto de miles)
+            if "." in text and not _THOUSANDS.fullmatch(text):
+                raise ValueError(f"'{text}': with ';' as separator the decimal mark is "
+                                 "the comma (12,5) and the point only groups thousands")
             number_text = text.replace(".", "").replace(",", ".")
         try:
             number = float(number_text)
@@ -129,7 +135,10 @@ def _raw_rows(path):
         raise ValueError(
             f"{path}: VentPy 0.5 reads tables (CSV or Excel), not JSON. "
             "Each column is a field of the input; see the documentation of the subcommand.")
-    if lower.endswith((".xlsx", ".xlsm", ".xls")):
+    if lower.endswith(".xls"):
+        raise ValueError(f"{path}: the old .xls format is not read; save the sheet as .xlsx "
+                         "or CSV")
+    if lower.endswith((".xlsx", ".xlsm")):
         try:
             import pandas
             frame = pandas.read_excel(path, dtype=str, keep_default_na=False)
@@ -137,11 +146,15 @@ def _raw_rows(path):
             raise ValueError(
                 f"{path}: reading Excel needs pandas and openpyxl "
                 "(pip install pandas openpyxl); or save the sheet as CSV") from None
+        except OSError:
+            raise
+        except Exception as exc:   # archivo dañado o que no es Excel
+            raise ValueError(f"{path}: it cannot be read as an Excel workbook ({exc})") from None
         twice = sorted({str(c).rsplit(".", 1)[0] for c in frame.columns
                         if str(c).rsplit(".", 1)[-1].isdigit()} & set(map(str, frame.columns)))
         if twice:   # pandas renombra la repetida a «nombre.1»
             raise ValueError(f"{path}: the column '{twice[0]}' is in the header twice")
-        return frame.to_dict("records"), False
+        return list(enumerate(frame.to_dict("records"), start=2)), False
     with open(path, "rb") as f:
         raw = f.read()
     try:
@@ -160,10 +173,13 @@ def _raw_rows(path):
     if twice:   # DictReader se quedaría con la última en silencio
         raise ValueError(f"{path}: the column '{twice[0]}' is in the header twice")
     rows = []
-    for line, row in enumerate(reader, start=2):
+    for row in reader:
+        line = reader.line_num   # línea del archivo: DictReader salta las vacías
         if None in row:
             raise ValueError(f"{path}, line {line}: the row has more cells than the header")
-        rows.append(row)
+        if None in row.values():
+            raise ValueError(f"{path}, line {line}: the row has fewer cells than the header")
+        rows.append((line, row))
     return rows, delimiter == ";"
 
 
@@ -172,7 +188,7 @@ def _read_table(path):
     raw, decimal_comma = _raw_rows(path)
     types = _column_types()
     rows = []
-    for line, row in enumerate(raw, start=2):
+    for line, row in raw:
         cells = {str(k).strip(): ("" if v is None else str(v).strip()) for k, v in row.items()}
         if not any(cells.values()):
             continue   # fila vacía
@@ -304,7 +320,7 @@ def _print_coverage_table(report):
     print(f"TOTAL REQUIRED  : {report['q_required_total_m3min']:.2f} m3/min")
     print(f"TOTAL MEASURED  : {report['q_measured_total_m3min']:.2f} m3/min")
     print(f"GLOBAL COVERAGE : {report['coverage_ratio'] * 100.0:.1f} %")
-    print(f"TOTAL DEFICIT   : {report['deficit_total_m3min']:.2f} m3/min")
+    print(f"GLOBAL DEFICIT  : {report['deficit_total_m3min']:.2f} m3/min")
     print(
         f"global_compliant={report['global_compliant']}  "
         f"all_zones_compliant={report['all_zones_compliant']}  "
@@ -489,9 +505,12 @@ def cmd_fan_design(args):
     params.speed_rpm = args.speed or 0.0
     if args.motors:
         params.motors_kw = _motors(args.motors)
+    site_air = args.altitude_masl is not None or args.dry_bulb_temp_c is not None
+    if args.density is not None and site_air:
+        raise ValueError("give --density or --altitude-masl/--dry-bulb-temp-c, not both")
     if args.density is not None:
         params.air_density_kg_m3 = args.density
-    elif args.altitude_masl is not None or args.dry_bulb_temp_c is not None:
+    elif site_air:
         default = ventpy.AtmosphericParams()
         params.air_density_kg_m3 = ventpy.calculate_density_kg_m3(
             args.altitude_masl if args.altitude_masl is not None else default.altitude_masl,
@@ -499,9 +518,14 @@ def cmd_fan_design(args):
             else default.dry_bulb_temp_c)
     result = ventpy.FanCalculator.design(family, args.flow, args.pressure, params)
     _print_fan_design(result, len(family))
+    # al aire del sitio, como el gráfico y el punto de trabajo (P y potencia ∝ ρ)
+    rho = result.air_density_kg_m3
     _write_table(args.out, [
-        {"fan_id": c.fan_id, "q_m3min": p.q_m3min, "pressure_pa": p.pressure_pa,
-         "efficiency": p.efficiency or None, "power_kw": p.power_kw or None}
+        {"fan_id": c.fan_id, "q_m3min": p.q_m3min,
+         "pressure_pa": p.pressure_pa * rho / c.rated_density_kg_m3,
+         "efficiency": p.efficiency or None,
+         "power_kw": p.power_kw * rho / c.rated_density_kg_m3 or None,
+         "air_density_kg_m3": rho}
         for c in result.curves for p in c.points])
     if args.plot:
         try:
@@ -674,6 +698,17 @@ def _warn_old_names(argv):
         _deprecated("'--norma'", "'--standard'")
 
 
+def _check_output(path, option, extensions):
+    """Checks an output name before the calculation, so a bad name prints no report."""
+    if not path:
+        return
+    if not path.lower().endswith(extensions):
+        raise ValueError(f"{option} {path}: use a {' or '.join(extensions)} name")
+    folder = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(folder):
+        raise ValueError(f"{option} {path}: the folder {folder} does not exist")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     # Warnings carry symbols (ΔT) that a redirected Windows console (cp1252) cannot encode.
@@ -693,6 +728,8 @@ def main(argv=None):
     _warn_old_names(argv)
 
     try:
+        _check_output(getattr(args, "out", None), "--out", (".csv", ".xlsx"))
+        _check_output(getattr(args, "plot", None), "--plot", (".png", ".svg", ".pdf"))
         return args.func(args)
     except (ValueError, OSError, TypeError, csv.Error) as exc:
         # ValueError: columnas o valores inválidos, o excepciones del núcleo C++

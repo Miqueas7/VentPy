@@ -580,11 +580,12 @@ def plot_fan_design(
             ancho = max(m.measure(lectura, 8.0),
                         m.measure(t("fan_design.duty_point", lang), 9.2, weight='bold')
                         ) / ew * x_max
-            q_cruce = 60 * math.sqrt(0.9 * techo / r)
+            # la lectura ocupa de 0.985 a ~0.8 del techo: a la derecha la curva del sistema
+            # está más a la izquierda abajo, a la izquierda lo está arriba
             holgura = 0.04 * x_max + ancho / 2
-            cx = q_cruce + holgura
+            cx = 60 * math.sqrt(techo / r) + holgura
             if cx + ancho / 2 > x_max:
-                cx = max(ancho / 2, q_cruce - holgura)
+                cx = max(ancho / 2, 60 * math.sqrt(0.78 * techo / r) - holgura)
         q_sis, p_sis = _system_points(r, q_fin, num_points)
         eje.plot(q_sis, p_sis, color=color_sistema, linewidth=1.6 * k, linestyle=(0, (4, 2)),
                  label=t("fan.system", lang, r=r), zorder=3.2)
@@ -618,7 +619,9 @@ def plot_fan_design(
                  markerfacecolor=color_punto, markeredgecolor=fondo, markeredgewidth=1.6 * k,
                  zorder=6, label=t("fan_design.duty_point", lang))
         if reporte:   # solo el nombre: las cifras van en el panel lateral
-            a_la_izquierda = q_d > 0.5 * x_max
+            # a la derecha del punto, a su altura, no pasa ninguna curva: la del ventilador
+            # baja y la del sistema sube; a la izquierda cruzan las otras curvas de la familia
+            a_la_izquierda = q_d > 0.72 * x_max
             m.tag(eje, t("fan_design.duty_point", lang), (q_d, p_d), color_punto,
                   offset=(-13 if a_la_izquierda else 13, 0),
                   ha='right' if a_la_izquierda else 'left', size=6.6)

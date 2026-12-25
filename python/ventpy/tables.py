@@ -154,6 +154,12 @@ def _inputs(rows, fleet, key, what):
         if any(_value(row.get(key)) is None for row in rows):
             raise ValueError(
                 f"a fleet table needs a '{key}' column in the {what} table")
+        names = [row[key] for row in rows]
+        twice = next((n for n in names if names.count(n) > 1), None)
+        if twice is not None:   # cada fila repetida recibiría la flota entera
+            raise ValueError(
+                f"{key} '{twice}' is repeated in the {what} table: with a fleet table "
+                f"each row needs its own {key}")
         _check_columns(fleet_rows, _s._ALLOWED_DIESEL_EQUIPMENT | {key}, {}, "fleet")
         fleets = _group(fleet_rows, key, "fleet rows", {row[key] for row in rows})
 
@@ -259,6 +265,8 @@ def fan_family_from_table(rows, diameter_m=None, speed_rpm=None, rated_density_k
             family.append(fan_curve_from_table(group, fan_id, rated_density_kg_m3,
                                                diameter_m, speed_rpm))
         except ValueError as exc:
+            if f"fan '{fan_id}'" in str(exc):   # el núcleo ya nombra el ventilador
+                raise
             raise ValueError(f"fan '{fan_id}': {exc}") from None
     return family
 

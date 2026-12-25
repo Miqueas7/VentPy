@@ -18,6 +18,8 @@ import ventpy
 from ventpy import tables
 
 HERE = Path(__file__).resolve().parent
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")  # the curve name carries a degree sign
 
 
 def read(name):

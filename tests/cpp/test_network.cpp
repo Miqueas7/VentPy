@@ -290,3 +290,17 @@ TEST(RedIntegracion, VelocidadPorRamalSigueLaNormaConfigurada) {
     EXPECT_NE(chile.branches[1].warnings[0].find("DS 132, Art. 138"), std::string::npos);
     EXPECT_EQ(chile.branches[1].warnings[0].find("248"), std::string::npos);
 }
+
+// Sin presión de ventilador en ningún ramal la red no tiene quién mueva el
+// aire: los caudales salen casi nulos y el resultado lo advierte.
+TEST(RedTopologia, SinVentiladorAdvierte) {
+    auto d = red_a();
+    d.branches[0].fan_pressure_pa = 0.0;
+    AtmosphericParams atm;
+    const auto r = NetworkSolver::solve(d, atm);
+    bool avisa = false;
+    for (const auto& w : r.warnings) avisa = avisa || w.find("no fan pressure") != std::string::npos;
+    EXPECT_TRUE(avisa);
+    for (const auto& w : NetworkSolver::solve(red_a(), atm).warnings)
+        EXPECT_EQ(w.find("no fan pressure"), std::string::npos);
+}

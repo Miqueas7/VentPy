@@ -225,6 +225,15 @@ public:
             result.warnings.push_back(oss.str());
         }
 
+        bool any_fan = false;
+        for (const auto& b : result.branches) any_fan = any_fan || b.fan_pressure_pa > 0.0;
+        if (!any_fan) {
+            result.warnings.push_back(
+                "The network has no fan pressure in any branch: nothing drives "
+                "the air and the airflows come out close to zero (give "
+                "fan_pressure_pa in the branch of the fan).");
+        }
+
         // --- Volcado a resultado (Q y ΔP con signo; crudos) ---
         for (size_t i = 0; i < edges.size(); ++i) {
             result.branches[i].q_m3min = q[i] * 60.0;

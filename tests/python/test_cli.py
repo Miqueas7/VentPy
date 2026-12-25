@@ -181,6 +181,7 @@ def test_coverage_reads_zones_and_stations(tmp_path, capsys):
     esperado = tables.coverage_table(_ZONAS, _ESTACIONES)
     assert code == 2   # una zona no cumple
     assert "ZONE" in out and "GLOBAL COVERAGE" in out
+    assert "GLOBAL DEFICIT  :" in out  # the mine as a whole (lit. f); zone deficits go in the warnings
     leidas = _read(salida)
     assert [f["zone_name"] for f in leidas] == [f["zone_name"] for f in esperado]
     assert [f["status"] for f in leidas] == [f["status"] for f in esperado]
@@ -302,10 +303,11 @@ def test_fan_design_prints_size_speed_and_motor(tmp_path, capsys):
     assert "A-30" in out and "1.1892" in out and "1189" in out and "250" in out
     filas = _read(salida)
     assert {f["fan_id"] for f in filas} == {"A-25", "A-30"}
-    # las curvas escaladas vuelven a leerse como una familia
+    # las curvas escaladas vuelven a leerse como una familia, a su densidad
     familia = tables.fan_family_from_table(
-        [{k: (float(v) if v else None) if k != "fan_id" else v for k, v in f.items()}
-         for f in filas])
+        [{k: (float(v) if v else None) if k != "fan_id" else v for k, v in f.items()
+          if k != "air_density_kg_m3"} for f in filas],
+        rated_density_kg_m3=float(filas[0]["air_density_kg_m3"]))
     assert ventpy.FanCalculator.pressure_at(familia[1], 3600.0, 1.2) == pytest.approx(2800.0)
 
 
@@ -432,3 +434,89 @@ def test_a_repeated_column_in_excel_is_an_error(tmp_path, capsys):
         libro, index=False)
     code, _, err = _run(capsys, ["demand", str(libro)])
     assert code == 1 and "'blasting_params.explosive_kg' is in the header twice" in err
+
+
+# --- revisión del probador (0.5.0) ------------------------------------------------
+
+def test_semicolon_csv_reads_the_thousands_point(tmp_path, capsys):
+    """Excel en español con formato de miles: 4.200 es 4200, no 4,2."""
+    archivo = tmp_path / "miles.csv"
+    archivo.write_text("scenario;zone_type;num_workers;altitude_masl\n"
+                       "S1;Stope;15;4.200\nS2;Stope;15;4200\nS3;Stope;15;4.200,0\n",
+                       encoding="utf-8")
+    salida = tmp_path / "r.csv"
+    assert cli.main(["demand", str(archivo), "--out", str(salida)]) == 0
+    assert [float(f["q_personnel_m3min"]) for f in _read(salida)] == [90.0, 90.0, 90.0]
+
+
+def test_semicolon_csv_rejects_a_decimal_point(tmp_path, capsys):
+    archivo = tmp_path / "punto.csv"
+    archivo.write_text("scenario;zone_type;num_workers;face_area_m2\nS1;Stope;15;12.5\n",
+                       encoding="utf-8")
+    code, _, err = _run(capsys, ["demand", str(archivo)])
+    assert code == 1 and "line 2" in err and "comma" in err
+
+
+def test_blank_lines_keep_the_line_number_of_the_file(tmp_path, capsys):
+    archivo = tmp_path / "blanco.csv"
+    archivo.write_text("scenario,zone_type,num_workers\nA,Stope,10\n\n\nB,Stope,diez\n",
+                       encoding="utf-8")
+    code, _, err = _run(capsys, ["demand", str(archivo)])
+    assert code == 1 and "line 5" in err
+
+
+def test_a_row_shorter_than_the_header_is_an_error(tmp_path, capsys):
+    archivo = tmp_path / "corta.csv"
+    archivo.write_text("scenario,zone_type,num_workers\nA,Stope\n", encoding="utf-8")
+    code, _, err = _run(capsys, ["demand", str(archivo)])
+    assert code == 1 and "line 2" in err and "fewer cells" in err
+
+
+def test_an_old_xls_or_a_broken_xlsx_names_the_file(tmp_path, capsys):
+    viejo = tmp_path / "viejo.xls"
+    viejo.write_bytes(b"no es excel")
+    code, _, err = _run(capsys, ["demand", str(viejo)])
+    assert code == 1 and "viejo.xls" in err and ".xlsx" in err
+    roto = tmp_path / "roto.xlsx"
+    roto.write_bytes(b"no es excel")
+    code, _, err = _run(capsys, ["demand", str(roto)])
+    assert code == 1 and "roto.xlsx" in err
+
+
+def test_zone_type_ignores_capitals(tmp_path, capsys):
+    archivo = _csv(tmp_path, "e.csv", [{"scenario": "A", "zone_type": "developmentface",
+                                        "num_workers": 10}])
+    assert cli.main(["demand", archivo]) == 0
+
+
+@pytest.mark.parametrize("nombre", ["r.txt", "falta/r.csv"])
+def test_a_bad_out_path_stops_before_the_report(tmp_path, capsys, nombre):
+    archivo = _csv(tmp_path, "e.csv", [_FRENTE])
+    code, out, err = _run(capsys, ["demand", archivo, "--out", str(tmp_path / nombre)])
+    assert code == 1 and out == "" and "--out" in err
+
+
+def test_fan_design_bad_plot_name_stops_before_the_report(tmp_path, capsys):
+    salida = tmp_path / "curvas.csv"
+    code, out, err = _run(capsys, _diseno_argv(tmp_path, "--plot", str(tmp_path / "g.xyz"),
+                                               "--out", str(salida)))
+    assert code == 1 and out == "" and "--plot" in err and not salida.exists()
+
+
+def test_fan_design_density_and_altitude_together_is_an_error(tmp_path, capsys):
+    code, _, err = _run(capsys, _diseno_argv(tmp_path, "--density", "1.0",
+                                             "--altitude-masl", "4200"))
+    assert code == 1 and "not both" in err
+
+
+def test_fan_design_out_is_at_the_air_of_the_site(tmp_path, capsys):
+    salida = tmp_path / "curvas.csv"
+    assert cli.main(_diseno_argv(tmp_path, "--density", "0.9", "--out", str(salida))) == 0
+    filas = [f for f in _read(salida) if f["fan_id"] == "A-30"]
+    assert all(float(f["air_density_kg_m3"]) == 0.9 for f in filas)
+    q = [float(f["q_m3min"]) for f in filas]
+    p = [float(f["pressure_pa"]) for f in filas]
+    # el punto de trabajo (3600 m³/min, 2800 Pa al aire del sitio) está sobre la curva guardada
+    i = next(k for k in range(len(q) - 1) if q[k] <= 3600 <= q[k + 1])
+    p_3600 = p[i] + (p[i + 1] - p[i]) * (3600 - q[i]) / (q[i + 1] - q[i])
+    assert p_3600 == pytest.approx(2800.0, rel=1e-3)
