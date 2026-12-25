@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (351 pruebas en C++ y 1256 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (351 pruebas en C++ y 1272 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. También cambian tres valores por defecto: la supresión de polvo con agua solo cuenta si se declara en `DustParams.water_suppression` (antes venía activa, al 70 %); el caudal por velocidad mínima usa la velocidad de la norma y no un valor de ingeniería por tipo de labor; y el piso térmico de 30 m/min se mantiene sobre 29 °C. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -129,7 +129,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Diez ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit, un ventilador acoplado a una red, dimensionamiento de ducto, los 22 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas y diseño de ventilador por semejanza.
+Diez ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit, un ventilador acoplado a una red, dimensionamiento de ducto, los 22 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire de un plan de minado) y diseño de ventilador por semejanza.
 
 ## Cálculo por tablas
 
@@ -150,7 +150,7 @@ result = tables.demand_table(scenarios, standard="peru")
 print(result[["scenario", "governing_factor", "q_total_m3min"]])
 ```
 
-Una columna desconocida o una fila inválida detiene la corrida antes de calcular, y el error lista las filas por número. `coverage_table` y `network_table` funcionan igual; ver [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
+Una columna desconocida o una fila inválida detiene la corrida antes de calcular, y el error lista las filas por número. `coverage_table`, `network_table` y `balance_table` (el plan de minado año por año, con el primer año en déficit) funcionan igual; ver [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
 
 Desde la 0.5.0 los avisos, los errores y la CLI de VentPy están solo en inglés; los nombres oficiales de las normas no se traducen. Las equivalencias están en [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 

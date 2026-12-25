@@ -520,3 +520,43 @@ def test_fan_design_out_is_at_the_air_of_the_site(tmp_path, capsys):
     i = next(k for k in range(len(q) - 1) if q[k] <= 3600 <= q[k + 1])
     p_3600 = p[i] + (p[i + 1] - p[i]) * (3600 - q[i]) / (q[i + 1] - q[i])
     assert p_3600 == pytest.approx(2800.0, rel=1e-3)
+
+
+_LOM = [
+    {"year": 2027, "zone_type": "DevelopmentFace", "num_workers": 20, "altitude_masl": 4200,
+     "q_supplied_m3min": 5000},
+    {"year": 2028, "zone_type": "DevelopmentFace", "num_workers": 40, "altitude_masl": 4200,
+     "q_supplied_m3min": 200},
+]
+
+
+def test_balance_prints_the_years_the_first_deficit_and_the_projection_label(tmp_path, capsys):
+    pytest.importorskip("matplotlib")
+    archivo = _csv(tmp_path, "lom.csv", _LOM)
+    salida, grafico = tmp_path / "b.csv", tmp_path / "b.png"
+    code, out, err = _run(capsys, ["balance", archivo, "--out", str(salida),
+                                   "--plot", str(grafico)])
+    assert code == 0, err   # a projection, not a verdict
+    assert "PROJECTION (engineering criterion)" in out
+    assert "FIRST DEFICIT YEAR: 2028" in out
+    assert "compliant" not in out.lower()
+    leidas = _read(salida)
+    esperado = tables.balance_table(_LOM)
+    assert [int(f["year"]) for f in leidas] == [2027, 2028]
+    assert [float(f["q_required_m3min"]) for f in leidas] == pytest.approx(
+        [f["q_required_m3min"] for f in esperado])
+    assert grafico.stat().st_size > 0
+
+
+def test_balance_without_deficit_says_none(tmp_path, capsys):
+    archivo = _csv(tmp_path, "lom.csv", _LOM[:1])
+    code, out, _ = _run(capsys, ["balance", archivo])
+    assert code == 0
+    assert "FIRST DEFICIT YEAR: none" in out
+
+
+def test_balance_with_a_date_instead_of_a_year_is_an_input_error(tmp_path, capsys):
+    archivo = _csv(tmp_path, "lom.csv", [{**_LOM[0], "year": "01/15/2027"}])
+    code, _, err = _run(capsys, ["balance", archivo])
+    assert code == 1
+    assert "year" in err and "2027" in err

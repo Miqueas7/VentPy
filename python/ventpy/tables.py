@@ -25,7 +25,8 @@ from . import _schema as _s
 
 __all__ = [
     "demand_table", "fleet_from_table", "fan_curve_from_table", "fan_family_from_table",
-    "network_from_table", "network_table", "coverage_table",
+    "network_from_table", "network_table", "coverage_table", "balance_table",
+    "first_deficit_year",
 ]
 
 _MAX_LISTED = 20
@@ -43,7 +44,11 @@ _INPUT_NESTED = {
 _INPUT_FLAT = _s._ALLOWED_INPUT - set(_INPUT_NESTED) - {"diesel_fleet"}
 _BRANCH_NESTED = {"airway": _s._ALLOWED_AIRWAY - {"singularities"}}
 _BRANCH_FLAT = _s._ALLOWED_BRANCH - {"airway"}
-_PARENT = {"scenario": "scenarios", "branch_id": "branches", "zone_name": "zones"}
+_PARENT = {"scenario": "scenarios", "branch_id": "branches", "zone_name": "zones",
+           "year": "years"}
+# Columna propia de cada tabla, además de la clave (una mina, una norma: solo los
+# escenarios llevan norma por fila).
+_OWN_COLUMN = {"zones": "q_measured_m3min", "years": "q_supplied_m3min"}
 
 
 def _records(table):
@@ -145,8 +150,7 @@ def _flat(report):
 
 def _inputs(rows, fleet, key, what):
     """Rows + optional fleet table -> list of (VentilationInput, row)."""
-    # a survey belongs to one mine: only the scenarios table takes a standard per row
-    extra = {key} | ({"q_measured_m3min"} if what == "zones" else {"standard"})
+    extra = {key, _OWN_COLUMN.get(what, "standard")}
     _check_columns(rows, _INPUT_FLAT | extra, _INPUT_NESTED, what)
     fleets = {}
     if fleet is not None:
@@ -164,7 +168,7 @@ def _inputs(rows, fleet, key, what):
         fleets = _group(fleet_rows, key, "fleet rows", {row[key] for row in rows})
 
     def build(row):
-        data = _nest(row, skip=(key, "standard", "q_measured_m3min"))
+        data = _nest(row, skip=(key, "standard", *_OWN_COLUMN.values()))
         if _value(row.get(key)) in fleets:
             data["diesel_fleet"] = [_nest(item) for item in fleets[row[key]]]
         return _s._build_ventilation_input(data)
@@ -377,3 +381,84 @@ def _coverage(zones, stations, standard, params, fleet):
         surveys, _s._standard(standard),
         _struct(params, _s._build_coverage_params, ventpy.CoverageParams))
     return [_flat(_s._zone_coverage_report(zone)) for zone in result.zones], make, result
+
+
+def _year(raw):
+    """Cell -> whole year (2027). A date is an error: the plan goes year by year."""
+    value = _value(raw)
+    if isinstance(value, str):
+        try:
+            value = float(value.strip())
+        except ValueError:
+            value = None            # 01/15/2027, 2027-01-15
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not float(value).is_integer():
+        raise ValueError(f"year must be a whole year such as 2027 (got {raw!r}): "
+                         "the balance goes year by year, not by date")
+    return int(value)
+
+
+def _supplied(raw):
+    value = _value(raw)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise ValueError(f"q_supplied_m3min must be a number >= 0 (got {raw!r}): the "
+                         "airflow the fans supply that year")
+    return float(value)
+
+
+def _balance(years, fleet, standard):
+    """(output rows ordered by year, table constructor) of `balance_table`."""
+    rows, make = _records(years)
+    rows = _per_row(rows, lambda row: {**row, "year": _year(row.get("year")),
+                                       "q_supplied_m3min": _supplied(row.get("q_supplied_m3min"))})
+    names = [row["year"] for row in rows]
+    twice = next((y for y in names if names.count(y) > 1), None)
+    if twice is not None:
+        raise ValueError(f"year {twice} is repeated in the years table: one row per year")
+    if fleet is not None:
+        fleet_rows, _ = _records(fleet)
+        fleet = _per_row(fleet_rows, lambda row: {**row, "year": _year(row.get("year"))})
+    inputs = _inputs(rows, fleet, "year", "years")
+    governor = ventpy.VentilationGovernor(_s._standard(standard))
+    results = _per_row(inputs, governor.calculate_total_demand)
+    out = []
+    for row, result in sorted(zip(rows, results), key=lambda pair: pair[0]["year"]):
+        required, supplied = result.q_total_m3min, row["q_supplied_m3min"]
+        out.append({
+            "year": row["year"],
+            "q_required_m3min": required,
+            "q_supplied_m3min": supplied,
+            "coverage_pct": 100.0 * supplied / required,
+            "difference_m3min": supplied - required,
+            "in_deficit": supplied < required,
+            "governing_factor": result.governing_factor,
+            "warnings": " | ".join(result.warnings),
+        })
+    return out, make
+
+
+def balance_table(years, fleet=None, standard="peru"):
+    """Projected airflow balance of the mine plan, one row per year.
+
+    `years` has a `year` column (a whole year such as 2027, once each), a
+    `q_supplied_m3min` column (the airflow the fans supply that year, from the
+    network model or the design) and the VentilationInput columns of that
+    year. `fleet` is a table with a `year` column and the DieselEquipment
+    columns: each row is one machine of that year. One standard for the whole
+    plan.
+
+    Returns, ordered by year: `year`, `q_required_m3min` (the total demand),
+    `q_supplied_m3min`, `coverage_pct`, `difference_m3min` (supplied minus
+    required), `in_deficit`, `governing_factor` and `warnings`. It is a
+    projection (engineering criterion), not a compliance verdict for years
+    to come; `first_deficit_year` gives the first year in deficit.
+    """
+    out, make = _balance(years, fleet, standard)
+    return make(out)
+
+
+def first_deficit_year(balance):
+    """First year in deficit of a `balance_table` result, or None."""
+    rows, _ = _records(balance)
+    return next((int(row["year"]) for row in sorted(rows, key=lambda r: r["year"])
+                 if row["in_deficit"]), None)

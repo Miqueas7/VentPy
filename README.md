@@ -71,7 +71,7 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (351 C++ tests and 1256 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (351 C++ tests and 1272 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
 > **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. Three defaults changed as well: dust suppression with water only counts when `DustParams.water_suppression` is set (it was on, at 70 %); the airflow for minimum velocity uses the velocity of the standard, not an engineering value by type of working; and the 30 m/min thermal floor is kept above 29 °C. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -129,7 +129,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Ten worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit, a fan coupled to a network, duct sizing, the 22 charts, validation against independent references, a complete synthetic mine, batch calculation from tables and fan design by similarity.
+Ten worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit, a fan coupled to a network, duct sizing, the 22 charts, validation against independent references, a complete synthetic mine, batch calculation from tables (with the airflow balance of a mine plan) and fan design by similarity.
 
 ## Batch calculation from tables
 
@@ -150,7 +150,7 @@ result = tables.demand_table(scenarios, standard="peru")
 print(result[["scenario", "governing_factor", "q_total_m3min"]])
 ```
 
-An unknown column or an invalid row stops the run before any calculation, and the error lists the rows by number. `coverage_table` and `network_table` work the same way; see [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
+An unknown column or an invalid row stops the run before any calculation, and the error lists the rows by number. `coverage_table`, `network_table` and `balance_table` (the mine plan year by year, with the first year in deficit) work the same way; see [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
 
 Since 0.5.0 the warnings, the errors and the CLI of VentPy are in English only; the official names of the standards are not translated. The Spanish equivalents are in [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 

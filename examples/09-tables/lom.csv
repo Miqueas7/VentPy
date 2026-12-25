@@ -1,0 +1,6 @@
+year,zone_type,num_workers,altitude_masl,face_area_m2,q_supplied_m3min
+2027,Stope,10,3900,20,900
+2028,Stope,12,3900,20,900
+2029,Stope,14,3900,20,900
+2030,Stope,16,3900,20,1400
+2031,Stope,18,3900,20,1400

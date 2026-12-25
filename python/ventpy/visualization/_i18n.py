@@ -304,6 +304,11 @@ _ROWS = [
      "Caudal suministrado frente al requerido, en m³/min, y cobertura en %"),
     ("balance.cite", "Coverage = supplied airflow / required airflow × 100",
      "Cobertura = caudal suministrado / caudal requerido × 100"),
+    ("balance.projection_cite",
+     "Projection (engineering criterion): required airflow by VentPy ({standard}); "
+     "supplied airflow as given in the table",
+     "Proyección (criterio de ingeniería): caudal requerido por VentPy ({standard}); "
+     "caudal suministrado según la tabla"),
     ("balance.first_deficit", "First year in deficit", "Primer año en déficit"),
     ("balance.min_margin", "Minimum margin", "Margen mínimo"),
     ("balance.coverage_line", "coverage {percent:.0f} %", "cobertura {percent:.0f} %"),

@@ -161,6 +161,21 @@ An unknown column or an invalid row stops the run before any calculation, and
 the error lists the rows by number. See
 [`examples/09-tables`](examples/09-tables/).
 
+### Projected airflow balance of the mine plan
+
+- `tables.balance_table(years, fleet=None, standard="peru")`: one row per year
+  of the mine plan, with the demand of that year against the airflow the fans
+  supply (`q_supplied_m3min`): `q_required_m3min`, `coverage_pct`,
+  `difference_m3min` and `in_deficit`, ordered by year.
+  `tables.first_deficit_year` gives the first year in deficit.
+- `ventpy balance years.csv [--fleet F] [--plot balance.png]` prints the table,
+  `FIRST DEFICIT YEAR` and draws `plot_balance_by_year`.
+- It is a projection (engineering criterion), labelled as such; it never says
+  compliant for the years to come, and it always ends with exit 0.
+- The year is a whole number (2027): a date is an error. One standard for the
+  whole plan, and each year once.
+- [`examples/09-tables`](examples/09-tables/) has a five-year plan.
+
 ### The command line reads tables
 
 The CLI input is a CSV or Excel table, one row per scenario, zone, branch or

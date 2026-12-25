@@ -290,3 +290,78 @@ def test_an_explicit_zero_efficiency_says_it_counts_as_not_given():
              {"fan_id": "A", "q_m3min": 1200, "pressure_pa": 1800, "efficiency": 0.7}]
     with pytest.raises(ValueError, match="a 0 counts as not given"):
         tables.fan_family_from_table(filas)
+
+
+# --- P1: balance por año del plan de minado ---------------------------------
+LOM = [
+    {"year": 2028, "zone_type": "DevelopmentFace", "num_workers": 40, "altitude_masl": 4200.0,
+     "q_supplied_m3min": 200.0},
+    {"year": 2027, "zone_type": "DevelopmentFace", "num_workers": 20, "altitude_masl": 4200.0,
+     "q_supplied_m3min": 5000.0},
+    {"year": 2029, "zone_type": "DevelopmentFace", "num_workers": 60, "altitude_masl": 4200.0,
+     "q_supplied_m3min": 300.0},
+]
+LOM_FLEET = [{"year": 2029, "name": "Scoop", "horsepower": 150, "availability": 0.85,
+              "utilization": 0.70}]
+
+
+def test_balance_table_is_the_demand_of_each_year_against_the_supplied_airflow():
+    out = tables.balance_table(LOM, fleet=LOM_FLEET)
+    assert [r["year"] for r in out] == [2027, 2028, 2029]   # ordered by year
+    demand = tables.demand_table(
+        [{"scenario": r["year"], **{k: v for k, v in r.items()
+                                     if k not in ("year", "q_supplied_m3min")}}
+         for r in sorted(LOM, key=lambda r: r["year"])],
+        fleet=[{"scenario": 2029, **{k: v for k, v in LOM_FLEET[0].items() if k != "year"}}])
+    for row, d, src in zip(out, demand, sorted(LOM, key=lambda r: r["year"])):
+        assert row["q_required_m3min"] == pytest.approx(d["q_total_m3min"])
+        assert row["q_supplied_m3min"] == src["q_supplied_m3min"]
+        assert row["coverage_pct"] == pytest.approx(
+            100 * src["q_supplied_m3min"] / d["q_total_m3min"])
+        assert row["difference_m3min"] == pytest.approx(
+            src["q_supplied_m3min"] - d["q_total_m3min"])
+        assert row["in_deficit"] == (src["q_supplied_m3min"] < d["q_total_m3min"])
+        assert row["governing_factor"] == d["governing_factor"]
+    assert [r["in_deficit"] for r in out] == [False, True, True]
+
+
+def test_balance_table_dataframe_in_dataframe_out():
+    df = tables.balance_table(pd.DataFrame(LOM))
+    assert isinstance(df, pd.DataFrame)
+    assert list(df["year"]) == [2027, 2028, 2029]
+
+
+@pytest.mark.parametrize("year", ["01/15/2027", "2027-01-15", 2027.5, None])
+def test_balance_year_must_be_a_whole_year_not_a_date(year):
+    with pytest.raises(ValueError, match=r"row 1: .*year"):
+        tables.balance_table([{**LOM[0], "year": year}])
+
+
+def test_balance_year_given_as_text_or_float_is_accepted():
+    out = tables.balance_table([{**LOM[0], "year": "2028"}, {**LOM[1], "year": 2027.0}])
+    assert [r["year"] for r in out] == [2027, 2028]
+
+
+def test_balance_repeated_year_is_an_error():
+    with pytest.raises(ValueError, match="year 2028 is repeated"):
+        tables.balance_table([LOM[0], LOM[0]])
+
+
+@pytest.mark.parametrize("q", [None, -5.0, "a lot"])
+def test_balance_needs_a_supplied_airflow_per_year(q):
+    with pytest.raises(ValueError, match=r"row 1: .*q_supplied_m3min"):
+        tables.balance_table([{**LOM[0], "q_supplied_m3min": q}])
+
+
+def test_balance_takes_one_standard_for_the_whole_plan():
+    with pytest.raises(ValueError, match="unknown column 'standard'"):
+        tables.balance_table([{**LOM[0], "standard": "chile"}])
+    chile = tables.balance_table(LOM, standard="chile")
+    peru = tables.balance_table(LOM)
+    assert chile[0]["q_required_m3min"] != peru[0]["q_required_m3min"]
+
+
+def test_first_deficit_year():
+    assert tables.first_deficit_year(tables.balance_table(LOM)) == 2028
+    assert tables.first_deficit_year(tables.balance_table(LOM[1:2])) is None
+    assert tables.first_deficit_year(tables.balance_table(pd.DataFrame(LOM))) == 2028

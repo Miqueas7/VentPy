@@ -79,8 +79,9 @@ def _nested_default(name):
 @functools.lru_cache(maxsize=None)
 def _column_types():
     """Column -> type, from the structs the tables are built with."""
+    # year as text: the tables layer turns 2027 into an int and says why a date is wrong
     types = {"scenario": _TEXT, "standard": _TEXT, "zone_name": _TEXT, "fan_id": _TEXT,
-             "q_measured_m3min": float}
+             "year": _TEXT, "q_measured_m3min": float, "q_supplied_m3min": float}
     roots = (ventpy.VentilationInput(), ventpy.DieselEquipment(), ventpy.AirflowStation(),
              ventpy.NetworkBranch(), ventpy.AirwaySingularity(), ventpy.FanCurvePoint())
     for root in roots:
@@ -434,6 +435,39 @@ def cmd_coverage(args):
     return 0 if result.compliant else 2
 
 
+def cmd_balance(args):
+    rows = tables.balance_table(_read_table(args.file), _optional_table(args.fleet),
+                                args.standard)
+    print(f"PROJECTION (engineering criterion), {args.standard} thresholds: "
+          "not a compliance verdict for the years to come")
+    header = (f"{'YEAR':<6} {'REQUIRED':>12} {'SUPPLIED':>12} {'COVERAGE %':>11} "
+              f"{'DIFFERENCE':>12}  GOVERNS")
+    print(header)
+    print("-" * len(header))
+    for row in rows:
+        print(f"{row['year']:<6} {row['q_required_m3min']:>12.2f} "
+              f"{row['q_supplied_m3min']:>12.2f} {row['coverage_pct']:>10.1f}% "
+              f"{row['difference_m3min']:>12.2f}  {row['governing_factor']}")
+    print()
+    first = tables.first_deficit_year(rows)
+    print(f"FIRST DEFICIT YEAR: {first if first is not None else 'none'}")
+    _print_warnings([f"{row['year']}: {row['warnings']}" for row in rows if row["warnings"]])
+    _write_table(args.out, rows)
+    if args.plot:
+        try:
+            from . import visualization as viz
+            from .visualization._i18n import t
+            fig, _ = viz.plot_balance_by_year(
+                [r["year"] for r in rows], [r["q_required_m3min"] for r in rows],
+                [r["q_supplied_m3min"] for r in rows],
+                style=getattr(viz.VentPyStyle, args.theme)(), lang=args.lang,
+                cite=t("balance.projection_cite", args.lang, standard=args.standard))
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        viz.savefig(args.plot, fig=fig)
+    return 0   # a projection: a deficit year is a finding, not an unreliable result
+
+
 def cmd_network(args):
     out, _, result = tables._network(
         _read_table(args.file), _optional_table(args.singularities),
@@ -582,7 +616,7 @@ def build_parser():
     )
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
-    commands = list(_OLD_NAMES) + ["fan-design"]
+    commands = list(_OLD_NAMES) + ["fan-design", "balance"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -685,6 +719,20 @@ def build_parser():
     design.add_argument("--lang", choices=("en", "es"), default="en",
                         help="Language of the chart (default: en)")
     design.set_defaults(func=cmd_fan_design)
+
+    balance = command("balance", "Projected airflow balance of the mine plan, year by year")
+    balance.add_argument("file", help="Years table: 'year' (e.g. 2027), 'q_supplied_m3min' "
+                                      "and the VentilationInput columns of that year")
+    balance.add_argument("--fleet", metavar="FILE",
+                         help="Fleet table: 'year' and the DieselEquipment columns")
+    _add_standard(balance, "Regulatory standard of the whole plan (default: peru)")
+    balance.add_argument("--plot", default=None, metavar="FILE",
+                         help="Save the chart of the balance by year (.png, .svg or .pdf)")
+    balance.add_argument("--theme", choices=("report", "editorial"), default="report",
+                         help="Chart theme (default: report)")
+    balance.add_argument("--lang", choices=("en", "es"), default="en",
+                         help="Language of the chart (default: en)")
+    balance.set_defaults(func=cmd_balance)
 
     return parser
 

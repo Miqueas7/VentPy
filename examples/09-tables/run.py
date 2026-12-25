@@ -63,4 +63,17 @@ if pd is not None:
     df = tables.demand_table(pd.read_csv(HERE / "scenarios.csv"),
                              fleet=pd.read_csv(HERE / "fleet.csv"))
     assert df["q_total_m3min"].tolist() == [r["q_total_m3min"] for r in result]
+
+# The mine plan year by year: the demand of each year against the airflow the fans
+# supply. A projection (engineering criterion), not a compliance verdict.
+balance = tables.balance_table(read("lom.csv"), fleet=read("lom_fleet.csv"))
+print()
+print(f"{'year':<6} {'required':>10} {'supplied':>10} {'coverage %':>11}")
+for row in balance:
+    print(f"{row['year']:<6} {row['q_required_m3min']:>10.0f} "
+          f"{row['q_supplied_m3min']:>10.0f} {row['coverage_pct']:>10.1f}%")
+print("first year in deficit:", tables.first_deficit_year(balance))
+# 2027: (10 x 5 + 250 HP x 0.80 x 0.70 x 3) x 1.15 = (50 + 420) x 1.15 -> 541.
+assert [r["q_required_m3min"] for r in balance] == [541.0, 653.0, 927.0, 1203.0, 1698.0]
+assert tables.first_deficit_year(balance) == 2029     # the new fan of 2030 is a year late
 print("OK")
