@@ -95,3 +95,25 @@ The script builds the 2 `ZoneSurvey` objects through the public API
 `ventpy.cli`. It ends in `assert` with exit 0 (it is a normal Python script,
 not the CLI): the `exit 2` documented above is a behavior of the `coverage`
 subcommand of the CLI, not of this script.
+
+## Trend of the gaugings
+
+`gaugings.csv` has ten monthly gaugings of the same mine (synthetic data):
+`date` (MM/DD/YYYY), `q_required_m3min`, `q_measured_m3min` and
+`q_fan_m3min`, the airflow at the fans. The end of `run.py` fits a
+least-squares line to the coverage (measured / required) and to the leakage
+((fan − measured) / fan) with `tables.trend_summary` and
+`tables.gauging_trend`:
+
+```
+coverage -13.9 points per year, fitted 100 % on 12/02/2026; leakage +6.0 points per year, over the 15 % allowance since 03/04/2026
+```
+
+The fitted coverage reaches 100 % two months after the last gauging, and
+the leakage has been above the 15 % the demand allows for since March. It is
+a projection (engineering criterion), with a 95 % prediction band: where the
+next gauging would fall. From the command line:
+
+```bash
+ventpy trend examples/03-coverage-survey/gaugings.csv --plot trend.png
+```

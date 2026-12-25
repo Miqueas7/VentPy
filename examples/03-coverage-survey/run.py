@@ -16,7 +16,10 @@ before it is accepted for operation.
 CLI equivalent (INTENTIONAL exit code 2, see the README of this example):
     ventpy coverage examples/03-coverage-survey/zones.csv
 """
+from pathlib import Path
+
 import ventpy
+from ventpy import tables
 
 
 def build_zone(name, num_workers, altitude_masl, q_measured_m3min):
@@ -78,3 +81,22 @@ assert face_n02.compliant is False
 
 print("OK: the mine is covered, but 'Face N-02' has a deficit of 66 m3/min "
       "(Art. 252.f/g) -> the CLI reports this as exit code 2")
+
+# --- Ten monthly gaugings: where are the coverage and the leakage going? ---
+# A projection (engineering criterion): a least-squares line with its 95 %
+# prediction band. Dates are MM/DD/YYYY. CLI: ventpy trend gaugings.csv
+import csv  # noqa: E402
+
+with open(Path(__file__).parent / "gaugings.csv", newline="", encoding="utf-8") as f:
+    gaugings = [{k: (v if k == "date" else float(v)) for k, v in row.items()}
+                for row in csv.DictReader(f)]
+summary = tables.trend_summary(gaugings)
+print(f"coverage {summary['coverage_slope_pct_per_year']:+.1f} points per year, "
+      f"fitted 100 % on {summary['coverage_100_on']}; leakage "
+      f"{summary['leakage_slope_pct_per_year']:+.1f} points per year, over the "
+      f"{summary['leakage_allowance_pct']:g} % allowance since {summary['leakage_allowance_on']}")
+assert summary["coverage_100_on"] == "12/02/2026"      # two months after the last gauging
+assert summary["leakage_allowance_on"] == "03/04/2026"  # the allowance of the demand: 15 %
+trend = tables.gauging_trend(gaugings)
+assert trend[-1]["kind"] == "projected" and trend[-1]["coverage_high_pct"] < 100
+print("OK: the trend projects the first gauging below 100 % for 12/2026")

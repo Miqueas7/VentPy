@@ -71,7 +71,7 @@ Four more changes move figures (decided on 2026-12-24):
 
 ### Charts redesigned
 
-- Two themes for the 22 charts, the dashboard and the HTML report:
+- Two themes for the 23 charts, the dashboard and the HTML report:
   `VentPyStyle.report()` (the default, a data sheet with a title block, a card
   for the plot and side panels with the key figure) and
   `VentPyStyle.editorial()` (serif titles on a paper background). Each figure
@@ -175,6 +175,31 @@ the error lists the rows by number. See
 - The year is a whole number (2027): a date is an error. One standard for the
   whole plan, and each year once.
 - [`examples/09-tables`](examples/09-tables/) has a five-year plan.
+
+### Trend of the periodic gaugings
+
+- `TrendCalculator.fit(x, y, confidence=0.95)` (C++ core): least-squares line
+  with R², the residual standard deviation and a prediction interval
+  (Student's t, `student_t_quantile`), `predict(x)` and `crossing(level)`.
+- `tables.gauging_trend(gaugings, until=None, confidence=0.95)`: the coverage
+  (measured / required) and, if the table has `q_fan_m3min`, the leakage
+  ((fan − measured) / fan) of each gauging, with the fitted line and its band,
+  plus projected rows up to `until` (default: one year after the last gauging).
+  `tables.trend_summary` gives the slopes in points per year, R² and the date
+  each line crosses 100 % coverage and the leakage allowance (15 %, the
+  `default_leakage_factor` of the standard).
+- `ventpy trend gaugings.csv [--until MM/DD/YYYY] [--confidence 0.95]
+  [--plot trend.png]` prints both trends and the table, and draws
+  `plot_gauging_trend` (chart 23).
+- Dates are MM/DD/YYYY, in the table and in the output. A date that reads as
+  DD/MM/YYYY (month above 12) is an error that says so; an Excel date cell is
+  read as its date. A repeated date, fewer than 3 gaugings or a fan column with
+  gaps are errors.
+- It is a projection (engineering criterion), labelled as such, and it always
+  ends with exit 0. The band is a prediction interval for the next gauging,
+  not a confidence interval of the line.
+- [`examples/03-coverage-survey`](examples/03-coverage-survey/) has ten monthly
+  gaugings.
 
 ### The command line reads tables
 

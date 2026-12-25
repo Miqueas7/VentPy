@@ -183,6 +183,19 @@ design = ventpy.FanCalculator.design(family, 8400.0, 2200.0, design_params)
 assert design.motor_kw == 400.0
 save("22_fan_design", viz.plot_fan_design(design)[0])
 
-assert len(saved) == 22
+# Trend of the ten monthly gaugings of example 3 (dates MM/DD/YYYY).
+import csv  # noqa: E402
+from ventpy import tables  # noqa: E402
+
+with open(Path(__file__).resolve().parent.parent / "03-coverage-survey" / "gaugings.csv",
+          newline="", encoding="utf-8") as f:
+    gaugings = [{k: (v if k == "date" else float(v)) for k, v in row.items()}
+                for row in csv.DictReader(f)]
+summary = tables.trend_summary(gaugings)
+assert summary["coverage_100_on"] == "12/02/2026"
+save("23_gauging_trend", viz.plot_gauging_trend(
+    tables.gauging_trend(gaugings), summary["leakage_allowance_pct"])[0])
+
+assert len(saved) == 23
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

@@ -319,6 +319,41 @@ _ROWS = [
     ("balance.lowest", "Lowest coverage", "Cobertura mínima"),
     ("balance.highest", "Highest coverage", "Cobertura máxima"),
     ("balance.target_row", "Target", "Meta"),
+    # Tendencia de los aforos periódicos (proyección)
+    ("trend.title", "Trend of the gaugings", "Tendencia de los aforos"),
+    ("trend.eyebrow", "Projection from gaugings", "Proyección desde los aforos"),
+    ("trend.subtitle", "Coverage and leakage of each gauging, fitted line and {level:g} % "
+     "prediction band", "Cobertura y fugas de cada aforo, recta ajustada y banda de "
+     "predicción al {level:g} %"),
+    ("trend.subtitle_coverage", "Coverage of each gauging, fitted line and {level:g} % "
+     "prediction band", "Cobertura de cada aforo, recta ajustada y banda de predicción al "
+     "{level:g} %"),
+    ("trend.cite", "Least-squares line; the band is where the next gauging would fall "
+     "({level:g} %)", "Recta por mínimos cuadrados; la banda es donde caería el próximo aforo "
+     "({level:g} %)"),
+    ("trend.projection_cite",
+     "Projection (engineering criterion): linear trend of the gaugings; leakage allowance "
+     "of {standard}",
+     "Proyección (criterio de ingeniería): tendencia lineal de los aforos; holgura de fugas "
+     "de {standard}"),
+    ("trend.measured", "Gauging", "Aforo"),
+    ("trend.fit", "Fitted line", "Recta ajustada"),
+    ("trend.band", "Prediction band", "Banda de predicción"),
+    ("trend.leakage_axis", "Leakage [%]", "Fugas [%]"),
+    ("trend.date_axis", "Date (month/year)", "Fecha (mes/año)"),
+    ("trend.allowance", "Allowance {value:g} %", "Holgura {value:g} %"),
+    ("trend.projection", "projection", "proyección"),
+    ("trend.key", "Coverage crosses 100 %", "La cobertura cruza el 100 %"),
+    ("trend.none", "No crossing", "Sin cruce"),
+    ("trend.not_before", "not before {date}", "no antes del {date}"),
+    ("trend.slope_line", "{value:+.1f} points per year", "{value:+.1f} puntos por año"),
+    ("trend.gaugings_row", "Gaugings", "Aforos"),
+    ("trend.period_row", "Period", "Periodo"),
+    ("trend.coverage_row", "Coverage trend", "Tendencia de cobertura"),
+    ("trend.leakage_row", "Leakage trend", "Tendencia de fugas"),
+    ("trend.leakage_cross_row", "Leakage over allowance", "Fugas sobre la holgura"),
+    ("trend.band_row", "Band", "Banda"),
+    ("trend.per_year", "{value:+.1f} pts/yr", "{value:+.1f} pts/año"),
     # Ventilador según la altitud y ficha de selección de ducto (marco común)
     ("fan_altitude.eyebrow", "Altitude effect", "Efecto de la altitud"),
     ("fan_altitude.subtitle",

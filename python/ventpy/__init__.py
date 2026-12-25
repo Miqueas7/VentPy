@@ -122,6 +122,10 @@ from ventpy._ventpy_core import (
     DuctSizingCalculator,
     NetworkSolver,
     FanCalculator,
+    TrendCalculator,
+    LinearTrend,
+    TrendPrediction,
+    student_t_quantile,
 
     # Individual calculators (simple API)
     calculate_personnel_flow,
@@ -258,6 +262,10 @@ __all__ = [
     "DuctSizingCalculator",
     "NetworkSolver",
     "FanCalculator",
+    "TrendCalculator",
+    "LinearTrend",
+    "TrendPrediction",
+    "student_t_quantile",
 
     # Individual calculators
     "calculate_personnel_flow",

@@ -2,7 +2,7 @@
 
 ## What it does
 
-Builds the 22 charts of `ventpy.visualization` with the cases of examples 1 to
+Builds the 23 charts of `ventpy.visualization` with the cases of examples 1 to
 5 and 10 (face with 15 workers at 4200 m a.s.l., coverage survey, network with
 the AX-001 fan, duct selection and fan design) and other synthetic ones (blast of 100 kg, dust
 with 5 % silica, hot working at a depth of 400 m). Each figure is 16 cm wide,
@@ -44,6 +44,7 @@ point of example 4 (2797 m³/min) and the diameter of example 5 (1.22 m).
 | 20 | `plot_pressure_profile` | Pressure along a path |
 | 21 | `plot_duct_options` | Costs and hydraulics per duct diameter |
 | 22 | `plot_fan_design` | Fan designed by similarity: its family of curves and duty point |
+| 23 | `plot_gauging_trend` | Trend of the coverage and leakage of periodic gaugings, with its prediction band |
 
 ![Ventilation network](img/18_network.png)
 ![Fan operating point](img/15_fan.png)

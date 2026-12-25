@@ -25,6 +25,7 @@
 #include "ventpy/gas_limits.hpp"
 #include "ventpy/network.hpp"
 #include "ventpy/fan.hpp"
+#include "ventpy/trend.hpp"
 
 namespace nb = nanobind;
 using namespace ventpy;
@@ -997,6 +998,45 @@ NB_MODULE(_ventpy_core, m) {
              "Effective velocity limits [m/min]: (minimum, maximum).\n"
              "They start from the standard in config; params only tightens them. With no\n"
              "maximum in the standard or in params, the maximum is inf.");
+
+    // ========================================================================
+    // Tendencia (aforos periódicos): recta con intervalo de predicción
+    // ========================================================================
+    nb::class_<TrendPrediction>(m, "TrendPrediction",
+        "Fitted line at x with the prediction interval of a new observation.")
+        .def_ro("x", &TrendPrediction::x, "Where the line is evaluated")
+        .def_ro("fit", &TrendPrediction::fit, "Value of the fitted line")
+        .def_ro("low", &TrendPrediction::low, "Lower limit of the prediction interval")
+        .def_ro("high", &TrendPrediction::high, "Upper limit of the prediction interval");
+
+    nb::class_<LinearTrend>(m, "LinearTrend",
+        "Least-squares line y = intercept + slope * x (auditable).")
+        .def_ro("n", &LinearTrend::n, "Number of points")
+        .def_ro("slope", &LinearTrend::slope, "Slope [y per unit of x]")
+        .def_ro("intercept", &LinearTrend::intercept, "Value of the line at x = 0")
+        .def_ro("r_squared", &LinearTrend::r_squared, "Coefficient of determination")
+        .def_ro("residual_std", &LinearTrend::residual_std, "s = sqrt(SSE / (n - 2))")
+        .def_ro("confidence", &LinearTrend::confidence, "Level of the prediction interval")
+        .def_ro("t_critical", &LinearTrend::t_critical, "Student t(1 - alpha/2, n - 2)")
+        .def_ro("x_mean", &LinearTrend::x_mean, "Mean of x")
+        .def_ro("sxx", &LinearTrend::sxx, "Sum of squares of x about its mean")
+        .def("predict", &LinearTrend::predict, nb::arg("x"),
+             "Fitted line and prediction interval of a new observation at x:\n"
+             "fit +/- t * s * sqrt(1 + 1/n + (x - x_mean)^2 / sxx).")
+        .def("crossing", &LinearTrend::crossing, nb::arg("level"),
+             "x where the line equals level; None if the line is flat.");
+
+    nb::class_<TrendCalculator>(m, "TrendCalculator",
+        "Least-squares trend of a magnitude measured over time (engineering criterion:\n"
+        "no standard requires this projection).")
+        .def_static("fit", &TrendCalculator::fit, nb::arg("x"), nb::arg("y"),
+             nb::arg("confidence") = 0.95,
+             "Fits y = a + b x. confidence is the level of the prediction interval, in\n"
+             "[0.5, 1). Raises ValueError with fewer than 3 points, different lengths,\n"
+             "non-finite values or every x the same.");
+
+    m.def("student_t_quantile", &student_t_quantile, nb::arg("p"), nb::arg("dof"),
+          "Quantile of the Student t distribution: t with P(T <= t) = p, for 0.5 <= p < 1.");
 
     // ========================================================================
     // Red de ventilacion: enums de Atkinson

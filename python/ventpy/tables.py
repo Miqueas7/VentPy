@@ -18,7 +18,10 @@ Columns
 Rows are numbered from 1. All rows are checked first; a single ValueError
 lists the invalid ones (up to 20).
 """
+import datetime
 import math
+import re
+import statistics
 
 import ventpy
 from . import _schema as _s
@@ -26,7 +29,7 @@ from . import _schema as _s
 __all__ = [
     "demand_table", "fleet_from_table", "fan_curve_from_table", "fan_family_from_table",
     "network_from_table", "network_table", "coverage_table", "balance_table",
-    "first_deficit_year",
+    "first_deficit_year", "gauging_trend", "trend_summary",
 ]
 
 _MAX_LISTED = 20
@@ -462,3 +465,154 @@ def first_deficit_year(balance):
     rows, _ = _records(balance)
     return next((int(row["year"]) for row in sorted(rows, key=lambda r: r["year"])
                  if row["in_deficit"]), None)
+
+
+# --- Tendencia de los aforos periódicos ------------------------------------------
+_US_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
+_GAUGING_COLUMNS = {"date", "q_required_m3min", "q_measured_m3min", "q_fan_m3min"}
+_DAYS_PER_YEAR = 365.25
+
+
+def _date(raw):
+    """Cell -> datetime.date. Text only as MM/DD/YYYY (American); date objects as they are."""
+    value = _value(raw)
+    if isinstance(value, datetime.datetime):     # pandas Timestamp too
+        return value.date()
+    if isinstance(value, datetime.date):
+        return value
+    match = _US_DATE.fullmatch(value.strip()) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError(f"date must be MM/DD/YYYY, e.g. 03/25/2027 (got {raw!r})")
+    month, day, year = map(int, match.groups())
+    if month > 12 and day <= 12:
+        raise ValueError(f"date {value!r} looks like DD/MM/YYYY; write it as MM/DD/YYYY "
+                         f"({day:02d}/{month:02d}/{year})")
+    try:
+        return datetime.date(year, month, day)
+    except ValueError:
+        raise ValueError(f"date {value!r} is not a valid date (MM/DD/YYYY)") from None
+
+
+def _us(day):
+    return f"{day.month:02d}/{day.day:02d}/{day.year}"
+
+
+def _positive(row, column, allow_zero=False):
+    value = _value(row.get(column))
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or value < 0 or (value == 0 and not allow_zero):
+        rule = ">= 0" if allow_zero else "> 0"
+        raise ValueError(f"{column} must be a number {rule} (got {row.get(column)!r})")
+    return float(value)
+
+
+def _gaugings(table):
+    """Table -> (rows sorted by date with coverage/leakage, constructor, has leakage)."""
+    rows, make = _records(table)
+    _check_columns(rows, _GAUGING_COLUMNS, {}, "gaugings")
+    fans = [_value(row.get("q_fan_m3min")) is not None for row in rows]
+    if any(fans) and not all(fans):
+        raise ValueError("give q_fan_m3min in every row or in none (it is the airflow at the "
+                         "fans, for the leakage)")
+
+    def read(row):
+        required = _positive(row, "q_required_m3min")
+        measured = _positive(row, "q_measured_m3min", allow_zero=True)
+        item = {"day": _date(row.get("date")), "coverage_pct": 100.0 * measured / required}
+        if all(fans):
+            fan = _positive(row, "q_fan_m3min")
+            item["leakage_pct"] = 100.0 * (fan - measured) / fan
+        return item
+
+    items = sorted(_per_row(rows, read), key=lambda item: item["day"])
+    days = [item["day"] for item in items]
+    twice = next((d for d in days if days.count(d) > 1), None)
+    if twice is not None:
+        raise ValueError(f"date {_us(twice)} is repeated in the gaugings table")
+    if len(items) < 3:
+        raise ValueError("a trend needs 3 gaugings or more")
+    return items, make, all(fans)
+
+
+def _fits(items, leakage, confidence):
+    start = items[0]["day"]
+    xs = [(item["day"] - start).days / _DAYS_PER_YEAR for item in items]
+    names = ["coverage"] + (["leakage"] if leakage else [])
+    fits = {name: ventpy.TrendCalculator.fit(xs, [item[f"{name}_pct"] for item in items],
+                                             confidence) for name in names}
+    return start, xs, fits
+
+
+def gauging_trend(gaugings, until=None, confidence=0.95):
+    """Linear trend of the coverage (and the leakage) of periodic gaugings.
+
+    `gaugings` has one row per gauging: `date` (MM/DD/YYYY, or a date object),
+    `q_required_m3min`, `q_measured_m3min` and, optionally, `q_fan_m3min` (the
+    airflow at the fans). Coverage = measured / required x 100; leakage =
+    (fan - measured) / fan x 100.
+
+    Returns the gaugings (`kind` = measured) and projected rows (`kind` =
+    projected) every typical step (the median of the intervals) until `until`
+    (default: one year after the last gauging), with the fitted line and its
+    prediction interval at `confidence`: `coverage_pct`, `coverage_fit_pct`,
+    `coverage_low_pct`, `coverage_high_pct` and the same `leakage_*` columns.
+    Dates come out as MM/DD/YYYY. A projection (engineering criterion).
+    """
+    items, make, leakage = _gaugings(gaugings)
+    start, xs, fits = _fits(items, leakage, confidence)
+    last = items[-1]["day"]
+    end = last + datetime.timedelta(days=365) if until is None else _date(until)
+    if end <= last:
+        raise ValueError(f"until ({_us(end)}) must be after the last gauging ({_us(last)})")
+    step = max(1, round(statistics.median(
+        (b["day"] - a["day"]).days for a, b in zip(items, items[1:]))))
+    projected = []
+    day = last + datetime.timedelta(days=step)
+    while day <= end:
+        projected.append(day)
+        day += datetime.timedelta(days=step)
+
+    def row(day, kind, measured):
+        out = {"date": _us(day), "kind": kind}
+        x = (day - start).days / _DAYS_PER_YEAR
+        for name, fit in fits.items():
+            p = fit.predict(x)
+            out.update({f"{name}_pct": measured.get(f"{name}_pct"), f"{name}_fit_pct": p.fit,
+                        f"{name}_low_pct": p.low, f"{name}_high_pct": p.high})
+        return out
+
+    return make([row(item["day"], "measured", item) for item in items] +
+                [row(day, "projected", {}) for day in projected])
+
+
+def _crossing_date(fit, start, level):
+    x = fit.crossing(level)
+    if x is None or abs(x) > 100:        # flat, or not within a century
+        return None
+    return _us(start + datetime.timedelta(days=round(x * _DAYS_PER_YEAR)))
+
+
+def trend_summary(gaugings, confidence=0.95, standard="peru"):
+    """Slopes and crossing dates of the trend of `gauging_trend` (same `gaugings`).
+
+    Returns a dict: `gaugings`, `first_date`, `last_date`, `confidence`,
+    `coverage_slope_pct_per_year`, `coverage_r_squared`, `coverage_100_on` (the
+    date the fitted line crosses 100 %, or None) and, with `q_fan_m3min`,
+    `leakage_slope_pct_per_year`, `leakage_r_squared`, `leakage_allowance_pct`
+    (the leakage the demand allows for: `default_leakage_factor` of the
+    standard) and `leakage_allowance_on`. A projection (engineering criterion).
+    """
+    items, _, leakage = _gaugings(gaugings)
+    start, _, fits = _fits(items, leakage, confidence)
+    cover = fits["coverage"]
+    out = {"gaugings": len(items), "first_date": _us(start), "last_date": _us(items[-1]["day"]),
+           "confidence": confidence, "coverage_slope_pct_per_year": cover.slope,
+           "coverage_r_squared": cover.r_squared,
+           "coverage_100_on": _crossing_date(cover, start, 100.0)}
+    if leakage:
+        allowance = 100.0 * _s._standard(standard).default_leakage_factor
+        out.update({"leakage_slope_pct_per_year": fits["leakage"].slope,
+                    "leakage_r_squared": fits["leakage"].r_squared,
+                    "leakage_allowance_pct": allowance,
+                    "leakage_allowance_on": _crossing_date(fits["leakage"], start, allowance)})
+    return out

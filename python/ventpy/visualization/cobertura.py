@@ -714,8 +714,202 @@ def plot_balance_by_year(
     return m.fig, (ejes['main'], ejes['pct'])
 
 
+def _rows(table):
+    """Trend table (list of dicts or DataFrame) -> list of dicts with None for empty cells."""
+    filas = table.to_dict("records") if hasattr(table, "to_dict") else [dict(r) for r in table]
+    for fila in filas:
+        for clave, valor in fila.items():
+            if isinstance(valor, float) and math.isnan(valor):
+                fila[clave] = None
+    return filas
+
+
+def _cruce(xs, ajustes, nivel):
+    """x where the fitted values cross ``nivel`` (they lie on a line), or None."""
+    for x0, f0, x1, f1 in zip(xs, ajustes, xs[1:], ajustes[1:]):
+        if f0 != f1 and (f0 - nivel) * (f1 - nivel) <= 0:
+            return x0 + (nivel - f0) * (x1 - x0) / (f1 - f0)
+    return None
+
+
+def plot_gauging_trend(
+    trend: Any,
+    leakage_allowance_pct: Optional[float] = None,
+    title: Optional[str] = None,
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (12, 8),
+    *,
+    confidence: float = 0.95,
+    lang: str = "en",
+    cite: Optional[str] = None,
+) -> Tuple[Any, Tuple[Any, ...]]:
+    """Trend of the coverage (and the leakage) of periodic gaugings, with its band.
+
+    ``trend`` is the table of ``ventpy.tables.gauging_trend``; ``confidence`` is the
+    level it was calculated with (it only names the band). Each panel has the gaugings
+    as points, the fitted line (dashed where it is projected), the prediction band and
+    the reference: 100 % of coverage and, for the leakage, ``leakage_allowance_pct``
+    (the allowance of the demand, given by ``tables.trend_summary``). The leakage panel
+    appears when the table has it.
+
+    The report theme adds a side panel with the date the fitted coverage crosses 100 %
+    and the slopes; the editorial theme puts that date in the lead. A projection
+    (engineering criterion), not a compliance verdict.
+    """
+    import datetime as _dt
+    import matplotlib.dates as mdates
+
+    filas = _rows(trend)
+    if len(filas) < 3 or "coverage_fit_pct" not in filas[0]:
+        raise ValueError("trend must be the table of tables.gauging_trend")
+    xs = [mdates.date2num(_dt.datetime.strptime(f["date"], "%m/%d/%Y")) for f in filas]
+    medidas = [i for i, f in enumerate(filas) if f["kind"] == "measured"]
+    ultimo = medidas[-1]
+    paneles = ["coverage"] + (["leakage"] if "leakage_fit_pct" in filas[0] else [])
+    referencia = {"coverage": 100.0, "leakage": leakage_allowance_pct}
+    nivel = 100 * confidence
+    if title is None:
+        title = t("trend.title", lang)
+
+    def us(x):
+        d = mdates.num2date(round(x))       # al día más cercano, como trend_summary
+        return f"{d.month:02d}/{d.day:02d}/{d.year}"
+
+    def pendiente(nombre):
+        a, b = filas[0][f"{nombre}_fit_pct"], filas[-1][f"{nombre}_fit_pct"]
+        return (b - a) / ((xs[-1] - xs[0]) / 365.25)
+
+    cruce = _cruce(xs, [f["coverage_fit_pct"] for f in filas], 100.0)
+    cruce_f = None
+    if "leakage" in paneles and leakage_allowance_pct is not None:
+        cruce_f = _cruce(xs, [f["leakage_fit_pct"] for f in filas], leakage_allowance_pct)
+    rotulo = t("trend.key", lang)
+    lineas = [t("trend.slope_line", lang, value=pendiente("coverage"))]
+    if cruce is not None:
+        cifra = (us(cruce), "")
+    else:
+        cifra = (t("trend.none", lang), "")
+        lineas.append(t("trend.not_before", lang, date=filas[-1]["date"]))
+    reporte = style.theme == 'report'
+    ejes: list = []
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        color = st.accent if reporte else st.series[0]
+        fondo = st.surface if reporte else st.background
+        banda = _mix(color, fondo, 0.2)
+        mal = st.status_colors['deficit']
+        muestras = [(t("trend.measured", lang), st.primary, 'point'),
+                    (t("trend.fit", lang), color, 'line'),
+                    (t("trend.band", lang), banda, 'band')]
+        arriba = _top(m, m.body, muestras, reporte, rotulo,
+                      "  ·  ".join([cifra[0]] + lineas[:1]))
+        if reporte:
+            izq, der, pie = x + 0.6, x + w - 0.2, 0.42
+            arriba -= 0.04
+        else:
+            izq, der, pie = x + 0.42, x + w - 0.1, 0.4
+            arriba -= 0.16
+        hueco = 0.3
+        alto = (arriba - y - pie - hueco * (len(paneles) - 1)) / len(paneles)
+        margen_x = 0.04 * (xs[-1] - xs[0])
+        for j, nombre in enumerate(paneles):
+            base = y + pie + (len(paneles) - 1 - j) * (alto + hueco)
+            eje = m.axes(izq, base, der - izq, alto, nombre)
+            ejes.append(eje)
+            ajuste = [f[f"{nombre}_fit_pct"] for f in filas]
+            bajo_b = [f[f"{nombre}_low_pct"] for f in filas]
+            alto_b = [f[f"{nombre}_high_pct"] for f in filas]
+            medido = [filas[i][f"{nombre}_pct"] for i in medidas]
+            ref = referencia[nombre]
+            valores = ajuste + bajo_b + alto_b + medido + ([ref] if ref is not None else [])
+            lo, hi = min(valores), max(valores)
+            aire = 0.12 * max(hi - lo, 4.0)
+            eje.set_ylim(lo - aire, hi + aire)
+            eje.set_xlim(xs[0] - margen_x, xs[-1] + margen_x)
+            abajo_del_todo = j == len(paneles) - 1
+            m.style_axes(eje, t("trend.date_axis", lang) if abajo_del_todo else "",
+                         t("balance.coverage_axis" if nombre == "coverage"
+                           else "trend.leakage_axis", lang))
+            eje.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=3, maxticks=7))
+            eje.xaxis.set_major_formatter(mdates.DateFormatter("%m/%Y"))
+            if not abajo_del_todo:
+                eje.tick_params(axis='x', labelbottom=False)
+            eje.xaxis.grid(False)
+            # la banda: dónde caería el próximo aforo
+            eje.fill_between(xs, bajo_b, alto_b, color=banda, linewidth=0, zorder=1)
+            eje.plot(xs[:ultimo + 1], ajuste[:ultimo + 1], color=color, linewidth=1.8 * k,
+                     zorder=3)
+            eje.plot(xs[ultimo:], ajuste[ultimo:], color=color, linewidth=1.8 * k,
+                     linestyle=(0, (5, 3)), zorder=3)
+            if ref is not None:
+                eje.axhline(ref, color=st.muted, linewidth=0.9 * k, linestyle=(0, (4, 3)),
+                            zorder=2)
+                etiqueta = ("100 %" if nombre == "coverage"
+                            else t("trend.allowance", lang, value=ref))
+                # al final del eje, donde la recta ya se alejó de la referencia
+                _stroke(eje.annotate(etiqueta, (xs[-1] + margen_x, ref), xytext=(-2 * k, 3 * k),
+                                     textcoords='offset points', ha='right', va='bottom',
+                                     fontsize=5.8 * k, color=st.muted, zorder=4, **m.font()),
+                        fondo, 2.0 * k)
+            # dónde empieza la proyección
+            eje.axvline(xs[ultimo], color=st.grid_color or st.muted, linewidth=0.9 * k,
+                        zorder=1.5)
+            if j == 0:
+                eje.annotate(f"{t('trend.projection', lang)} →", (xs[ultimo], 1.0),
+                             xycoords=('data', 'axes fraction'), xytext=(4 * k, -4 * k),
+                             textcoords='offset points', ha='left', va='top',
+                             fontsize=5.8 * k, color=st.muted, zorder=4, **m.font())
+            eje.plot([xs[i] for i in medidas], medido, linestyle='none', marker=CIRCLE,
+                     markersize=5.4 * k, color=st.primary, markeredgecolor=fondo,
+                     markeredgewidth=1.1 * k, zorder=4)
+            cruza = cruce if nombre == "coverage" else cruce_f
+            if cruza is not None and ref is not None:
+                eje.plot([cruza], [ref], marker=CIRCLE, markersize=6.2 * k, color=mal,
+                         markeredgecolor=fondo, markeredgewidth=1.1 * k, zorder=5)
+                # del lado libre de la recta: arriba a la izquierda si sube, abajo a la
+                # derecha si baja
+                sube = ajuste[-1] > ajuste[0]
+                donde, dx, lado = cruza, (-6 if sube else 6) * k, 'right' if sube else 'left'
+                x0, x1 = eje.get_xlim()
+                # el ancho del texto, de unidades del marco a días del eje
+                ancho = (m.measure(us(cruza), 6.2, weight='semibold') + 0.1) * (x1 - x0) / (
+                    der - izq)
+                if sube and cruza - ancho < x0:     # no entra a la izquierda: al borde del eje
+                    donde, dx, lado = x0, 2 * k, 'left'
+                _stroke(eje.annotate(
+                    us(cruza), (donde, ref), xytext=(dx, (6 if sube else -6) * k),
+                    textcoords='offset points', ha=lado, va='bottom' if sube else 'top',
+                    fontsize=6.2 * k, color=m.legible(_mix(mal, st.text, 0.8), fondo),
+                    zorder=5, **m.font('semibold')), fondo, 2.0 * k)
+
+        if reporte:
+            filas_p = [(t("trend.gaugings_row", lang), str(len(medidas))),
+                       (t("trend.period_row", lang),
+                        f"{filas[0]['date']} – {filas[ultimo]['date']}"),
+                       (t("trend.coverage_row", lang),
+                        t("trend.per_year", lang, value=pendiente("coverage")))]
+            if "leakage" in paneles:
+                filas_p.append((t("trend.leakage_row", lang),
+                                t("trend.per_year", lang, value=pendiente("leakage"))))
+                if leakage_allowance_pct is not None:
+                    filas_p.append((t("trend.leakage_cross_row", lang),
+                                    us(cruce_f) if cruce_f is not None else "—"))
+            filas_p.append((t("trend.band_row", lang), f"{nivel:g} %"))
+            _side(m, rotulo, [cifra], lineas, filas_p)
+
+    subtitulo = t("trend.subtitle" if len(paneles) > 1 else "trend.subtitle_coverage", lang,
+                  level=nivel)
+    m = Frame(style, figsize, pintar, eyebrow=t("trend.eyebrow", lang), title=title,
+              subtitle=subtitulo, side=1.62 if reporte else 0.0,
+              cite=t("trend.cite", lang, level=nivel) if cite is None else cite)
+    return m.fig, tuple(ejes)
+
+
 __all__ = [
     'plot_coverage',
     'plot_station_velocities',
     'plot_balance_by_year',
+    'plot_gauging_trend',
 ]

@@ -81,7 +81,8 @@ def _column_types():
     """Column -> type, from the structs the tables are built with."""
     # year as text: the tables layer turns 2027 into an int and says why a date is wrong
     types = {"scenario": _TEXT, "standard": _TEXT, "zone_name": _TEXT, "fan_id": _TEXT,
-             "year": _TEXT, "q_measured_m3min": float, "q_supplied_m3min": float}
+             "year": _TEXT, "date": _TEXT, "q_measured_m3min": float,
+             "q_supplied_m3min": float, "q_required_m3min": float, "q_fan_m3min": float}
     roots = (ventpy.VentilationInput(), ventpy.DieselEquipment(), ventpy.AirflowStation(),
              ventpy.NetworkBranch(), ventpy.AirwaySingularity(), ventpy.FanCurvePoint())
     for root in roots:
@@ -100,6 +101,7 @@ def _column_types():
     return types
 
 
+_EXCEL_DATE = r"^(\d{4})-(\d{2})-(\d{2}) 00:00:00$"
 _THOUSANDS = re.compile(r"[+-]?\d{1,3}(\.\d{3})+(,\d*)?")
 
 
@@ -155,6 +157,9 @@ def _raw_rows(path):
                         if str(c).rsplit(".", 1)[-1].isdigit()} & set(map(str, frame.columns)))
         if twice:   # pandas renombra la repetida a «nombre.1»
             raise ValueError(f"{path}: the column '{twice[0]}' is in the header twice")
+        # a real date cell arrives as '2027-03-25 00:00:00': unambiguous, so it becomes
+        # MM/DD/YYYY; an ISO date typed as text stays text and is rejected later
+        frame = frame.replace(_EXCEL_DATE, r"\2/\3/\1", regex=True)
         return list(enumerate(frame.to_dict("records"), start=2)), False
     with open(path, "rb") as f:
         raw = f.read()
@@ -468,6 +473,58 @@ def cmd_balance(args):
     return 0   # a projection: a deficit year is a finding, not an unreliable result
 
 
+def _crossing_text(slope, date, level):
+    if date is None:
+        return "the fitted line does not cross it within a century"
+    return f"the fitted line crosses {level} on {date} ({'falling' if slope < 0 else 'rising'})"
+
+
+def cmd_trend(args):
+    gaugings = _read_table(args.file)
+    rows = tables.gauging_trend(gaugings, args.until, args.confidence)
+    s = tables.trend_summary(gaugings, args.confidence, args.standard)
+    print(f"PROJECTION (engineering criterion): linear trend of {s['gaugings']} gaugings from "
+          f"{s['first_date']} to {s['last_date']}, {args.confidence * 100:g} % prediction band")
+    print(f"COVERAGE : {s['coverage_slope_pct_per_year']:+.2f} points per year "
+          f"(R2 {s['coverage_r_squared']:.2f}); "
+          + _crossing_text(s["coverage_slope_pct_per_year"], s["coverage_100_on"], "100 %"))
+    leakage = "leakage_allowance_pct" in s
+    if leakage:
+        print(f"LEAKAGE  : {s['leakage_slope_pct_per_year']:+.2f} points per year "
+              f"(R2 {s['leakage_r_squared']:.2f}); "
+              + _crossing_text(s["leakage_slope_pct_per_year"], s["leakage_allowance_on"],
+                               f"the {s['leakage_allowance_pct']:g} % allowance"))
+    print()
+    header = f"{'DATE':<11} {'KIND':<10} {'COVERAGE %':>10} {'FIT':>7} {'BAND':>15}"
+    if leakage:
+        header += f"  {'LEAKAGE %':>9} {'FIT':>6} {'BAND':>13}"
+    print(header)
+    print("-" * len(header))
+    for row in rows:
+        medido = "" if row["coverage_pct"] is None else f"{row['coverage_pct']:.1f}"
+        line = (f"{row['date']:<11} {row['kind']:<10} {medido:>10} "
+                f"{row['coverage_fit_pct']:>7.1f} "
+                f"{row['coverage_low_pct']:>7.1f}-{row['coverage_high_pct']:<7.1f}")
+        if leakage:
+            fuga = "" if row["leakage_pct"] is None else f"{row['leakage_pct']:.1f}"
+            line += (f"  {fuga:>9} {row['leakage_fit_pct']:>6.1f} "
+                     f"{row['leakage_low_pct']:>6.1f}-{row['leakage_high_pct']:<6.1f}")
+        print(line.rstrip())
+    _write_table(args.out, rows)
+    if args.plot:
+        try:
+            from . import visualization as viz
+            from .visualization._i18n import t
+            fig, _ = viz.plot_gauging_trend(
+                rows, s.get("leakage_allowance_pct"),
+                style=getattr(viz.VentPyStyle, args.theme)(), lang=args.lang,
+                confidence=args.confidence, cite=t("trend.projection_cite", args.lang, standard=args.standard))
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        viz.savefig(args.plot, fig=fig)
+    return 0   # a projection: a crossing is a finding, not an unreliable result
+
+
 def cmd_network(args):
     out, _, result = tables._network(
         _read_table(args.file), _optional_table(args.singularities),
@@ -616,7 +673,7 @@ def build_parser():
     )
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
-    commands = list(_OLD_NAMES) + ["fan-design", "balance"]
+    commands = list(_OLD_NAMES) + ["fan-design", "balance", "trend"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -733,6 +790,23 @@ def build_parser():
     balance.add_argument("--lang", choices=("en", "es"), default="en",
                          help="Language of the chart (default: en)")
     balance.set_defaults(func=cmd_balance)
+
+    trend = command("trend", "Projected trend of the coverage and leakage of periodic gaugings")
+    trend.add_argument("file", help="Gaugings table: 'date' (MM/DD/YYYY), 'q_required_m3min', "
+                                    "'q_measured_m3min' and, optionally, 'q_fan_m3min'")
+    trend.add_argument("--until", default=None, metavar="MM/DD/YYYY",
+                       help="Last date of the projection (default: a year after the last "
+                            "gauging)")
+    trend.add_argument("--confidence", type=float, default=0.95, metavar="VALUE",
+                       help="Level of the prediction band (default: 0.95)")
+    _add_standard(trend, "Standard whose leakage allowance is the reference (default: peru)")
+    trend.add_argument("--plot", default=None, metavar="FILE",
+                       help="Save the chart of the trend (.png, .svg or .pdf)")
+    trend.add_argument("--theme", choices=("report", "editorial"), default="report",
+                       help="Chart theme (default: report)")
+    trend.add_argument("--lang", choices=("en", "es"), default="en",
+                       help="Language of the chart (default: en)")
+    trend.set_defaults(func=cmd_trend)
 
     return parser
 

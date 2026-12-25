@@ -77,9 +77,10 @@ def literals(path: Path):
 def spanish_hits(text: str):
     """Palabras o tildes en espanol que quedan en `text` tras quitar los
     nombres oficiales."""
-    clean = OFFICIAL.sub(" ", text)
-    hits = [w for w in re.findall(r"[A-Za-z0-9áéíóúñÁÉÍÓÚÑ]+", clean)
-            if w.lower() in SPANISH_WORDS]
+    clean = re.sub(r"%[A-Za-z]", " ", OFFICIAL.sub(" ", text))   # strftime codes (%Y)
+    words = re.findall(r"[A-Za-z0-9áéíóúñÁÉÍÓÚÑ]+", clean)
+    xy = "x" in words or words == ["y"]          # the y of an x-y fit, not the conjunction
+    hits = [w for w in words if w.lower() in SPANISH_WORDS and not (w == "y" and xy)]
     hits += sorted(set(clean) & ACCENTS)
     return hits
 
@@ -89,6 +90,11 @@ def test_spanish_hits_detects_and_spares():
     assert spanish_hits("Decreto 1886 de 2015, Art. 54 (minimum airflow)") == []
     assert spanish_hits("DS 024-2016-EM, Anexo 38: airflow per worker") == []
     assert spanish_hits("presión") == ["ó"]
+    # not language: strftime codes and the y of an x-y fit (when x is named too)
+    assert spanish_hits("%m/%d/%Y") == []
+    assert spanish_hits("x and y must have the same length") == []
+    assert spanish_hits("y") == []
+    assert spanish_hits("caudal y presión") == ["caudal", "y", "ó"]
 
 
 @pytest.mark.parametrize("rel", [
