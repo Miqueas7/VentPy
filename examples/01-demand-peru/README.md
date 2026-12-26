@@ -1,5 +1,7 @@
 # Example 1 - Ventilation demand, development face (Peru)
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 The total ventilation demand (`Q_total`) of a development face

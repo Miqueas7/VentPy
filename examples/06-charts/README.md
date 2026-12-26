@@ -1,5 +1,7 @@
 # Example 6 - All the charts
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it does
 
 Builds the 27 charts of `ventpy.visualization` with the cases of examples 1 to

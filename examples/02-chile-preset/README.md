@@ -1,5 +1,7 @@
 # Example 2 - Same face with diesel equipment, with the Chilean preset (DS 132)
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 The same idea as Example 1 (demand of a face with diesel equipment at high

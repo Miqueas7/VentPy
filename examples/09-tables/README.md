@@ -1,5 +1,7 @@
 # Example 9 - Batch calculation from tables
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 The ventilation demand of four scenarios in one call, then the mine plan year by year. The scenarios and their
