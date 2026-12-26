@@ -178,6 +178,9 @@ def test_citations_unchanged():
     actual = json.loads(json.dumps(cli_fingerprint()))
     assert actual.keys() == expected.keys()
     for key in expected:
+        # Los valores, con tolerancia: el ultimo decimal depende del procesador (FMA en ARM).
+        values, base = actual[key].pop("values"), expected[key].pop("values")
+        assert values == pytest.approx(base, rel=1e-9), f"cambio un numero en {key}"
         assert actual[key] == expected[key], f"cambio un articulo o un numero en {key}"
 
 
