@@ -103,6 +103,14 @@ def test_invalid_readings(cambio, mensaje):
         tables.gas_forecast(rows)
 
 
+def test_unknown_column_lists_only_the_valid_columns():
+    rows = [dict(r, depth=3) for r in CO_LINE]
+    with pytest.raises(ValueError) as error:
+        tables.gas_forecast(rows)
+    assert str(error.value) == ("unknown column 'depth' in the readings table "
+                                "(valid: gas, sensor, time, unit, value)")
+
+
 def test_repeated_time_is_an_error():
     rows = CO_LINE + [CO_LINE[-1]]
     with pytest.raises(ValueError, match="repeated"):

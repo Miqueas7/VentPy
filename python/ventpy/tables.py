@@ -89,10 +89,11 @@ def _check_columns(rows, flat, nested, what):
                 f"unknown column '{column}' in the {what} table (valid for '{head}': "
                 f"{', '.join(f'{head}.{name}' for name in sorted(nested[head]))})")
         if not known:
+            nested_part = (f"; nested as 'struct.field': {', '.join(sorted(nested))}"
+                           if nested else "")
             raise ValueError(
                 f"unknown column '{column}' in the {what} table (valid: "
-                f"{', '.join(sorted(flat))}; nested as 'struct.field': "
-                f"{', '.join(sorted(nested))})")
+                f"{', '.join(sorted(flat))}{nested_part})")
 
 
 def _nest(row, skip=()):
