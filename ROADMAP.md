@@ -55,6 +55,11 @@ ya es la mitad del trabajo y alguien más lo integra.
 | Cobertura y déficit (caudal medido frente al requerido) | ✅ implementado (0.2.0) |
 | Resistencia de Atkinson, ducto, red por Hardy Cross, ventilador | ✅ implementado (0.2.0) |
 | Límites de gases por norma | ✅ implementado (0.2.0) |
+| Un gráfico por cada cálculo, con dos temas | ✅ implementado (0.4.0; rediseño en 0.5.0) |
+| Cálculo por tablas: `tables` y la línea de comandos (tabla entra, tabla sale) | ✅ implementado (0.5.0) |
+| Diseño de ventilador por semejanza (leyes del ventilador) | ✅ implementado (0.5.0) |
+| Proyección del plan de minado año por año: balance de aire, temperaturas de roca y aire, metano en minas de carbón, energía y costo de los ventiladores | ✅ implementado (0.5.0), criterio de ingeniería |
+| Tendencia de los aforos periódicos y pronóstico de gases a corto plazo | ✅ implementado (0.5.0), criterio de ingeniería; el pronóstico no es un sistema de alarma |
 
 ### Pendientes normativos
 
@@ -66,7 +71,7 @@ solo se nombra, sin lógica detrás.
 |---|---|
 | Chile, DS 132 | Pequeña minería (Título XV): aforo trimestral con control anual (Art. 628). El factor de 3 m³/min por HP (Art. 627) ya está en `chile_small_mining()` |
 | Perú, DS 024 | Minas de carbón (Arts. 258 y 259): 4,5 m³/min por hombre hasta 1.500 msnm con la escala del Art. 247, y el doble en zona «gaseada» (CH4 > 0,5 %) |
-| Colombia, Decreto 1886 | Minas de carbón: mínimas por tipo de vía (Art. 56 nums. 1 a 3), categorías y medición de metano (Arts. 53, 58, 60 y 162). Opción de 4 m³/min por HP con CO en el escape ≤ 0,08 % (Art. 54 par. 2 num. 2) |
+| Colombia, Decreto 1886 | Minas de carbón: mínimas por tipo de vía (Art. 56 nums. 1 a 3), categorías y medición de metano (Arts. 53, 58, 60 y 162). Opción de 4 m³/min por HP con CO en el escape ≤ 0,08 % (Art. 54 par. 2 num. 2). La dilución del metano por año y la categoría indicativa del Art. 58 ya están en `methane_table` (0.5.0) |
 | México | Minas de carbón (NOM-032-STPS-2008) |
 | Perú, DS 024 | Balance de ingresos y salidas de aire de la mina con diferencia ≤ 10 % (Art. 252 lit. c). En Chile, pérdidas ≤ 15 % en el control general (Art. 139) |
 | Perú, Chile, México | Límites de gases en el escape diésel: Perú CO < 500 ppm y NO2 ≤ 100 ppm (Art. 254); Chile CO 2.000 y NOx 1.000 ppm en el escape, y CO 40, NOx 20 y aldehído fórmico 1,6 ppm en el ambiente para detener equipos (Art. 135); México CO 0,25 %, NO2 0,10 %, SO2 0,10 % y aldehídos 0,001 % (8.11.6 e) |
