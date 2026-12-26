@@ -12,7 +12,7 @@ subterranea: altitudes hasta 5.000 msnm, potencias 10-1000 HP, secciones
 import math
 
 import pytest
-from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
 import ventpy
@@ -206,6 +206,8 @@ class TestCoberturaInvariantes:
                          allow_infinity=False),
            med=st.floats(min_value=0.0, max_value=1e5, allow_nan=False,
                          allow_infinity=False))
+    # Unos ulps bajo el requerimiento todavía cumplen (FP_TOL en coverage.hpp).
+    @example(req=1.0000000000000002, med=1.0)
     @settings(PROP)
     def test_relaciones_del_resultado(self, req, med):
         m = ventpy.ZoneMeasurement()
@@ -214,7 +216,7 @@ class TestCoberturaInvariantes:
         r = ventpy.CoverageCalculator.compare_zone(req, m)
 
         assert r.coverage_ratio == pytest.approx(med / req, rel=1e-12)
-        assert r.compliant == (med >= req)
+        assert r.compliant == (med >= req - 1e-9)
         assert (r.deficit_m3min > 0.0) == (not r.compliant)
         if not r.compliant:
             assert r.deficit_m3min >= req - med - 1e-9  # redondeo hacia arriba
