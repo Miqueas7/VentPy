@@ -907,9 +907,122 @@ def plot_gauging_trend(
     return m.fig, tuple(ejes)
 
 
+def plot_temperature_by_year(
+    temperatures: Any,
+    title: Optional[str] = None,
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (12, 8),
+    *,
+    lang: str = "en",
+    cite: Optional[str] = None,
+) -> Tuple[Any, Any]:
+    """Estimated air (solid) and virgin rock (dashed) temperatures by year, one colour per zone.
+
+    ``temperatures`` is the table of ``ventpy.tables.temperature_table``. The bands mark
+    24 to 29 C (the 30 m/min velocity floor) and above 29 C (a WBGT heat stress
+    assessment). The air leaves out the heat from the rock: it is a lower bound.
+
+    The report theme adds a side panel with the first year above 29 C (or the hottest
+    air when no year passes it); the editorial theme puts it in the lead. A projection
+    (engineering criterion), not a compliance verdict.
+    """
+    filas = _rows(temperatures)
+    if not filas or "air_temp_c" not in filas[0]:
+        raise ValueError("temperatures must be the table of tables.temperature_table")
+    zonas = list(dict.fromkeys(f["zone"] for f in filas))
+    anios = sorted({int(f["year"]) for f in filas})
+    if title is None:
+        title = t("temperature.title", lang)
+    calientes = [f for f in filas if f["air_temp_c"] > 29.0]
+    mayor = max(filas, key=lambda f: f["air_temp_c"])
+    if calientes:
+        clave = min(calientes, key=lambda f: (f["year"], -f["air_temp_c"]))
+        rotulo = t("temperature.first_above", lang)
+        cifra = (str(int(clave["year"])), "")
+    else:
+        clave = mayor
+        rotulo = t("temperature.hottest", lang)
+        cifra = (f"{clave['air_temp_c']:.1f}", " °C")
+    lineas = [clave["zone"] or t("temperature.mine", lang),
+              t("temperature.air_line", lang, value=clave["air_temp_c"], year=int(clave["year"]))]
+    reporte = style.theme == 'report'
+    ejes: list = []
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        fondo = st.surface if reporte else st.background
+        tibio = _mix(st.status_colors['near'], fondo, 0.16)
+        caliente = _mix(st.status_colors['deficit'], fondo, 0.14)
+        colores = {z: st.series[i % len(st.series)] for i, z in enumerate(zonas)}
+        muestras = [(z or t("temperature.mine", lang), colores[z], 'line') for z in zonas]
+        muestras += [("24–29 °C", tibio, 'band'), ("> 29 °C", caliente, 'band')]
+        # la línea del aire ya trae el año: la cifra solo cuando es una temperatura
+        arriba = _top(m, m.body, muestras, reporte, rotulo,
+                      "  ·  ".join(([] if calientes else [cifra[0] + cifra[1]]) + lineas))
+        if reporte:
+            izq, der, pie = x + 0.6, x + w - 0.2, 0.42
+            arriba -= 0.04
+        else:
+            izq, der, pie = x + 0.42, x + w - 0.1, 0.4
+            arriba -= 0.16
+        eje = m.axes(izq, y + pie, der - izq, arriba - y - pie, 'main')
+        ejes.append(eje)
+        valores = [f["air_temp_c"] for f in filas] + [f["rock_temp_c"] for f in filas] + [24, 29]
+        lo, hi = min(valores), max(valores)
+        aire = 0.1 * max(hi - lo, 6.0)
+        eje.set_ylim(lo - aire, hi + aire)
+        margen = 0.35 if len(anios) > 1 else 0.6
+        eje.set_xlim(anios[0] - margen, anios[-1] + margen)
+        m.style_axes(eje, t("balance.year_axis", lang), t("temperature.axis", lang))
+        eje.set_xticks(anios)
+        eje.set_xticklabels([str(a) for a in anios])
+        eje.xaxis.grid(False)
+        eje.axhspan(24.0, 29.0, color=tibio, linewidth=0, zorder=0.5)
+        eje.axhspan(29.0, hi + aire, color=caliente, linewidth=0, zorder=0.5)
+        for nivel in (24.0, 29.0):
+            eje.axhline(nivel, color=st.muted, linewidth=0.8 * k, linestyle=(0, (4, 3)),
+                        zorder=1)
+            _stroke(eje.annotate(f"{nivel:g} °C", (anios[-1] + margen, nivel),
+                                 xytext=(-2 * k, 3 * k), textcoords='offset points',
+                                 ha='right', va='bottom', fontsize=5.8 * k, color=st.muted,
+                                 zorder=4, **m.font()), fondo, 2.0 * k)
+        for zona in zonas:
+            propias = sorted((f for f in filas if f["zone"] == zona), key=lambda f: f["year"])
+            xs = [int(f["year"]) for f in propias]
+            eje.plot(xs, [f["rock_temp_c"] for f in propias], color=colores[zona],
+                     linewidth=1.1 * k, linestyle=(0, (5, 3)), alpha=0.75, zorder=2)
+            eje.plot(xs, [f["air_temp_c"] for f in propias], color=colores[zona],
+                     linewidth=1.8 * k, marker=CIRCLE, markersize=4.8 * k,
+                     markeredgecolor=fondo, markeredgewidth=1.0 * k, zorder=3)
+        if calientes:
+            eje.plot([int(clave["year"])], [clave["air_temp_c"]], marker=CIRCLE,
+                     markersize=8.4 * k, markerfacecolor='none',
+                     markeredgecolor=st.status_colors['deficit'], markeredgewidth=1.2 * k,
+                     linestyle='none', zorder=5)
+
+        if reporte:
+            primeros = [f for f in filas if f["air_temp_c"] >= 24.0]
+            filas_p = [(t("temperature.zones_row", lang), str(len(zonas))),
+                       (t("balance.years_row", lang), f"{anios[0]}–{anios[-1]}"),
+                       (t("temperature.hottest_air_row", lang),
+                        f"{mayor['air_temp_c']:.1f} °C ({int(mayor['year'])})"),
+                       (t("temperature.hottest_rock_row", lang),
+                        f"{max(f['rock_temp_c'] for f in filas):.1f} °C"),
+                       (t("temperature.first_24_row", lang),
+                        str(min(int(f["year"]) for f in primeros)) if primeros else "—")]
+            _side(m, rotulo, [cifra], lineas, filas_p)
+
+    m = Frame(style, figsize, pintar, eyebrow=t("balance.eyebrow", lang), title=title,
+              subtitle=t("temperature.subtitle", lang), side=1.62 if reporte else 0.0,
+              cite=t("temperature.cite", lang) if cite is None else cite)
+    return m.fig, ejes[0]
+
+
 __all__ = [
     'plot_coverage',
     'plot_station_velocities',
     'plot_balance_by_year',
     'plot_gauging_trend',
+    'plot_temperature_by_year',
 ]

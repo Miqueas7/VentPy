@@ -71,7 +71,7 @@ Four more changes move figures (decided on 2026-12-24):
 
 ### Charts redesigned
 
-- Two themes for the 23 charts, the dashboard and the HTML report:
+- Two themes for the 24 charts, the dashboard and the HTML report:
   `VentPyStyle.report()` (the default, a data sheet with a title block, a card
   for the plot and side panels with the key figure) and
   `VentPyStyle.editorial()` (serif titles on a paper background). Each figure
@@ -200,6 +200,33 @@ the error lists the rows by number. See
   not a confidence interval of the line.
 - [`examples/03-coverage-survey`](examples/03-coverage-survey/) has ten monthly
   gaugings.
+
+### Rock and air temperatures of the mine plan, year by year
+
+- `project_thermal(params, atm, q_supplied_m3min, config)` (C++ core,
+  `ThermalFlowCalculator::project`) gives `ThermalProjection`: the virgin rock
+  at the depth (surface rock + gradient × depth), the air on arrival after
+  autocompression, the rise from the heat of equipment and oxidation
+  (heat / (ρ × Q × cp)) and the estimated air, with its band: below 24 C,
+  24-29 C (the 30 m/min floor) or above 29 C (a WBGT heat stress assessment).
+- `tables.temperature_table(years, standard="peru")`: one row per year and
+  zone, with `q_supplied_m3min` and the `thermal_params.*` and `atmospheric.*`
+  columns of the demand table; the other demand columns are accepted and
+  ignored. `tables.first_temperature_years` gives, by zone, the first year at
+  24 C or more and the first year above 29 C.
+- `ventpy temperature years.csv [--plot temperature.png]` prints the table and
+  those years, and draws `plot_temperature_by_year` (chart 24).
+- The thresholds are the ones of the thermal calculator in the four presets,
+  and the citation of each standard says where they come from. Where the
+  standard uses WBGT, a dry bulb above 29 C refers to an assessment; it is
+  not a non-compliance.
+- The air leaves out the heat from the rock, so it is a lower bound; when the
+  rock is hotter than the air a warning says so. Without a rock temperature or
+  a gradient the defaults (25 C, 1.0 C/100 m) are used, with a warning that
+  asks for measured values. The heat goes in kW, as in `ThermalParams`.
+- A projection (engineering criterion), labelled as such; it always ends with
+  exit 0. [`examples/09-tables`](examples/09-tables/) has two levels over three
+  years.
 
 ### The command line reads tables
 

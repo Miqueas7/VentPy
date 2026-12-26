@@ -514,6 +514,23 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("warnings", &ThermalFlowResult::warnings,
                 "Calculation warnings (e.g. infeasibility, WBGT cross-reference Art. 104)");
 
+    nb::class_<ThermalProjection>(m, "ThermalProjection",
+        "Projected rock and air temperatures of a working for a given airflow.\n"
+        "The air leaves out the heat from the rock: it is a lower bound.")
+        .def_ro("rock_temp_c", &ThermalProjection::rock_temp_c,
+                "Virgin rock temperature at the depth [C]")
+        .def_ro("inlet_temp_c", &ThermalProjection::inlet_temp_c,
+                "Air on arrival, after autocompression [C]")
+        .def_ro("heat_rise_c", &ThermalProjection::heat_rise_c,
+                "Temperature rise from equipment and oxidation heat [C]")
+        .def_ro("air_temp_c", &ThermalProjection::air_temp_c,
+                "Estimated dry-bulb air temperature in the working [C]")
+        .def_ro("band", &ThermalProjection::band,
+                "'below 24 C', '24-29 C' or 'above 29 C'")
+        .def_ro("regulation_ref", &ThermalProjection::regulation_ref,
+                "Regulatory reference of the band")
+        .def_ro("warnings", &ThermalProjection::warnings, "Calculation warnings");
+
     nb::class_<VentilationDemandResult>(m, "VentilationDemandResult",
         "Consolidated airflow demand result.\n"
         "Audit structure with a full breakdown.")
@@ -1647,6 +1664,17 @@ NB_MODULE(_ventpy_core, m) {
           "DS 024-2016-EM, Art. 252.d (minimum velocity 30 m/min with\n"
           "dry-bulb temperature 24-29 C) combined with a sensible heat balance\n"
           "(engineering criterion - inherited from the repealed DS 055-2010-EM).");
+
+    m.def("project_thermal",
+          [](const ThermalParams& p, const AtmosphericParams& atm,
+             double q_supplied_m3min, const RegulatoryConfig& c) {
+              return ThermalFlowCalculator::project(p, atm, q_supplied_m3min, c);
+          },
+          nb::arg("params"), nb::arg("atm"), nb::arg("q_supplied_m3min"), nb::arg("config"),
+          "Projected rock and air temperatures for the airflow that reaches the working.\n"
+          "Rock = surface rock + gradient x depth; air = intake + autocompression +\n"
+          "heat / (rho x Q x cp). Bands of 24 and 29 C: above 29 C refers to a WBGT\n"
+          "heat stress assessment; it is a projection, not a compliance verdict.");
 
     // ========================================================================
     // Constantes normativas DS 024-2016-EM

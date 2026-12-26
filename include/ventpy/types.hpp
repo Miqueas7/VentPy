@@ -524,6 +524,22 @@ struct ThermalFlowResult {
 };
 
 /**
+ * @brief Temperaturas proyectadas de una labor para un caudal dado.
+ *
+ * `ThermalFlowCalculator::project`. El aire no suma el calor de la roca:
+ * es una cota inferior.
+ */
+struct ThermalProjection {
+    double rock_temp_c = 0.0;    ///< Roca virgen a la profundidad [°C]
+    double inlet_temp_c = 0.0;   ///< Aire al llegar, tras la autocompresión [°C]
+    double heat_rise_c = 0.0;    ///< Calentamiento por equipos y oxidación [°C]
+    double air_temp_c = 0.0;     ///< Aire estimado en la labor, bulbo seco [°C]
+    std::string band;            ///< "below 24 C", "24-29 C" o "above 29 C"
+    std::string regulation_ref;
+    std::vector<std::string> warnings;
+};
+
+/**
  * @brief Resultado consolidado de demanda de ventilación.
  *
  * Estructura de auditoría: contiene el desglose completo del cálculo

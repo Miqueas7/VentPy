@@ -53,6 +53,7 @@
 #pragma once
 
 #include <algorithm>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -71,30 +72,7 @@ public:
         const ThermalParams& p, const AtmosphericParams& atm,
         const RegulatoryConfig& config
     ) {
-        validation::require_non_negative(p.heat_from_equipment_kw,
-            "heat_from_equipment_kw [kW] - Heat from equipment");
-        validation::require_non_negative(p.heat_from_oxidation_kw,
-            "heat_from_oxidation_kw [kW] - Heat from mineral oxidation");
-        validation::require_non_negative(p.depth_below_surface_m,
-            "depth_below_surface_m [m] - Depth");
-        validation::require_non_negative(p.geothermal_gradient_c_per_100m,
-            "geothermal_gradient_c_per_100m [C/100m] - Geothermal gradient");
-        validation::require_non_negative(p.auto_compression_c_per_100m,
-            "auto_compression_c_per_100m [C/100m] - Autocompression");
-        validation::require_positive(p.target_effective_temp_c,
-            "target_effective_temp_c [C] - Target temperature");
-        validation::require_in_range(p.target_effective_temp_c, 0.0,
-            constants::TARGET_TEMP_MAX_C,
-            "target_effective_temp_c [C] - Target temperature");
-        validation::require_in_range(p.virgin_rock_temp_c,
-            constants::ROCK_TEMP_MIN_C, constants::ROCK_TEMP_MAX_C,
-            "virgin_rock_temp_c [C] - Virgin rock temperature");
-        // se valida aquí porque la temperatura de entrada se usa antes que la densidad
-        validation::require_in_range(atm.dry_bulb_temp_c,
-            constants::AIR_TEMP_MIN_C, constants::AIR_TEMP_MAX_C,
-            "dry_bulb_temp_c [C] - Intake air temperature");
-        validation::require_non_negative(p.face_area_m2,
-            "face_area_m2 [m2] - Cross-section of the working");
+        validate(p, atm);
 
         ThermalFlowResult r;
 
@@ -245,6 +223,81 @@ public:
         }
 
         return r;
+    }
+
+    /**
+     * @brief Temperaturas de la labor para el caudal que llega ese año (P2).
+     *
+     * Roca virgen = roca de superficie + gradiente × profundidad; aire de
+     * ingreso con autocompresión; calentamiento = calor / (ρ × Q × cp).
+     * Franjas de 24 y 29 °C, las mismas de `calculate`. Es una proyección:
+     * sobre 29 °C remite a la evaluación de estrés térmico, no declara
+     * incumplimiento.
+     */
+    [[nodiscard]] static ThermalProjection project(
+        const ThermalParams& p, const AtmosphericParams& atm,
+        double q_supplied_m3min, const RegulatoryConfig& config
+    ) {
+        validate(p, atm);
+        validation::require_positive(q_supplied_m3min,
+            "q_supplied_m3min [m3/min] - Airflow that reaches the working");
+
+        ThermalProjection r;
+        const double depth_100m = p.depth_below_surface_m / 100.0;
+        r.rock_temp_c = p.virgin_rock_temp_c + p.geothermal_gradient_c_per_100m * depth_100m;
+        r.inlet_temp_c = atm.dry_bulb_temp_c + p.auto_compression_c_per_100m * depth_100m;
+        const double density = AtmosphereCalculator::calculate_density_from_pressure_kpa(
+            AtmosphereCalculator::local_pressure_kpa(atm), atm.dry_bulb_temp_c);
+        r.heat_rise_c = (p.heat_from_equipment_kw + p.heat_from_oxidation_kw) /
+            (density * q_supplied_m3min / 60.0 * constants::AIR_CP_KJ_KG_K);
+        r.air_temp_c = r.inlet_temp_c + r.heat_rise_c;
+
+        if (r.air_temp_c > 29.0) {
+            r.band = "above 29 C";
+            r.regulation_ref = regulation_reference(RegulatoryTopic::ThermalStressReferral, config);
+        } else if (r.air_temp_c >= 24.0) {
+            r.band = "24-29 C";
+            r.regulation_ref = regulation_reference(RegulatoryTopic::ThermalWithVelocityFloor, config);
+        } else {
+            r.band = "below 24 C";
+            r.regulation_ref = regulation_reference(RegulatoryTopic::ThermalBalance, config);
+        }
+        if (r.rock_temp_c > r.air_temp_c) {
+            std::ostringstream oss;
+            oss << std::fixed << std::setprecision(1) << "Virgin rock (" << r.rock_temp_c << " C) is hotter than the estimated air ("
+                << r.air_temp_c << " C): the rock adds heat this estimate leaves out, so the "
+                   "air temperature is a lower bound";
+            r.warnings.push_back(oss.str());
+        }
+        return r;
+    }
+
+private:
+    static void validate(const ThermalParams& p, const AtmosphericParams& atm) {
+        validation::require_non_negative(p.heat_from_equipment_kw,
+            "heat_from_equipment_kw [kW] - Heat from equipment");
+        validation::require_non_negative(p.heat_from_oxidation_kw,
+            "heat_from_oxidation_kw [kW] - Heat from mineral oxidation");
+        validation::require_non_negative(p.depth_below_surface_m,
+            "depth_below_surface_m [m] - Depth");
+        validation::require_non_negative(p.geothermal_gradient_c_per_100m,
+            "geothermal_gradient_c_per_100m [C/100m] - Geothermal gradient");
+        validation::require_non_negative(p.auto_compression_c_per_100m,
+            "auto_compression_c_per_100m [C/100m] - Autocompression");
+        validation::require_positive(p.target_effective_temp_c,
+            "target_effective_temp_c [C] - Target temperature");
+        validation::require_in_range(p.target_effective_temp_c, 0.0,
+            constants::TARGET_TEMP_MAX_C,
+            "target_effective_temp_c [C] - Target temperature");
+        validation::require_in_range(p.virgin_rock_temp_c,
+            constants::ROCK_TEMP_MIN_C, constants::ROCK_TEMP_MAX_C,
+            "virgin_rock_temp_c [C] - Virgin rock temperature");
+        // se valida aquí porque la temperatura de entrada se usa antes que la densidad
+        validation::require_in_range(atm.dry_bulb_temp_c,
+            constants::AIR_TEMP_MIN_C, constants::AIR_TEMP_MAX_C,
+            "dry_bulb_temp_c [C] - Intake air temperature");
+        validation::require_non_negative(p.face_area_m2,
+            "face_area_m2 [m2] - Cross-section of the working");
     }
 };
 

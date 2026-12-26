@@ -76,4 +76,19 @@ print("first year in deficit:", tables.first_deficit_year(balance))
 # 2027: (10 x 5 + 250 HP x 0.80 x 0.70 x 3) x 1.15 = (50 + 420) x 1.15 -> 541.
 assert [r["q_required_m3min"] for r in balance] == [541.0, 653.0, 927.0, 1203.0, 1698.0]
 assert tables.first_deficit_year(balance) == 2029     # the new fan of 2030 is a year late
+
+# Rock and air temperatures as the levels deepen: when does the air pass 24 C (the
+# 30 m/min floor) and 29 C (a WBGT heat stress assessment)? Also a projection.
+heat = tables.temperature_table(read("lom_temperature.csv"))
+print()
+print(f"{'year':<6} {'zone':<12} {'rock C':>7} {'air C':>6}  band")
+for row in heat:
+    print(f"{row['year']:<6} {row['zone']:<12} {row['rock_temp_c']:>7.1f} "
+          f"{row['air_temp_c']:>6.1f}  {row['band']}")
+first = tables.first_temperature_years(heat)
+print("first years by zone:", first)
+# 2029, Level 3300: rock = 10 + 3.0 x 800/100 = 34 C.
+assert [r["rock_temp_c"] for r in heat if r["zone"] == "Level 3300"] == [28.0, 31.0, 34.0]
+assert first == {"Level 3300": {"from_24_c": 2027, "above_29_c": 2028},
+                 "Level 3600": {"from_24_c": None, "above_29_c": None}}
 print("OK")

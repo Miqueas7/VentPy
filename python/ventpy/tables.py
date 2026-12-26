@@ -29,7 +29,8 @@ from . import _schema as _s
 __all__ = [
     "demand_table", "fleet_from_table", "fan_curve_from_table", "fan_family_from_table",
     "network_from_table", "network_table", "coverage_table", "balance_table",
-    "first_deficit_year", "gauging_trend", "trend_summary",
+    "first_deficit_year", "temperature_table", "first_temperature_years",
+    "gauging_trend", "trend_summary",
 ]
 
 _MAX_LISTED = 20
@@ -397,7 +398,7 @@ def _year(raw):
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
             or not float(value).is_integer():
         raise ValueError(f"year must be a whole year such as 2027 (got {raw!r}): "
-                         "the balance goes year by year, not by date")
+                         "the mine plan goes year by year, not by date")
     return int(value)
 
 
@@ -465,6 +466,96 @@ def first_deficit_year(balance):
     rows, _ = _records(balance)
     return next((int(row["year"]) for row in sorted(rows, key=lambda r: r["year"])
                  if row["in_deficit"]), None)
+
+
+# --- Temperatura de roca y aire por año (P2) ---------------------------------------
+_TEMPERATURE_KEY = ("year", "zone", "q_supplied_m3min")
+_ROCK_DEFAULTS = {"virgin_rock_temp_c": "virgin rock temperature at the surface",
+                  "geothermal_gradient_c_per_100m": "geothermal gradient"}
+
+
+def _airflow(raw):
+    value = _value(raw)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError(f"q_supplied_m3min must be a number > 0 (got {raw!r}): the "
+                         "airflow that reaches the zone that year")
+    return float(value)
+
+
+def _temperature(years, standard):
+    """(output rows ordered by year and zone, table constructor) of `temperature_table`."""
+    rows, make = _records(years)
+    # las demás columnas de la demanda se aceptan para usar la misma hoja del plan
+    _check_columns(rows, _INPUT_FLAT | set(_TEMPERATURE_KEY), _INPUT_NESTED, "years")
+    config = _s._standard(standard)
+    default = ventpy.ThermalParams()
+
+    def project(row):
+        year, zone = _year(row.get("year")), str(_value(row.get("zone")) or "")
+        data = _nest(row)
+        params = _s._build(ventpy.ThermalParams, data.get("thermal_params", {}),
+                           _s._ALLOWED_THERMAL)
+        atm = _s._build(ventpy.AtmosphericParams, data.get("atmospheric", {}),
+                        _s._ALLOWED_ATMOSPHERIC)
+        result = ventpy.project_thermal(params, atm, _airflow(row.get("q_supplied_m3min")),
+                                        config)
+        missing = [f"{text} {getattr(default, field)}"
+                   for field, text in _ROCK_DEFAULTS.items()
+                   if field not in data.get("thermal_params", {})]
+        warnings = list(result.warnings)
+        if missing:
+            warnings.insert(0, f"not given, default used: {', '.join(missing)} "
+                               "(C, C/100 m); use measured values")
+        return {"year": year, "zone": zone, "depth_m": params.depth_below_surface_m,
+                "rock_temp_c": result.rock_temp_c, "inlet_temp_c": result.inlet_temp_c,
+                "heat_rise_c": result.heat_rise_c, "air_temp_c": result.air_temp_c,
+                "band": result.band, "regulation_ref": result.regulation_ref,
+                "warnings": " | ".join(warnings)}
+
+    out = _per_row(rows, project)
+    keys = [(r["year"], r["zone"]) for r in out]
+    twice = next((k for k in keys if keys.count(k) > 1), None)
+    if twice is not None:
+        raise ValueError(f"year {twice[0]} zone '{twice[1]}' is repeated in the years "
+                         "table: one row per year and zone")
+    return sorted(out, key=lambda r: (r["year"], r["zone"])), make
+
+
+def temperature_table(years, standard="peru"):
+    """Projected rock and air temperatures of the mine plan, one row per year and zone.
+
+    `years` has a `year` column (a whole year such as 2027), an optional `zone`
+    column, a `q_supplied_m3min` column (> 0, the airflow that reaches the zone
+    that year) and the `thermal_params.*` and `atmospheric.*` columns of the
+    demand table: depth, rock temperature at the surface, geothermal gradient,
+    autocompression, heat from equipment and oxidation in kW, intake dry bulb
+    and altitude. The other demand columns are accepted and ignored, so the
+    sheet of the mine plan serves as it is. Without a rock temperature or a
+    gradient the defaults are used, with a warning.
+
+    Returns, ordered by year and zone: `year`, `zone`, `depth_m`,
+    `rock_temp_c`, `inlet_temp_c` (after autocompression), `heat_rise_c`,
+    `air_temp_c`, `band` ('below 24 C', '24-29 C' or 'above 29 C'),
+    `regulation_ref` and `warnings`. The air leaves out the heat from the rock,
+    so it is a lower bound. It is a projection (engineering criterion): above
+    29 C it refers to a WBGT heat stress assessment, it is not a compliance
+    verdict. `first_temperature_years` gives, by zone, the first year of each band.
+    """
+    out, make = _temperature(years, standard)
+    return make(out)
+
+
+def first_temperature_years(temperatures):
+    """By zone, the first year at 24 C or more and the first year above 29 C (or None)."""
+    rows, _ = _records(temperatures)
+    first = {}
+    for row in sorted(rows, key=lambda r: r["year"]):
+        zone = first.setdefault(row["zone"], {"from_24_c": None, "above_29_c": None})
+        if row["band"] != "below 24 C" and zone["from_24_c"] is None:
+            zone["from_24_c"] = int(row["year"])
+        if row["band"] == "above 29 C" and zone["above_29_c"] is None:
+            zone["above_29_c"] = int(row["year"])
+    return first
 
 
 # --- Tendencia de los aforos periódicos ------------------------------------------

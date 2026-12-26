@@ -473,6 +473,41 @@ def cmd_balance(args):
     return 0   # a projection: a deficit year is a finding, not an unreliable result
 
 
+def cmd_temperature(args):
+    rows = tables.temperature_table(_read_table(args.file), args.standard)
+    print(f"PROJECTION (engineering criterion), {args.standard} thresholds: "
+          "not a compliance verdict for the years to come")
+    print("Air = intake + autocompression + equipment and oxidation heat; it leaves out "
+          "the heat from the rock, so it is a lower bound")
+    header = (f"{'YEAR':<6} {'ZONE':<16} {'DEPTH m':>8} {'ROCK C':>7} {'INLET C':>8} "
+              f"{'HEAT +C':>8} {'AIR C':>6}  BAND")
+    print(header)
+    print("-" * len(header))
+    for row in rows:
+        print(f"{row['year']:<6} {row['zone'][:16]:<16} {row['depth_m']:>8.0f} "
+              f"{row['rock_temp_c']:>7.1f} {row['inlet_temp_c']:>8.1f} "
+              f"{row['heat_rise_c']:>8.1f} {row['air_temp_c']:>6.1f}  {row['band']}")
+    print()
+    first = tables.first_temperature_years(rows)
+    for key, label in (("from_24_c", "FIRST YEAR AT 24 C OR MORE (30 m/min floor)"),
+                       ("above_29_c", "FIRST YEAR ABOVE 29 C (WBGT heat stress assessment)")):
+        found = [f"{zone or '(no zone)'}: {years[key]}" for zone, years in first.items()
+                 if years[key] is not None]
+        print(f"{label}: {'; '.join(found) if found else 'none'}")
+    _print_warnings([f"{row['year']}{' ' + row['zone'] if row['zone'] else ''}: "
+                     f"{row['warnings']}" for row in rows if row["warnings"]])
+    _write_table(args.out, rows)
+    if args.plot:
+        try:
+            from . import visualization as viz
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        fig, _ = viz.plot_temperature_by_year(
+            rows, style=getattr(viz.VentPyStyle, args.theme)(), lang=args.lang)
+        viz.savefig(args.plot, fig=fig)
+    return 0   # a projection: a hot year is a finding, not an unreliable result
+
+
 def _crossing_text(slope, date, level):
     if date is None:
         return "the fitted line does not cross it within a century"
@@ -673,7 +708,7 @@ def build_parser():
     )
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
-    commands = list(_OLD_NAMES) + ["fan-design", "balance", "trend"]
+    commands = list(_OLD_NAMES) + ["fan-design", "balance", "temperature", "trend"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -790,6 +825,21 @@ def build_parser():
     balance.add_argument("--lang", choices=("en", "es"), default="en",
                          help="Language of the chart (default: en)")
     balance.set_defaults(func=cmd_balance)
+
+    temperature = command("temperature",
+                          "Projected rock and air temperatures of the mine plan, year by year")
+    temperature.add_argument(
+        "file", help="Years table: 'year', 'zone' (optional), 'q_supplied_m3min' and the "
+                     "thermal_params.* and atmospheric.* columns of that year")
+    _add_standard(temperature, "Regulatory standard of the whole plan (default: peru)")
+    temperature.add_argument("--plot", default=None, metavar="FILE",
+                             help="Save the chart of the temperatures by year "
+                                  "(.png, .svg or .pdf)")
+    temperature.add_argument("--theme", choices=("report", "editorial"), default="report",
+                             help="Chart theme (default: report)")
+    temperature.add_argument("--lang", choices=("en", "es"), default="en",
+                             help="Language of the chart (default: en)")
+    temperature.set_defaults(func=cmd_temperature)
 
     trend = command("trend", "Projected trend of the coverage and leakage of periodic gaugings")
     trend.add_argument("file", help="Gaugings table: 'date' (MM/DD/YYYY), 'q_required_m3min', "

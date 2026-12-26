@@ -320,6 +320,23 @@ _ROWS = [
     ("balance.highest", "Highest coverage", "Cobertura máxima"),
     ("balance.target_row", "Target", "Meta"),
     # Tendencia de los aforos periódicos (proyección)
+    ("temperature.title", "Rock and air temperatures by year",
+     "Temperaturas de roca y aire por año"),
+    ("temperature.subtitle", "Estimated air (solid) and virgin rock (dashed) by zone, in °C",
+     "Aire estimado (continuo) y roca virgen (punteado) por zona, en °C"),
+    ("temperature.cite", "Air = intake + autocompression + heat / (ρ·Q·cp); it leaves out the "
+     "heat from the rock, so it is a lower bound. Projection (engineering criterion)",
+     "Aire = ingreso + autocompresión + calor / (ρ·Q·cp); no suma el calor de la roca, así "
+     "que es una cota inferior. Proyección (criterio de ingeniería)"),
+    ("temperature.axis", "Temperature [°C]", "Temperatura [°C]"),
+    ("temperature.first_above", "First year above 29 °C", "Primer año sobre 29 °C"),
+    ("temperature.hottest", "Hottest air", "Aire más caliente"),
+    ("temperature.mine", "Mine", "Mina"),
+    ("temperature.air_line", "air {value:.1f} °C in {year}", "aire a {value:.1f} °C en {year}"),
+    ("temperature.zones_row", "Zones", "Zonas"),
+    ("temperature.hottest_air_row", "Hottest air", "Aire más caliente"),
+    ("temperature.hottest_rock_row", "Hottest rock", "Roca más caliente"),
+    ("temperature.first_24_row", "First year at 24 °C", "Primer año a 24 °C"),
     ("trend.title", "Trend of the gaugings", "Tendencia de los aforos"),
     ("trend.eyebrow", "Projection from gaugings", "Proyección desde los aforos"),
     ("trend.subtitle", "Coverage and leakage of each gauging, fitted line and {level:g} % "

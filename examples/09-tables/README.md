@@ -53,6 +53,13 @@ first year in deficit: 2029, so the fan planned for 2030 comes a year late. It i
 a projection (engineering criterion), not a compliance verdict. The year is a
 whole number (2027); a date is an error.
 
+Last, the temperatures as the levels deepen: `lom_temperature.csv` has one row per
+year and level, with the airflow that reaches the level, its depth, the rock
+temperature at the surface, the geothermal gradient, the heat from equipment and
+oxidation in kW and the intake air. `tables.temperature_table` gives the virgin rock
+and the estimated air of each row: Level 3300 passes 24 C in 2027 and 29 C in 2028.
+The air leaves out the heat from the rock, so it is a lower bound.
+
 The script checks that a row of the table equals the same scenario calculated
 on its own with `VentilationGovernor`, and, if pandas is installed, that
 DataFrames give the same numbers as lists of rows.
@@ -60,6 +67,7 @@ DataFrames give the same numbers as lists of rows.
 ## Other tables
 
 - `balance_table(years, fleet=None)`: the projected balance of the mine plan, one row per year (also `ventpy balance lom.csv --fleet lom_fleet.csv --plot balance.png`).
+- `temperature_table(years)`: the projected rock and air temperatures, one row per year and level, from `lom_temperature.csv` (also `ventpy temperature lom_temperature.csv --plot temperature.png`). `first_temperature_years` gives, by level, the first year at 24 C or more and the first year above 29 C.
 - `coverage_table(zones, stations=None)`: required against measured airflow, one row per zone.
 - `network_table(branches, singularities=None)`: a solved network, one row per branch.
 - `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`, `network_from_table`: build one object from many rows (`fan_family_from_table` gives one curve per `fan_id`, the input of `FanCalculator.design`).

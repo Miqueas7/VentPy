@@ -196,6 +196,15 @@ assert summary["coverage_100_on"] == "12/02/2026"
 save("23_gauging_trend", viz.plot_gauging_trend(
     tables.gauging_trend(gaugings), summary["leakage_allowance_pct"])[0])
 
-assert len(saved) == 23
+# Rock and air temperatures of the levels of example 9, year by year (whole years).
+with open(Path(__file__).resolve().parent.parent / "09-tables" / "lom_temperature.csv",
+          newline="", encoding="utf-8") as f:
+    levels = [{k: (v if k == "zone" else float(v)) for k, v in row.items()}
+              for row in csv.DictReader(f)]
+heat = tables.temperature_table(levels)
+assert tables.first_temperature_years(heat)["Level 3300"]["above_29_c"] == 2028
+save("24_temperature_by_year", viz.plot_temperature_by_year(heat)[0])
+
+assert len(saved) == 24
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

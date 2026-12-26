@@ -72,6 +72,7 @@ from ventpy._ventpy_core import (
     LeakageFlowResult,
     DustFlowResult,
     ThermalFlowResult,
+    ThermalProjection,
     VentilationDemandResult,
     GasLimit,
 
@@ -133,6 +134,7 @@ from ventpy._ventpy_core import (
     calculate_blasting_flow,
     calculate_dust_flow,
     calculate_thermal_flow,
+    project_thermal,
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     atkinson_friction_factors,
@@ -212,6 +214,7 @@ __all__ = [
     "LeakageFlowResult",
     "DustFlowResult",
     "ThermalFlowResult",
+    "ThermalProjection",
     "VentilationDemandResult",
     "GasLimit",
 
@@ -273,6 +276,7 @@ __all__ = [
     "calculate_blasting_flow",
     "calculate_dust_flow",
     "calculate_thermal_flow",
+    "project_thermal",
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     "atkinson_friction_factors",
