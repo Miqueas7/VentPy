@@ -73,6 +73,9 @@ from ventpy._ventpy_core import (
     DustFlowResult,
     ThermalFlowResult,
     ThermalProjection,
+    MethaneSite,
+    MethaneParams,
+    MethaneProjection,
     VentilationDemandResult,
     GasLimit,
 
@@ -135,6 +138,8 @@ from ventpy._ventpy_core import (
     calculate_dust_flow,
     calculate_thermal_flow,
     project_thermal,
+    project_methane,
+    methane_specific_emission,
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     atkinson_friction_factors,
@@ -215,6 +220,9 @@ __all__ = [
     "DustFlowResult",
     "ThermalFlowResult",
     "ThermalProjection",
+    "MethaneSite",
+    "MethaneParams",
+    "MethaneProjection",
     "VentilationDemandResult",
     "GasLimit",
 
@@ -277,6 +285,8 @@ __all__ = [
     "calculate_dust_flow",
     "calculate_thermal_flow",
     "project_thermal",
+    "project_methane",
+    "methane_specific_emission",
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     "atkinson_friction_factors",

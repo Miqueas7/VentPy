@@ -2,7 +2,7 @@
 
 ## What it calculates
 
-The ventilation demand of four scenarios in one call. The scenarios and their
+The ventilation demand of four scenarios in one call, then the mine plan year by year. The scenarios and their
 diesel fleet come from two CSV files; `ventpy.tables.demand_table` reads them as
 tables and returns one row per scenario. Synthetic data.
 
@@ -35,6 +35,24 @@ year     required   supplied  coverage %
 2030         1203       1400      116.4%
 2031         1698       1400       82.4%
 first year in deficit: 2029
+
+year   zone          rock C  air C  band
+2027   Level 3300      28.0   25.9  24-29 C
+2027   Level 3600      19.0   19.6  below 24 C
+2028   Level 3300      31.0   31.2  above 29 C
+2028   Level 3600      19.0   21.2  below 24 C
+2029   Level 3300      34.0   36.4  above 29 C
+2029   Level 3600      19.0   21.2  below 24 C
+first years by zone: {'Level 3300': {'from_24_c': 2027, 'above_29_c': 2028}, 'Level 3600': {'from_24_c': None, 'above_29_c': None}}
+
+year   zone       CH4 m3/min  dilution  supplied  coverage %
+2027   Face 1           8.33      1250      1600      128.0%
+2027   Return A         9.72      1042      1600      153.6%
+2028   Face 1          10.00      1500      1600      106.7%
+2028   Return A        11.67      1250      1600      128.0%
+2029   Face 1          12.00      1800      1600       88.9%
+2029   Return A        14.00      1500      1600      106.7%
+first deficit year by zone: {'Face 1': 2029, 'Return A': None}
 OK
 ```
 
@@ -60,6 +78,15 @@ oxidation in kW and the intake air. `tables.temperature_table` gives the virgin 
 and the estimated air of each row: Level 3300 passes 24 C in 2027 and 29 C in 2028.
 The air leaves out the heat from the rock, so it is a lower bound.
 
+Then the methane of a coal mine under the Colombian standard. `tables.methane_calibration`
+turns a gauging of the return (production, return airflow, methane in and out) into the
+specific emission in m3/t: 7.0 for Return A. `lom_methane.csv` has one row per year and
+zone, with the site (`Face`, `StopeReturn` or `MainReturn`), the production, that specific
+emission, the methane in the intake air, the peak factor and the airflow supplied.
+`tables.methane_table` gives the emission and the airflow that keeps the peak under the
+limit of the site (1.0 % at a face, 1.5 % in a stope return): Face 1 needs 1800 m3/min in
+2029 and gets 1600, so `first_methane_deficit_years` returns 2029 for it.
+
 The script checks that a row of the table equals the same scenario calculated
 on its own with `VentilationGovernor`, and, if pandas is installed, that
 DataFrames give the same numbers as lists of rows.
@@ -68,6 +95,7 @@ DataFrames give the same numbers as lists of rows.
 
 - `balance_table(years, fleet=None)`: the projected balance of the mine plan, one row per year (also `ventpy balance lom.csv --fleet lom_fleet.csv --plot balance.png`).
 - `temperature_table(years)`: the projected rock and air temperatures, one row per year and level, from `lom_temperature.csv` (also `ventpy temperature lom_temperature.csv --plot temperature.png`). `first_temperature_years` gives, by level, the first year at 24 C or more and the first year above 29 C.
+- `methane_table(years, standard)`: the projected methane emission and dilution airflow, one row per year and zone, from `lom_methane.csv` (also `ventpy methane lom_methane.csv --standard colombia --plot methane.png`). `methane_calibration` gives the specific emission from a gauging of the return, and `first_methane_deficit_years` the first year in deficit by zone.
 - `coverage_table(zones, stations=None)`: required against measured airflow, one row per zone.
 - `network_table(branches, singularities=None)`: a solved network, one row per branch.
 - `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`, `network_from_table`: build one object from many rows (`fan_family_from_table` gives one curve per `fan_id`, the input of `FanCalculator.design`).

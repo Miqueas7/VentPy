@@ -26,6 +26,7 @@
 #include "ventpy/network.hpp"
 #include "ventpy/fan.hpp"
 #include "ventpy/trend.hpp"
+#include "ventpy/methane.hpp"
 
 namespace nb = nanobind;
 using namespace ventpy;
@@ -530,6 +531,50 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("regulation_ref", &ThermalProjection::regulation_ref,
                 "Regulatory reference of the band")
         .def_ro("warnings", &ThermalProjection::warnings, "Calculation warnings");
+
+    nb::enum_<MethaneSite>(m, "MethaneSite",
+        "Site of a coal mine where methane is limited.")
+        .value("Face", MethaneSite::Face, "Production or advance face")
+        .value("StopeReturn", MethaneSite::StopeReturn,
+               "Air return of a stope or of a preparation and development face")
+        .value("MainReturn", MethaneSite::MainReturn, "Main (general) air return");
+
+    nb::class_<MethaneParams>(m, "MethaneParams",
+        "One face or return of a coal mine in one year.")
+        .def(nb::init<>())
+        .def_rw("production_t_day", &MethaneParams::production_t_day,
+                "Production that gives off methane at the site [t/day]")
+        .def_rw("specific_emission_m3_t", &MethaneParams::specific_emission_m3_t,
+                "Measured specific methane emission [m3 CH4 / t]")
+        .def_rw("intake_ch4_pct", &MethaneParams::intake_ch4_pct,
+                "Methane of the intake air [% vol] (default 0)")
+        .def_rw("peak_factor", &MethaneParams::peak_factor,
+                "Peak over mean emission (>= 1, default 1.0)")
+        .def_rw("site", &MethaneParams::site, "Site (MethaneSite, default Face)")
+        .def_rw("q_supplied_m3min", &MethaneParams::q_supplied_m3min,
+                "Airflow that reaches the site that year [m3/min]; 0 = not given");
+
+    nb::class_<MethaneProjection>(m, "MethaneProjection",
+        "Projected methane emission and dilution airflow of a site.")
+        .def_ro("emission_m3min", &MethaneProjection::emission_m3min,
+                "Mean methane emission [m3/min]")
+        .def_ro("limit_pct", &MethaneProjection::limit_pct,
+                "Limit of the standard for the site [% vol]")
+        .def_ro("q_dilution_m3min", &MethaneProjection::q_dilution_m3min,
+                "Airflow that keeps the peak emission under the limit [m3/min]")
+        .def_ro("has_supplied", &MethaneProjection::has_supplied,
+                "True when the supplied airflow was given")
+        .def_ro("concentration_pct", &MethaneProjection::concentration_pct,
+                "Projected concentration with the supplied airflow [% vol]")
+        .def_ro("coverage_pct", &MethaneProjection::coverage_pct,
+                "Supplied / dilution airflow x 100")
+        .def_ro("in_deficit", &MethaneProjection::in_deficit,
+                "Supplied airflow below the dilution airflow")
+        .def_ro("category", &MethaneProjection::category,
+                "Indicative category (Colombia only, Art. 58); empty elsewhere")
+        .def_ro("regulation_ref", &MethaneProjection::regulation_ref,
+                "Regulatory reference of the limit")
+        .def_ro("warnings", &MethaneProjection::warnings, "Calculation warnings");
 
     nb::class_<VentilationDemandResult>(m, "VentilationDemandResult",
         "Consolidated airflow demand result.\n"
@@ -1664,6 +1709,21 @@ NB_MODULE(_ventpy_core, m) {
           "DS 024-2016-EM, Art. 252.d (minimum velocity 30 m/min with\n"
           "dry-bulb temperature 24-29 C) combined with a sensible heat balance\n"
           "(engineering criterion - inherited from the repealed DS 055-2010-EM).");
+
+    m.def("project_methane",
+          [](const MethaneParams& p, const RegulatoryConfig& c) {
+              return MethaneCalculator::project(p, c);
+          },
+          nb::arg("params"), nb::arg("config"),
+          "Projected methane emission and dilution airflow of a coal mine site.\n"
+          "E = t/day / 1440 x m3/t; Q = E x peak_factor x 100 / (limit - intake),\n"
+          "the mass balance of NIOSH IC 9486. A projection, not a compliance verdict.");
+
+    m.def("methane_specific_emission", &MethaneCalculator::specific_emission,
+          nb::arg("production_t_day"), nb::arg("q_return_m3min"),
+          nb::arg("return_ch4_pct"), nb::arg("intake_ch4_pct") = 0.0,
+          "Measured specific methane emission [m3/t] = return airflow x methane rise / 100\n"
+          "/ (t/day / 1440).");
 
     m.def("project_thermal",
           [](const ThermalParams& p, const AtmosphericParams& atm,

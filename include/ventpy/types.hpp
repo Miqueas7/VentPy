@@ -539,6 +539,37 @@ struct ThermalProjection {
     std::vector<std::string> warnings;
 };
 
+/// Sitio de una mina de carbón donde se limita el metano (P4).
+enum class MethaneSite {
+    Face,         ///< Frente de explotación o de avance
+    StopeReturn,  ///< Retorno de aire de un tajo o de un frente de preparación y desarrollo
+    MainReturn,   ///< Retorno principal (general) de aire
+};
+
+/// Entrada de `MethaneCalculator::project`: un frente o retorno en un año.
+struct MethaneParams {
+    double production_t_day = 0.0;        ///< Producción que aporta metano al sitio [t/día]
+    double specific_emission_m3_t = 0.0;  ///< Emisión específica medida [m³ CH4 / t]
+    double intake_ch4_pct = 0.0;          ///< Metano del aire que entra [% vol]
+    double peak_factor = 1.0;             ///< Pico / media de la emisión (≥ 1)
+    MethaneSite site = MethaneSite::Face;
+    double q_supplied_m3min = 0.0;        ///< Caudal que llega ese año [m³/min]; 0 = no se da
+};
+
+/// Resultado de `MethaneCalculator::project`.
+struct MethaneProjection {
+    double emission_m3min = 0.0;     ///< Emisión media de metano [m³/min]
+    double limit_pct = 0.0;          ///< Límite de la norma para el sitio [% vol]
+    double q_dilution_m3min = 0.0;   ///< Caudal para no pasar el límite [m³/min]
+    bool has_supplied = false;       ///< true si se dio el caudal suministrado
+    double concentration_pct = 0.0;  ///< Concentración proyectada con ese caudal [% vol]
+    double coverage_pct = 0.0;       ///< Suministrado / dilución × 100
+    bool in_deficit = false;         ///< Suministrado < dilución
+    std::string category;            ///< Categoría indicativa (solo Colombia, Art. 58)
+    std::string regulation_ref;
+    std::vector<std::string> warnings;
+};
+
 /**
  * @brief Resultado consolidado de demanda de ventilación.
  *

@@ -228,6 +228,40 @@ the error lists the rows by number. See
   exit 0. [`examples/09-tables`](examples/09-tables/) has two levels over three
   years.
 
+### Methane of a coal mine, year by year
+
+- `project_methane(params, config)` (C++ core, `MethaneCalculator::project`)
+  gives `MethaneProjection`: the emission (t/day / 1440 × specific emission
+  in m3/t) and the airflow that keeps the peak under the limit,
+  Q = emission × peak factor × 100 / (limit − intake %), the mass balance of
+  NIOSH IC 9486. With the supplied airflow it adds the concentration, the
+  coverage and whether the site is in deficit.
+- `MethaneParams.site` is `MethaneSite.Face`, `StopeReturn` or `MainReturn`,
+  and the limit is the one of each standard for that site: Colombia,
+  Decreto 1886 de 2015, Art. 53 (1.0 % / 1.5 % / 1.0 %); Mexico,
+  NOM-032-STPS-2008, 8.1.4 (1.0 % / 1.5 % / 1.5 %); Chile, DS 132, Art. 274
+  (2.0 % at the face, 0.75 % in the main return; the stope return takes
+  0.75 % as an engineering criterion); Peru, DS 024-2016-EM, Art. 259
+  (0.5 %).
+- `methane_specific_emission(production_t_day, q_return_m3min,
+  return_ch4_pct, intake_ch4_pct=0)` turns a gauging of the return into the
+  specific emission, and `tables.methane_calibration` does it for each row of
+  a table.
+- `tables.methane_table(years, standard="peru")`: one row per year and zone,
+  with `site`, `production_t_day`, `specific_emission_m3_t`, `intake_ch4_pct`,
+  `peak_factor` and `q_supplied_m3min`. `tables.first_methane_deficit_years`
+  gives, by zone, the first year in deficit. Under Colombia each row also has
+  the indicative category of Art. 58; the mining authority classifies the
+  mine.
+- `ventpy methane years.csv [--standard colombia] [--plot methane.png]` prints
+  the table, the first deficit years and the category, and draws
+  `plot_methane_by_year` (chart 25).
+- Without a peak factor the mean emission is used (1.0) with a warning:
+  NIOSH IC 9486 asks the dilution to cover the peaks and gives no single
+  factor. A projection (engineering criterion), labelled as such; it always
+  ends with exit 0. [`examples/09-tables`](examples/09-tables/) has a face and
+  a return over three years, and a calibration.
+
 ### The command line reads tables
 
 The CLI input is a CSV or Excel table, one row per scenario, zone, branch or

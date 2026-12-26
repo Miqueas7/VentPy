@@ -30,6 +30,7 @@ __all__ = [
     "demand_table", "fleet_from_table", "fan_curve_from_table", "fan_family_from_table",
     "network_from_table", "network_table", "coverage_table", "balance_table",
     "first_deficit_year", "temperature_table", "first_temperature_years",
+    "methane_table", "methane_calibration", "first_methane_deficit_years",
     "gauging_trend", "trend_summary",
 ]
 
@@ -555,6 +556,121 @@ def first_temperature_years(temperatures):
             zone["from_24_c"] = int(row["year"])
         if row["band"] == "above 29 C" and zone["above_29_c"] is None:
             zone["above_29_c"] = int(row["year"])
+    return first
+
+
+# --- Metano en minas de carbón (P4) ----------------------------------------------
+_METHANE_COLUMNS = {"year", "zone", "site", "production_t_day", "specific_emission_m3_t",
+                    "intake_ch4_pct", "peak_factor", "q_supplied_m3min"}
+_CALIBRATION_NEEDS = ("production_t_day", "q_return_m3min", "return_ch4_pct")
+
+
+def _number(row, column, required=True, default=None):
+    """Cell -> float; a missing required cell or text is an error naming the column."""
+    value = _value(row.get(column))
+    if value is None:
+        if required:
+            raise ValueError(f"'{column}' is required in every row")
+        return default
+    if isinstance(value, str):
+        try:
+            value = float(value.strip())
+        except ValueError:
+            value = None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"'{column}' must be a number (got {row.get(column)!r})")
+    return float(value)
+
+
+def _methane(years, standard):
+    """(output rows ordered by year and zone, table constructor) of `methane_table`."""
+    rows, make = _records(years)
+    _check_columns(rows, _METHANE_COLUMNS, {}, "years")
+    config = _s._standard(standard)
+
+    def project(row):
+        year, zone = _year(row.get("year")), str(_value(row.get("zone")) or "")
+        p = ventpy.MethaneParams()
+        p.site = _s._enum(ventpy.MethaneSite, _value(row.get("site")) or "Face", "site")
+        p.production_t_day = _number(row, "production_t_day")
+        p.specific_emission_m3_t = _number(row, "specific_emission_m3_t")
+        p.intake_ch4_pct = _number(row, "intake_ch4_pct", False, 0.0)
+        p.peak_factor = _number(row, "peak_factor", False, 1.0)
+        supplied = _number(row, "q_supplied_m3min", False)
+        if supplied is not None:
+            p.q_supplied_m3min = _airflow(supplied)
+        r = ventpy.project_methane(p, config)
+        given = r.has_supplied
+        return {"year": year, "zone": zone, "site": p.site.name,
+                "emission_m3min": r.emission_m3min, "q_dilution_m3min": r.q_dilution_m3min,
+                "limit_pct": r.limit_pct,
+                "q_supplied_m3min": supplied if given else None,
+                "concentration_pct": r.concentration_pct if given else None,
+                "coverage_pct": r.coverage_pct if given else None,
+                "in_deficit": r.in_deficit if given else None,
+                "category": r.category, "regulation_ref": r.regulation_ref,
+                "warnings": " | ".join(r.warnings)}
+
+    out = _per_row(rows, project)
+    keys = [(r["year"], r["zone"]) for r in out]
+    twice = next((k for k in keys if keys.count(k) > 1), None)
+    if twice is not None:
+        raise ValueError(f"year {twice[0]} zone '{twice[1]}' is repeated in the years "
+                         "table: one row per year and zone")
+    return sorted(out, key=lambda r: (r["year"], r["zone"])), make
+
+
+def methane_table(years, standard="peru"):
+    """Projected methane emission and dilution airflow of a coal mine, one row per year and zone.
+
+    `years` has a `year` column (a whole year such as 2027), and optionally
+    `zone` (a face or return, as text) and `site` ('Face', 'StopeReturn' or
+    'MainReturn', default 'Face'). It needs `production_t_day` (the production
+    that gives off methane there) and `specific_emission_m3_t` (measured, see
+    `methane_calibration`). Optional: `intake_ch4_pct` (default 0),
+    `peak_factor` (peak over mean emission, default 1.0 with a warning) and
+    `q_supplied_m3min` (the airflow that reaches the site that year).
+
+    Returns, ordered by year and zone: `year`, `zone`, `site`,
+    `emission_m3min`, `q_dilution_m3min` (the airflow that keeps the peak
+    under the limit), `limit_pct`, and with a supplied airflow
+    `q_supplied_m3min`, `concentration_pct`, `coverage_pct` and `in_deficit`
+    (empty without it); `category` (indicative, Colombia only),
+    `regulation_ref` and `warnings`. The limits are those of each standard for
+    the site. It is a projection (engineering criterion), not a compliance
+    verdict; `first_methane_deficit_years` gives, by zone, the first year in deficit.
+    """
+    out, make = _methane(years, standard)
+    return make(out)
+
+
+def methane_calibration(measurements):
+    """Measured specific methane emission of each row, added as `specific_emission_m3_t`.
+
+    Each row needs `production_t_day` (while the return was measured),
+    `q_return_m3min` and `return_ch4_pct`; `intake_ch4_pct` is optional
+    (default 0). Other columns (zone, date...) are kept as they are.
+    Specific emission [m3/t] = return airflow x methane rise / 100 / (t/day / 1440).
+    """
+    rows, make = _records(measurements)
+
+    def calibrate(row):
+        needed = [_number(row, column) for column in _CALIBRATION_NEEDS]
+        emission = ventpy.methane_specific_emission(
+            *needed, _number(row, "intake_ch4_pct", False, 0.0))
+        return {**row, "specific_emission_m3_t": emission}
+
+    return make(_per_row(rows, calibrate))
+
+
+def first_methane_deficit_years(methane):
+    """By zone, the first year whose supplied airflow does not dilute the methane (or None)."""
+    rows, _ = _records(methane)
+    first = {}
+    for row in sorted(rows, key=lambda r: r["year"]):
+        first.setdefault(row["zone"], None)
+        if _value(row.get("in_deficit")) is True and first[row["zone"]] is None:
+            first[row["zone"]] = int(row["year"])
     return first
 
 

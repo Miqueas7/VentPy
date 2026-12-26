@@ -205,6 +205,15 @@ heat = tables.temperature_table(levels)
 assert tables.first_temperature_years(heat)["Level 3300"]["above_29_c"] == 2028
 save("24_temperature_by_year", viz.plot_temperature_by_year(heat)[0])
 
-assert len(saved) == 24
+# Methane of the coal mine of example 9 (Colombia), year by year.
+with open(Path(__file__).resolve().parent.parent / "09-tables" / "lom_methane.csv",
+          newline="", encoding="utf-8") as f:
+    faces = [{k: (v if k in ("zone", "site") else float(v)) for k, v in row.items()}
+             for row in csv.DictReader(f)]
+methane = tables.methane_table(faces, standard="colombia")
+assert tables.first_methane_deficit_years(methane)["Face 1"] == 2029
+save("25_methane_by_year", viz.plot_methane_by_year(methane)[0])
+
+assert len(saved) == 25
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

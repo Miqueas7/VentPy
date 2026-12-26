@@ -107,6 +107,7 @@ if(VENTPY_BUILD_TESTS)
         tests/cpp/test_fan.cpp
         tests/cpp/test_trend.cpp
         tests/cpp/test_thermal_projection.cpp
+        tests/cpp/test_methane.cpp
         tests/cpp/test_legacy_headers.cpp
     )
     target_link_libraries(ventpy_tests PRIVATE

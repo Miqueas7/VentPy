@@ -1019,10 +1019,122 @@ def plot_temperature_by_year(
     return m.fig, ejes[0]
 
 
+def plot_methane_by_year(
+    methane: Any,
+    title: Optional[str] = None,
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (12, 8),
+    *,
+    lang: str = "en",
+    cite: Optional[str] = None,
+) -> Tuple[Any, Any]:
+    """Airflow to dilute the methane (solid) and supplied airflow (dashed) by year and zone.
+
+    ``methane`` is the table of ``ventpy.tables.methane_table``. A year whose supplied
+    airflow does not reach the dilution airflow is ringed in the deficit colour.
+
+    The report theme adds a side panel with the first year in deficit (or the highest
+    dilution airflow when there is none); the editorial theme puts it in the lead. A
+    projection (engineering criterion), not a compliance verdict.
+    """
+    filas = _rows(methane)
+    if not filas or "q_dilution_m3min" not in filas[0]:
+        raise ValueError("methane must be the table of tables.methane_table")
+    zonas = list(dict.fromkeys(f["zone"] for f in filas))
+    anios = sorted({int(f["year"]) for f in filas})
+    if title is None:
+        title = t("methane.title", lang)
+    deficit = [f for f in filas if f.get("in_deficit") is True]
+    mayor = max(filas, key=lambda f: f["q_dilution_m3min"])
+    if deficit:
+        clave = min(deficit, key=lambda f: (f["year"], f["coverage_pct"]))
+        rotulo = t("balance.first_deficit", lang)
+        cifra = (str(int(clave["year"])), "")
+        lineas = [clave["zone"] or t("temperature.mine", lang),
+                  t("balance.coverage_line", lang, percent=clave["coverage_pct"])]
+    else:
+        clave = mayor
+        rotulo = t("methane.highest", lang)
+        cifra = (thousands(clave["q_dilution_m3min"]), " m³/min")
+        lineas = [clave["zone"] or t("temperature.mine", lang),
+                  t("balance.year_line", lang, year=int(clave["year"]))]
+    con_suministro = any(f.get("q_supplied_m3min") is not None for f in filas)
+    limites = sorted({f["limit_pct"] for f in filas})
+    reporte = style.theme == 'report'
+    ejes: list = []
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        fondo = st.surface if reporte else st.background
+        mal = st.status_colors['deficit']
+        colores = {z: st.series[i % len(st.series)] for i, z in enumerate(zonas)}
+        muestras = [(z or t("temperature.mine", lang), colores[z], 'line') for z in zonas]
+        if deficit:
+            muestras.append((t("methane.deficit", lang), mal, 'ring'))
+        arriba = _top(m, m.body, muestras, reporte, rotulo,
+                      "  ·  ".join(([] if deficit else [cifra[0] + cifra[1]]) + lineas))
+        if reporte:
+            izq, der, pie = x + 0.6, x + w - 0.2, 0.42
+            arriba -= 0.04
+        else:
+            izq, der, pie = x + 0.42, x + w - 0.1, 0.4
+            arriba -= 0.16
+        eje = m.axes(izq, y + pie, der - izq, arriba - y - pie, 'main')
+        ejes.append(eje)
+        valores = [f["q_dilution_m3min"] for f in filas] + [
+            f["q_supplied_m3min"] for f in filas if f.get("q_supplied_m3min") is not None]
+        hi = max(valores)
+        eje.set_ylim(0, hi * 1.15 if hi > 0 else 1.0)
+        margen = 0.35 if len(anios) > 1 else 0.6
+        eje.set_xlim(anios[0] - margen, anios[-1] + margen)
+        m.style_axes(eje, t("balance.year_axis", lang), t("methane.axis", lang))
+        eje.set_xticks(anios)
+        eje.set_xticklabels([str(a) for a in anios])
+        eje.xaxis.grid(False)
+        for zona in zonas:
+            propias = sorted((f for f in filas if f["zone"] == zona), key=lambda f: f["year"])
+            xs = [int(f["year"]) for f in propias]
+            con = [f for f in propias if f.get("q_supplied_m3min") is not None]
+            if con:
+                eje.plot([int(f["year"]) for f in con], [f["q_supplied_m3min"] for f in con],
+                         color=colores[zona], linewidth=1.1 * k, linestyle=(0, (5, 3)),
+                         alpha=0.8, zorder=2)
+            eje.plot(xs, [f["q_dilution_m3min"] for f in propias], color=colores[zona],
+                     linewidth=1.8 * k, marker=CIRCLE, markersize=4.8 * k,
+                     markeredgecolor=fondo, markeredgewidth=1.0 * k, zorder=3)
+            faltan = [f for f in propias if f.get("in_deficit") is True]
+            if faltan:
+                eje.plot([int(f["year"]) for f in faltan],
+                         [f["q_dilution_m3min"] for f in faltan], marker=CIRCLE,
+                         markersize=8.4 * k, markerfacecolor='none', markeredgecolor=mal,
+                         markeredgewidth=1.2 * k, linestyle='none', zorder=5)
+
+        if reporte:
+            categorias = sorted({f["category"].split(" (")[0] for f in filas if f["category"]})
+            filas_p = [(t("temperature.zones_row", lang), str(len(zonas))),
+                       (t("balance.years_row", lang), f"{anios[0]}–{anios[-1]}"),
+                       (t("methane.emission_row", lang),
+                        f"{max(f['emission_m3min'] for f in filas):.1f} m³/min"),
+                       (t("methane.limit_row", lang),
+                        " / ".join(f"{v:.1f}" if v * 10 == int(v * 10) else f"{v:g}"
+                                   for v in limites) + " %")]
+            if categorias:
+                filas_p.append((t("methane.category_row", lang), ", ".join(categorias)))
+            _side(m, rotulo, [cifra], lineas, filas_p)
+
+    subtitulo = t("methane.subtitle" if con_suministro else "methane.subtitle_required", lang)
+    m = Frame(style, figsize, pintar, eyebrow=t("balance.eyebrow", lang), title=title,
+              subtitle=subtitulo, side=1.62 if reporte else 0.0,
+              cite=t("methane.cite", lang) if cite is None else cite)
+    return m.fig, ejes[0]
+
+
 __all__ = [
     'plot_coverage',
     'plot_station_velocities',
     'plot_balance_by_year',
     'plot_gauging_trend',
     'plot_temperature_by_year',
+    'plot_methane_by_year',
 ]

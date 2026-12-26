@@ -91,4 +91,23 @@ print("first years by zone:", first)
 assert [r["rock_temp_c"] for r in heat if r["zone"] == "Level 3300"] == [28.0, 31.0, 34.0]
 assert first == {"Level 3300": {"from_24_c": 2027, "above_29_c": 2028},
                  "Level 3600": {"from_24_c": None, "above_29_c": None}}
+
+# Methane of a coal mine (Colombia): first the specific emission measured in the return,
+# then the airflow that dilutes the peak emission of each year. Also a projection.
+gauging = tables.methane_calibration([{"zone": "Return A", "production_t_day": 1440,
+                                       "q_return_m3min": 1400, "return_ch4_pct": 0.6,
+                                       "intake_ch4_pct": 0.1}])
+# 1400 x (0.6 - 0.1) / 100 / (1440 / 1440) = 7.0 m3/t, the value of Return A in the CSV.
+assert round(gauging[0]["specific_emission_m3_t"], 6) == 7.0
+methane = tables.methane_table(read("lom_methane.csv"), standard="colombia")
+print()
+print(f"{'year':<6} {'zone':<10} {'CH4 m3/min':>10} {'dilution':>9} {'supplied':>9} {'coverage %':>11}")
+for row in methane:
+    print(f"{row['year']:<6} {row['zone']:<10} {row['emission_m3min']:>10.2f} "
+          f"{row['q_dilution_m3min']:>9.0f} {row['q_supplied_m3min']:>9.0f} "
+          f"{row['coverage_pct']:>10.1f}%")
+print("first deficit year by zone:", tables.first_methane_deficit_years(methane))
+# 2029, Face 1: 2880 / 1440 x 6 = 12 m3/min; x 1.5 x 100 / (1.0 - 0) = 1800 > 1600.
+assert [round(r["q_dilution_m3min"]) for r in methane if r["zone"] == "Face 1"] == [1250, 1500, 1800]
+assert tables.first_methane_deficit_years(methane) == {"Face 1": 2029, "Return A": None}
 print("OK")

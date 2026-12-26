@@ -508,6 +508,49 @@ def cmd_temperature(args):
     return 0   # a projection: a hot year is a finding, not an unreliable result
 
 
+def cmd_methane(args):
+    rows = tables.methane_table(_read_table(args.file), args.standard)
+    print(f"PROJECTION (engineering criterion), {args.standard} limits: "
+          "not a compliance verdict for the years to come")
+    supplied = any(row["q_supplied_m3min"] is not None for row in rows)
+    header = (f"{'YEAR':<6} {'ZONE':<14} {'SITE':<12} {'CH4 m3/min':>10} {'LIMIT %':>8} "
+              f"{'DILUTION':>10}" + (f" {'SUPPLIED':>10} {'CH4 %':>6} {'COVERAGE %':>11}"
+                                     if supplied else ""))
+    print(header)
+    print("-" * len(header))
+    for row in rows:
+        line = (f"{row['year']:<6} {row['zone'][:14]:<14} {row['site']:<12} "
+                f"{row['emission_m3min']:>10.2f} {row['limit_pct']:>8.2f} "
+                f"{row['q_dilution_m3min']:>10.0f}")
+        if row["q_supplied_m3min"] is not None:
+            line += (f" {row['q_supplied_m3min']:>10.0f} {row['concentration_pct']:>6.2f} "
+                     f"{row['coverage_pct']:>10.1f}%")
+        print(line)
+    print()
+    if supplied:
+        first = tables.first_methane_deficit_years(rows)
+        found = [f"{zone or '(no zone)'}: {year}" for zone, year in first.items()
+                 if year is not None]
+        print(f"FIRST DEFICIT YEAR: {'; '.join(found) if found else 'none'}")
+    categories = sorted({row["category"].split(" (")[0] for row in rows if row["category"]})
+    if categories:
+        print(f"INDICATIVE CATEGORY (Decreto 1886 de 2015, Art. 58; the mining authority "
+              f"classifies): {', '.join(categories)}")
+    _print_warnings(list(dict.fromkeys(
+        f"{row['year']}{' ' + row['zone'] if row['zone'] else ''}: {row['warnings']}"
+        for row in rows if row["warnings"])))
+    _write_table(args.out, rows)
+    if args.plot:
+        try:
+            from . import visualization as viz
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        fig, _ = viz.plot_methane_by_year(
+            rows, style=getattr(viz.VentPyStyle, args.theme)(), lang=args.lang)
+        viz.savefig(args.plot, fig=fig)
+    return 0   # a projection: a year in deficit is a finding, not an unreliable result
+
+
 def _crossing_text(slope, date, level):
     if date is None:
         return "the fitted line does not cross it within a century"
@@ -708,7 +751,7 @@ def build_parser():
     )
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
-    commands = list(_OLD_NAMES) + ["fan-design", "balance", "temperature", "trend"]
+    commands = list(_OLD_NAMES) + ["fan-design", "balance", "temperature", "methane", "trend"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -840,6 +883,21 @@ def build_parser():
     temperature.add_argument("--lang", choices=("en", "es"), default="en",
                              help="Language of the chart (default: en)")
     temperature.set_defaults(func=cmd_temperature)
+
+    methane = command("methane", "Projected methane dilution airflow of a coal mine, year by year")
+    methane.add_argument(
+        "file", help="Years table: 'year', 'zone' and 'site' (optional), 'production_t_day', "
+                     "'specific_emission_m3_t', and optionally 'intake_ch4_pct', 'peak_factor' "
+                     "and 'q_supplied_m3min'")
+    _add_standard(methane, "Regulatory standard whose methane limits apply (default: peru)")
+    methane.add_argument("--plot", default=None, metavar="FILE",
+                         help="Save the chart of the dilution airflow by year "
+                              "(.png, .svg or .pdf)")
+    methane.add_argument("--theme", choices=("report", "editorial"), default="report",
+                         help="Chart theme (default: report)")
+    methane.add_argument("--lang", choices=("en", "es"), default="en",
+                         help="Language of the chart (default: en)")
+    methane.set_defaults(func=cmd_methane)
 
     trend = command("trend", "Projected trend of the coverage and leakage of periodic gaugings")
     trend.add_argument("file", help="Gaugings table: 'date' (MM/DD/YYYY), 'q_required_m3min', "

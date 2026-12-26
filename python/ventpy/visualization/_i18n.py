@@ -337,6 +337,23 @@ _ROWS = [
     ("temperature.hottest_air_row", "Hottest air", "Aire más caliente"),
     ("temperature.hottest_rock_row", "Hottest rock", "Roca más caliente"),
     ("temperature.first_24_row", "First year at 24 °C", "Primer año a 24 °C"),
+    ("methane.title", "Airflow to dilute the methane by year",
+     "Caudal para diluir el metano por año"),
+    ("methane.subtitle", "Airflow for the peak emission (solid) and supplied airflow (dashed), "
+     "in m³/min", "Caudal para la emisión pico (continuo) y caudal suministrado (punteado), "
+     "en m³/min"),
+    ("methane.subtitle_required", "Airflow for the peak emission of each zone, in m³/min",
+     "Caudal para la emisión pico de cada zona, en m³/min"),
+    ("methane.cite", "Q = emission × peak factor × 100 / (limit − intake %), mass balance of "
+     "NIOSH IC 9486. Projection (engineering criterion)",
+     "Q = emisión × factor de pico × 100 / (límite − % de ingreso), balance de masa de "
+     "NIOSH IC 9486. Proyección (criterio de ingeniería)"),
+    ("methane.axis", "Airflow [m³/min]", "Caudal [m³/min]"),
+    ("methane.highest", "Highest dilution airflow", "Mayor caudal de dilución"),
+    ("methane.deficit", "Supplied airflow short", "Caudal suministrado corto"),
+    ("methane.emission_row", "Highest emission", "Emisión máxima"),
+    ("methane.limit_row", "Limits", "Límites"),
+    ("methane.category_row", "Indicative category", "Categoría indicativa"),
     ("trend.title", "Trend of the gaugings", "Tendencia de los aforos"),
     ("trend.eyebrow", "Projection from gaugings", "Proyección desde los aforos"),
     ("trend.subtitle", "Coverage and leakage of each gauging, fitted line and {level:g} % "
