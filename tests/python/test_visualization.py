@@ -650,7 +650,8 @@ def test_ventilador_fuera_de_la_curva_no_revienta(viz):
     r = ventpy.FanCalculator.operating_point(curva, 50.0, _atm(4000.0))
     assert r.q_m3min == 0 and not r.in_curve_range
     # con marco, el título es el de la figura
-    assert "fuera de la curva" in viz.plot_fan_operating_point(curva, r, lang="es")[0].get_suptitle()
+    titulo = viz.plot_fan_operating_point(curva, r, lang="es")[0].get_suptitle()
+    assert "fuera de la curva" in " ".join(titulo.split())   # el corte de línea depende de la letra
     fig, ax = viz.plot_fan_operating_point(curva, r)
     assert "outside the curve" in fig.get_suptitle()
     assert not any(l.get_label().startswith("System") for l in ax.get_lines())

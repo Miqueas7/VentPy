@@ -102,7 +102,7 @@ def test_perdidas_y_perfil_avisan_si_la_red_no_convergio(viz):
     r = _red(iteraciones=1)
     assert not r.converged
     for fig, _ in (viz.plot_pressure_losses(r), viz.plot_pressure_profile(r, ["S", "A", "B"])):
-        assert "did not converge" in fig.get_suptitle() + _leido(fig)
+        assert "did not converge" in " ".join((fig.get_suptitle() + " " + _leido(fig)).split())
 
 
 def test_el_limite_de_bombeo_es_el_del_calculo(viz):
