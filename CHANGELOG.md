@@ -262,6 +262,31 @@ the error lists the rows by number. See
   ends with exit 0. [`examples/09-tables`](examples/09-tables/) has a face and
   a return over three years, and a calibration.
 
+### Fan energy and cost, year by year
+
+- `project_fan_energy(params)` (C++ core, `FanEnergyCalculator::project`)
+  gives `FanEnergyProjection` from the operating point of a fan in one year:
+  the electric power P = (Q/60) × Δp / efficiency / 1000, the energy
+  (P × hours) and, with a tariff, the cost. The efficiency is the overall one
+  (fan × motor × drive).
+- With the airflow the mine needs that year (`q_required_m3min`) at or below
+  the one the fan delivers, it adds the scenario with a variable frequency
+  drive by the affinity laws: speed N = required / delivered, power × N³ (same
+  network, constant efficiency). A fan that does not deliver the required
+  airflow gets a warning and no scenario.
+- `tables.energy_table(fans, currency="USD")`: one row per year and fan, with
+  `q_m3min`, `pressure_pa`, `efficiency` (default 0.65), `hours_per_year`
+  (default 8760), `tariff_per_kwh` and `q_required_m3min`. A missing
+  efficiency or number of hours takes its default with a warning; without a
+  tariff there is no cost (no price is assumed). `tables.energy_totals` adds
+  the fans of each year, also with VFDs where they apply.
+- `ventpy energy fans.csv [--currency USD] [--plot energy.png]` prints the
+  table and the totals by year, and draws `plot_energy_by_year` (chart 26).
+- No standard requires this calculation: a projection (engineering
+  criterion), labelled as such; it always ends with exit 0.
+  [`examples/09-tables`](examples/09-tables/) has a main fan and a booster over
+  three years.
+
 ### The command line reads tables
 
 The CLI input is a CSV or Excel table, one row per scenario, zone, branch or

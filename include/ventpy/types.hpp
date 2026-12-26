@@ -570,6 +570,30 @@ struct MethaneProjection {
     std::vector<std::string> warnings;
 };
 
+/// Entrada de `FanEnergyCalculator::project`: un ventilador en un año (P5).
+struct FanEnergyParams {
+    double q_m3min = 0.0;           ///< Caudal en el punto de operación [m³/min]
+    double pressure_pa = 0.0;       ///< Presión del ventilador en ese punto [Pa]
+    double efficiency = 0.65;       ///< Eficiencia total (ventilador × motor × transmisión) (0, 1]
+    double hours_per_year = 8760.0; ///< Horas de operación en el año [h]
+    double tariff_per_kwh = 0.0;    ///< Tarifa [moneda/kWh]; 0 = no se da
+    double q_required_m3min = 0.0;  ///< Caudal que pide la mina ese año [m³/min]; 0 = no se da
+};
+
+/// Resultado de `FanEnergyCalculator::project`.
+struct FanEnergyProjection {
+    double power_kw = 0.0;          ///< Potencia eléctrica [kW]
+    double energy_mwh = 0.0;        ///< Energía del año [MWh]
+    bool has_cost = false;          ///< true si se dio la tarifa
+    double cost = 0.0;              ///< Costo del año [moneda]
+    bool has_vfd = false;           ///< true si hay escenario con variador
+    double vfd_speed_pct = 0.0;     ///< Velocidad con variador [% de la nominal]
+    double vfd_power_kw = 0.0;
+    double vfd_energy_mwh = 0.0;
+    double vfd_cost = 0.0;
+    std::vector<std::string> warnings;
+};
+
 /**
  * @brief Resultado consolidado de demanda de ventilación.
  *

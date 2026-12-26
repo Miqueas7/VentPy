@@ -551,6 +551,50 @@ def cmd_methane(args):
     return 0   # a projection: a year in deficit is a finding, not an unreliable result
 
 
+def cmd_energy(args):
+    rows = tables.energy_table(_read_table(args.file), args.currency)
+    print("PROJECTION (engineering criterion): ventilation energy and cost of the plan; "
+          "no standard requires it")
+    vfd = any(row["vfd_power_kw"] is not None for row in rows)
+    header = (f"{'YEAR':<6} {'FAN':<14} {'Q m3/min':>9} {'Pa':>6} {'EFF':>5} {'kW':>8} "
+              f"{'MWh':>9} {'COST':>12}" + (f" {'VFD %':>6} {'VFD kW':>8}" if vfd else ""))
+    print(header)
+    print("-" * len(header))
+    money = lambda v: f"{v:>12,.0f}" if v is not None else f"{'-':>12}"
+    for row in rows:
+        line = (f"{row['year']:<6} {row['fan'][:14]:<14} {row['q_m3min']:>9.0f} "
+                f"{row['pressure_pa']:>6.0f} {row['efficiency']:>5.2f} {row['power_kw']:>8.1f} "
+                f"{row['energy_mwh']:>9.1f} {money(row['cost'])}")
+        if vfd:
+            line += (f" {row['vfd_speed_pct']:>5.1f}% {row['vfd_power_kw']:>8.1f}"
+                     if row["vfd_power_kw"] is not None else f" {'-':>6} {'-':>8}")
+        print(line)
+    print()
+    print(f"TOTAL BY YEAR ({rows[0]['currency'] if rows else args.currency}):")
+    for t in tables.energy_totals(rows):
+        line = f"  {t['year']}: {t['power_kw']:,.1f} kW, {t['energy_mwh']:,.1f} MWh"
+        if t["cost"] is not None:
+            line += f", cost {t['cost']:,.0f}"
+        if t["vfd_energy_mwh"] is not None:
+            line += f"; with VFD {t['vfd_energy_mwh']:,.1f} MWh"
+            if t["vfd_cost"] is not None:
+                line += f", cost {t['vfd_cost']:,.0f}"
+        print(line)
+    _print_warnings(list(dict.fromkeys(
+        f"{row['year']}{' ' + row['fan'] if row['fan'] else ''}: {row['warnings']}"
+        for row in rows if row["warnings"])))
+    _write_table(args.out, rows)
+    if args.plot:
+        try:
+            from . import visualization as viz
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        fig, _ = viz.plot_energy_by_year(
+            rows, style=getattr(viz.VentPyStyle, args.theme)(), lang=args.lang)
+        viz.savefig(args.plot, fig=fig)
+    return 0   # a projection: the cost of a year is a finding, not an unreliable result
+
+
 def _crossing_text(slope, date, level):
     if date is None:
         return "the fitted line does not cross it within a century"
@@ -751,7 +795,8 @@ def build_parser():
     )
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
-    commands = list(_OLD_NAMES) + ["fan-design", "balance", "temperature", "methane", "trend"]
+    commands = list(_OLD_NAMES) + [
+        "fan-design", "balance", "temperature", "methane", "energy", "trend"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -898,6 +943,23 @@ def build_parser():
     methane.add_argument("--lang", choices=("en", "es"), default="en",
                          help="Language of the chart (default: en)")
     methane.set_defaults(func=cmd_methane)
+
+    energy = command("energy", "Projected ventilation energy and cost of the fans, year by year")
+    energy.add_argument(
+        "file", help="Fans table: 'year', 'fan' (optional), 'q_m3min', 'pressure_pa', and "
+                     "optionally 'efficiency', 'hours_per_year', 'tariff_per_kwh' and "
+                     "'q_required_m3min' (for the VFD scenario)")
+    energy.add_argument("--currency", default="USD",
+                        help="Currency of the tariff and the cost (default: USD)")
+    energy.add_argument("--out", default=None, metavar="FILE",
+                        help="Save the result table (.csv, or .xlsx with pandas and openpyxl)")
+    energy.add_argument("--plot", default=None, metavar="FILE",
+                        help="Save the chart of the energy by year (.png, .svg or .pdf)")
+    energy.add_argument("--theme", choices=("report", "editorial"), default="report",
+                        help="Chart theme (default: report)")
+    energy.add_argument("--lang", choices=("en", "es"), default="en",
+                        help="Language of the chart (default: en)")
+    energy.set_defaults(func=cmd_energy)
 
     trend = command("trend", "Projected trend of the coverage and leakage of periodic gaugings")
     trend.add_argument("file", help="Gaugings table: 'date' (MM/DD/YYYY), 'q_required_m3min', "

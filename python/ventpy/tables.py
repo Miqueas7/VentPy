@@ -674,6 +674,118 @@ def first_methane_deficit_years(methane):
     return first
 
 
+# --- Energía y costo de la ventilación (P5) ---------------------------------------
+_ENERGY_COLUMNS = {"year", "fan", "q_m3min", "pressure_pa", "efficiency", "hours_per_year",
+                   "tariff_per_kwh", "q_required_m3min"}
+_ENERGY_DEFAULTS = ("efficiency", "hours_per_year")
+
+
+def _energy(fans, currency):
+    """(output rows ordered by year and fan, table constructor) of `energy_table`."""
+    if not isinstance(currency, str) or not currency.strip():
+        raise ValueError(f"currency must be a text such as 'USD' (got {currency!r})")
+    rows, make = _records(fans)
+    _check_columns(rows, _ENERGY_COLUMNS, {}, "fans")
+    default = ventpy.FanEnergyParams()
+
+    def project(row):
+        year, fan = _year(row.get("year")), str(_value(row.get("fan")) or "")
+        p = ventpy.FanEnergyParams()
+        p.q_m3min = _number(row, "q_m3min")
+        p.pressure_pa = _number(row, "pressure_pa")
+        missing = []
+        for field in _ENERGY_DEFAULTS:
+            value = _number(row, field, False)
+            if value is None:
+                missing.append(f"{field} {getattr(default, field):g}")
+            else:
+                setattr(p, field, value)
+        tariff = _number(row, "tariff_per_kwh", False)
+        p.tariff_per_kwh = tariff or 0.0
+        p.q_required_m3min = _number(row, "q_required_m3min", False, 0.0)
+        r = ventpy.project_fan_energy(p)
+        warnings = list(r.warnings)
+        if missing:
+            warnings.insert(0, f"not given, default used: {', '.join(missing)}; "
+                               "use the values of your fan")
+        vfd = r.has_vfd
+        return {"year": year, "fan": fan, "q_m3min": p.q_m3min, "pressure_pa": p.pressure_pa,
+                "efficiency": p.efficiency, "hours_per_year": p.hours_per_year,
+                "power_kw": r.power_kw, "energy_mwh": r.energy_mwh,
+                "tariff_per_kwh": tariff if r.has_cost else None,
+                "cost": r.cost if r.has_cost else None, "currency": currency.strip(),
+                "vfd_speed_pct": r.vfd_speed_pct if vfd else None,
+                "vfd_power_kw": r.vfd_power_kw if vfd else None,
+                "vfd_energy_mwh": r.vfd_energy_mwh if vfd else None,
+                "vfd_cost": r.vfd_cost if vfd and r.has_cost else None,
+                "warnings": " | ".join(warnings)}
+
+    out = _per_row(rows, project)
+    keys = [(r["year"], r["fan"]) for r in out]
+    twice = next((k for k in keys if keys.count(k) > 1), None)
+    if twice is not None:
+        raise ValueError(f"year {twice[0]} fan '{twice[1]}' is repeated in the fans table: "
+                         "one row per year and fan")
+    return sorted(out, key=lambda r: (r["year"], r["fan"])), make
+
+
+def energy_table(fans, currency="USD"):
+    """Projected power, energy and cost of each fan, one row per year and fan.
+
+    `fans` has a `year` column (a whole year such as 2027), optionally `fan`
+    (its name), and the operating point of that year: `q_m3min` and
+    `pressure_pa` (from the network model). Optional: `efficiency` (overall,
+    fan x motor x drive, default 0.65) and `hours_per_year` (default 8760),
+    both with a warning when missing; `tariff_per_kwh` (without it there is no
+    cost: no tariff is assumed) and `q_required_m3min` (the airflow the mine
+    needs that year, for the VFD scenario). One `currency` for the whole plan.
+
+    Returns, ordered by year and fan: the inputs used, `power_kw`
+    = (Q/60) x dp / efficiency / 1000, `energy_mwh`, `tariff_per_kwh`, `cost`,
+    `currency`, and with a required airflow at or below the delivered one the
+    VFD scenario by the affinity laws: `vfd_speed_pct` (required / delivered),
+    `vfd_power_kw` (power x speed^3), `vfd_energy_mwh` and `vfd_cost`; then
+    `warnings`. It is a projection (engineering criterion): no standard
+    requires it. `energy_totals` adds the fans of each year.
+    """
+    out, make = _energy(fans, currency)
+    return make(out)
+
+
+def energy_totals(energy):
+    """Sum of all fans per year: power, energy, cost and the same with VFDs where they apply.
+
+    `cost` is empty for a year where a fan has no tariff; `vfd_energy_mwh` and
+    `vfd_cost` are empty for a year with no VFD scenario (fans without one
+    count with their own energy).
+    """
+    rows, make = _records(energy)
+    years = {}
+    for row in rows:
+        years.setdefault(int(row["year"]), []).append(row)
+
+    def total(items, column):
+        values = [_value(r.get(column)) for r in items]
+        return None if any(v is None for v in values) else sum(values)
+
+    out = []
+    for year in sorted(years):
+        items = years[year]
+        has_vfd = any(_value(r.get("vfd_energy_mwh")) is not None for r in items)
+
+        def with_vfd(column, plain):
+            values = [_value(r.get(column)) if _value(r.get(column)) is not None
+                      else _value(r.get(plain)) for r in items]
+            return None if not has_vfd or any(v is None for v in values) else sum(values)
+
+        out.append({"year": year, "power_kw": total(items, "power_kw"),
+                    "energy_mwh": total(items, "energy_mwh"), "cost": total(items, "cost"),
+                    "vfd_energy_mwh": with_vfd("vfd_energy_mwh", "energy_mwh"),
+                    "vfd_cost": with_vfd("vfd_cost", "cost"),
+                    "currency": str(_value(items[0].get("currency")) or "")})
+    return make(out)
+
+
 # --- Tendencia de los aforos periódicos ------------------------------------------
 _US_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
 _GAUGING_COLUMNS = {"date", "q_required_m3min", "q_measured_m3min", "q_fan_m3min"}

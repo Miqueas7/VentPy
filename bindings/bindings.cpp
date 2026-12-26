@@ -27,6 +27,7 @@
 #include "ventpy/fan.hpp"
 #include "ventpy/trend.hpp"
 #include "ventpy/methane.hpp"
+#include "ventpy/energy.hpp"
 
 namespace nb = nanobind;
 using namespace ventpy;
@@ -575,6 +576,39 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("regulation_ref", &MethaneProjection::regulation_ref,
                 "Regulatory reference of the limit")
         .def_ro("warnings", &MethaneProjection::warnings, "Calculation warnings");
+
+    nb::class_<FanEnergyParams>(m, "FanEnergyParams",
+        "A fan in one year of the mine plan: operating point, hours and tariff.")
+        .def(nb::init<>())
+        .def_rw("q_m3min", &FanEnergyParams::q_m3min,
+                "Fan airflow at the operating point [m3/min]")
+        .def_rw("pressure_pa", &FanEnergyParams::pressure_pa,
+                "Fan pressure at the operating point [Pa]")
+        .def_rw("efficiency", &FanEnergyParams::efficiency,
+                "Overall efficiency, fan x motor x drive (0, 1] (default 0.65)")
+        .def_rw("hours_per_year", &FanEnergyParams::hours_per_year,
+                "Operating hours in the year [h] (default 8760)")
+        .def_rw("tariff_per_kwh", &FanEnergyParams::tariff_per_kwh,
+                "Energy tariff [currency/kWh] (0 = not given: no cost)")
+        .def_rw("q_required_m3min", &FanEnergyParams::q_required_m3min,
+                "Airflow the mine needs that year [m3/min] (0 = not given: no VFD scenario)");
+
+    nb::class_<FanEnergyProjection>(m, "FanEnergyProjection",
+        "Projected power, energy and cost of a fan in one year, with the VFD scenario.")
+        .def_ro("power_kw", &FanEnergyProjection::power_kw, "Electric power [kW]")
+        .def_ro("energy_mwh", &FanEnergyProjection::energy_mwh, "Energy of the year [MWh]")
+        .def_ro("has_cost", &FanEnergyProjection::has_cost, "True if a tariff was given")
+        .def_ro("cost", &FanEnergyProjection::cost, "Cost of the year [currency]")
+        .def_ro("has_vfd", &FanEnergyProjection::has_vfd,
+                "True if there is a VFD scenario (required airflow at or below delivered)")
+        .def_ro("vfd_speed_pct", &FanEnergyProjection::vfd_speed_pct,
+                "Speed with a VFD [% of rated] = required / delivered airflow")
+        .def_ro("vfd_power_kw", &FanEnergyProjection::vfd_power_kw,
+                "Power with a VFD [kW] (affinity laws: power x speed^3)")
+        .def_ro("vfd_energy_mwh", &FanEnergyProjection::vfd_energy_mwh,
+                "Energy with a VFD [MWh]")
+        .def_ro("vfd_cost", &FanEnergyProjection::vfd_cost, "Cost with a VFD [currency]")
+        .def_ro("warnings", &FanEnergyProjection::warnings, "Calculation warnings");
 
     nb::class_<VentilationDemandResult>(m, "VentilationDemandResult",
         "Consolidated airflow demand result.\n"
@@ -1718,6 +1752,12 @@ NB_MODULE(_ventpy_core, m) {
           "Projected methane emission and dilution airflow of a coal mine site.\n"
           "E = t/day / 1440 x m3/t; Q = E x peak_factor x 100 / (limit - intake),\n"
           "the mass balance of NIOSH IC 9486. A projection, not a compliance verdict.");
+
+    m.def("project_fan_energy", &FanEnergyCalculator::project, nb::arg("params"),
+          "Projected power, energy and cost of a fan in one year of the plan.\n"
+          "P = (Q/60) x dp / efficiency / 1000; energy = P x hours; cost = energy x tariff.\n"
+          "With the required airflow, the VFD scenario by the affinity laws (power x N^3).\n"
+          "A projection (engineering criterion): no standard requires it.");
 
     m.def("methane_specific_emission", &MethaneCalculator::specific_emission,
           nb::arg("production_t_day"), nb::arg("q_return_m3min"),

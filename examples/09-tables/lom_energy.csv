@@ -1,0 +1,6 @@
+year,fan,q_m3min,pressure_pa,efficiency,hours_per_year,tariff_per_kwh,q_required_m3min
+2027,Main fan,6000,1800,0.8,8760,0.10,4800
+2028,Main fan,6000,2000,0.8,8760,0.10,5400
+2029,Main fan,6000,2400,0.8,8760,0.10,6000
+2028,Booster 1,1500,1200,0.7,8760,0.10,
+2029,Booster 1,1500,1200,0.7,8760,0.10,

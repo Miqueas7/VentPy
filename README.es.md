@@ -71,7 +71,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (375 pruebas en C++ y 1348 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (382 pruebas en C++ y 1373 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
 
 > **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. También cambian tres valores por defecto: la supresión de polvo con agua solo cuenta si se declara en `DustParams.water_suppression` (antes venía activa, al 70 %); el caudal por velocidad mínima usa la velocidad de la norma y no un valor de ingeniería por tipo de labor; y el piso térmico de 30 m/min se mantiene sobre 29 °C. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -129,7 +129,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Diez ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit (con la tendencia de los aforos periódicos), un ventilador acoplado a una red, dimensionamiento de ducto, los 25 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire, las temperaturas de roca y aire y el metano de un plan de minado) y diseño de ventilador por semejanza.
+Diez ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit (con la tendencia de los aforos periódicos), un ventilador acoplado a una red, dimensionamiento de ducto, los 26 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire, las temperaturas de roca y aire, el metano y la energía de los ventiladores de un plan de minado) y diseño de ventilador por semejanza.
 
 ## Cálculo por tablas
 
@@ -181,7 +181,7 @@ regulation_ref: DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)
 
 ## API principal
 
-VentPy expone 105 nombres públicos (`ventpy.__all__`). Puntos de entrada principales:
+VentPy expone 108 nombres públicos (`ventpy.__all__`). Puntos de entrada principales:
 
 - `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.for_standard(...)`)
 - `VentilationGovernor`, `VentilationInput`
@@ -201,6 +201,7 @@ Cobertura y límites de gases:
 - `TrendCalculator` (tendencia por mínimos cuadrados con intervalo de predicción, para aforos periódicos), `student_t_quantile`
 - `project_thermal` / `ThermalProjection` (temperaturas de roca y aire para el caudal que llega a una labor, año por año)
 - `project_methane` / `MethaneProjection` / `methane_specific_emission` (emisión de metano y caudal de dilución de una mina de carbón, año por año, y la emisión específica a partir de un aforo del retorno)
+- `project_fan_energy` / `FanEnergyParams` / `FanEnergyProjection` (potencia, energía y costo de un ventilador en un año del plan, con el escenario de variador de frecuencia por las leyes de afinidad)
 
 Utilidades:
 
@@ -219,7 +220,7 @@ Utilidades:
 |---|---|
 | Demanda | `plot_flow_comparison`, `plot_flow_breakdown`, `plot_altitude_corrections`, `plot_personnel_flow_vs_altitude`, `plot_diesel_flow`, `plot_demand_sensitivity` (tornado), `create_dashboard`, `generate_html_report` |
 | Criterios | `plot_blasting_flow_vs_time`, `plot_dust_flow`, `plot_thermal_flow_vs_temperature`, `plot_leakage`, `plot_gas_limits` |
-| Cobertura | `plot_coverage`, `plot_station_velocities`, `plot_balance_by_year`, `plot_gauging_trend`, `plot_temperature_by_year`, `plot_methane_by_year` |
+| Cobertura | `plot_coverage`, `plot_station_velocities`, `plot_balance_by_year`, `plot_gauging_trend`, `plot_temperature_by_year`, `plot_methane_by_year`, `plot_energy_by_year` |
 | Ventilador y ducto | `plot_fan_operating_point`, `plot_fan_altitude`, `plot_duct_options` |
 | Red | `plot_system_curves`, `plot_pressure_losses`, `plot_network`, `plot_pressure_profile` |
 
@@ -244,7 +245,7 @@ from ventpy import visualization as viz
 viz.set_default_style(viz.VentPyStyle.report(primary="#1C1917", accent="#C2410C"))
 ```
 
-[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) arma los 25 gráficos con los casos de los ejemplos 1 a 5, 9 y 10. El renderizado requiere `matplotlib` 3.8 o posterior, incluido en el extra `viz` (`pip install ventpy[viz]`).
+[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) arma los 26 gráficos con los casos de los ejemplos 1 a 5, 9 y 10. El renderizado requiere `matplotlib` 3.8 o posterior, incluido en el extra `viz` (`pip install ventpy[viz]`).
 
 ## Contribuir
 

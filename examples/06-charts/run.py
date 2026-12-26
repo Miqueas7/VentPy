@@ -214,6 +214,15 @@ methane = tables.methane_table(faces, standard="colombia")
 assert tables.first_methane_deficit_years(methane)["Face 1"] == 2029
 save("25_methane_by_year", viz.plot_methane_by_year(methane)[0])
 
-assert len(saved) == 25
+# Energy and cost of the fans of example 9, year by year, with the VFD scenario.
+with open(Path(__file__).resolve().parent.parent / "09-tables" / "lom_energy.csv",
+          newline="", encoding="utf-8") as f:
+    fans = [{k: (v if k == "fan" else float(v) if v else None) for k, v in row.items()}
+            for row in csv.DictReader(f)]
+energy = tables.energy_table(fans)
+assert round(tables.energy_totals(energy)[1]["energy_mwh"], 1) == 2565.4
+save("26_energy_by_year", viz.plot_energy_by_year(energy)[0])
+
+assert len(saved) == 26
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

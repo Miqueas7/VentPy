@@ -354,6 +354,25 @@ _ROWS = [
     ("methane.emission_row", "Highest emission", "Emisión máxima"),
     ("methane.limit_row", "Limits", "Límites"),
     ("methane.category_row", "Indicative category", "Categoría indicativa"),
+    ("energy.title", "Ventilation energy by year", "Energía de ventilación por año"),
+    ("energy.subtitle", "Energy of each fan, stacked, in MWh per year",
+     "Energía de cada ventilador, apilada, en MWh por año"),
+    ("energy.subtitle_vfd", "Energy of each fan, stacked, and total with a VFD where it "
+     "applies (dashed), in MWh per year", "Energía de cada ventilador, apilada, y total con "
+     "variador donde aplica (punteado), en MWh por año"),
+    ("energy.cite", "P = Q × Δp / efficiency; energy = P × hours. VFD: affinity laws "
+     "(P ∝ N³, same network). Projection (engineering criterion)",
+     "P = Q × Δp / eficiencia; energía = P × horas. Variador: leyes de afinidad "
+     "(P ∝ N³, misma red). Proyección (criterio de ingeniería)"),
+    ("energy.axis", "Energy [MWh/year]", "Energía [MWh/año]"),
+    ("energy.highest_cost", "Highest yearly cost", "Mayor costo anual"),
+    ("energy.highest_energy", "Highest yearly energy", "Mayor energía anual"),
+    ("energy.fan", "Fan", "Ventilador"),
+    ("energy.vfd", "Total with VFD", "Total con variador"),
+    ("energy.fans_row", "Fans", "Ventiladores"),
+    ("energy.power_row", "Highest power", "Mayor potencia"),
+    ("energy.plan_row", "Energy of the plan", "Energía del plan"),
+    ("energy.saving_row", "Saving with VFD", "Ahorro con variador"),
     ("trend.title", "Trend of the gaugings", "Tendencia de los aforos"),
     ("trend.eyebrow", "Projection from gaugings", "Proyección desde los aforos"),
     ("trend.subtitle", "Coverage and leakage of each gauging, fitted line and {level:g} % "

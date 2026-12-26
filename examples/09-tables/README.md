@@ -53,6 +53,16 @@ year   zone       CH4 m3/min  dilution  supplied  coverage %
 2029   Face 1          12.00      1800      1600       88.9%
 2029   Return A        14.00      1500      1600      106.7%
 first deficit year by zone: {'Face 1': 2029, 'Return A': None}
+
+year   fan             kW      MWh      cost  VFD %
+2027   Main fan     225.0   1971.0   197,100  80.0%
+2028   Booster 1     42.9    375.4    37,543      -
+2028   Main fan     250.0   2190.0   219,000  90.0%
+2029   Booster 1     42.9    375.4    37,543      -
+2029   Main fan     300.0   2628.0   262,800 100.0%
+total 2027: 1,971.0 MWh, 197,100 USD; with VFD 1,009.2 MWh
+total 2028: 2,565.4 MWh, 256,543 USD; with VFD 1,971.9 MWh
+total 2029: 3,003.4 MWh, 300,343 USD; with VFD 3,003.4 MWh
 OK
 ```
 
@@ -87,6 +97,14 @@ emission, the methane in the intake air, the peak factor and the airflow supplie
 limit of the site (1.0 % at a face, 1.5 % in a stope return): Face 1 needs 1800 m3/min in
 2029 and gets 1600, so `first_methane_deficit_years` returns 2029 for it.
 
+Last, the energy of the fans. `lom_energy.csv` has one row per year and fan, with the
+operating point (airflow and pressure), the overall efficiency, the hours, the tariff and
+the airflow the mine needs that year. `tables.energy_table` gives the power
+(Q/60 x dp / efficiency), the energy and the cost; where the mine needs less air than the
+fan delivers, it adds the scenario with a VFD by the affinity laws: in 2027 the main fan
+would run at 80 % speed and use 0.8^3 = 51 % of the power. `tables.energy_totals` adds
+the fans of each year. No standard requires it: it is an engineering criterion.
+
 The script checks that a row of the table equals the same scenario calculated
 on its own with `VentilationGovernor`, and, if pandas is installed, that
 DataFrames give the same numbers as lists of rows.
@@ -96,6 +114,7 @@ DataFrames give the same numbers as lists of rows.
 - `balance_table(years, fleet=None)`: the projected balance of the mine plan, one row per year (also `ventpy balance lom.csv --fleet lom_fleet.csv --plot balance.png`).
 - `temperature_table(years)`: the projected rock and air temperatures, one row per year and level, from `lom_temperature.csv` (also `ventpy temperature lom_temperature.csv --plot temperature.png`). `first_temperature_years` gives, by level, the first year at 24 C or more and the first year above 29 C.
 - `methane_table(years, standard)`: the projected methane emission and dilution airflow, one row per year and zone, from `lom_methane.csv` (also `ventpy methane lom_methane.csv --standard colombia --plot methane.png`). `methane_calibration` gives the specific emission from a gauging of the return, and `first_methane_deficit_years` the first year in deficit by zone.
+- `energy_table(fans, currency)`: the projected power, energy and cost of each fan, one row per year and fan, with the VFD scenario, from `lom_energy.csv` (also `ventpy energy lom_energy.csv --plot energy.png`). `energy_totals` adds the fans of each year.
 - `coverage_table(zones, stations=None)`: required against measured airflow, one row per zone.
 - `network_table(branches, singularities=None)`: a solved network, one row per branch.
 - `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`, `network_from_table`: build one object from many rows (`fan_family_from_table` gives one curve per `fan_id`, the input of `FanCalculator.design`).

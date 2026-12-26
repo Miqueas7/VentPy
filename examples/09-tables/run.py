@@ -110,4 +110,21 @@ print("first deficit year by zone:", tables.first_methane_deficit_years(methane)
 # 2029, Face 1: 2880 / 1440 x 6 = 12 m3/min; x 1.5 x 100 / (1.0 - 0) = 1800 > 1600.
 assert [round(r["q_dilution_m3min"]) for r in methane if r["zone"] == "Face 1"] == [1250, 1500, 1800]
 assert tables.first_methane_deficit_years(methane) == {"Face 1": 2029, "Return A": None}
+
+# Energy and cost of the fans, year by year, with the VFD scenario where the mine needs
+# less air than the fan delivers. No standard requires it: engineering criterion.
+energy = tables.energy_table(read("lom_energy.csv"), currency="USD")
+print()
+print(f"{'year':<6} {'fan':<10} {'kW':>7} {'MWh':>8} {'cost':>9} {'VFD %':>6}")
+for row in energy:
+    vfd = f"{row['vfd_speed_pct']:>5.1f}%" if row["vfd_speed_pct"] is not None else f"{'-':>6}"
+    print(f"{row['year']:<6} {row['fan']:<10} {row['power_kw']:>7.1f} {row['energy_mwh']:>8.1f} "
+          f"{row['cost']:>9,.0f} {vfd}")
+for total in tables.energy_totals(energy):
+    print(f"total {total['year']}: {total['energy_mwh']:,.1f} MWh, {total['cost']:,.0f} USD; "
+          f"with VFD {total['vfd_energy_mwh']:,.1f} MWh")
+# Main fan, 2028: 100 m3/s x 2000 Pa / 0.8 = 250 kW; x 8760 h = 2190 MWh; with a VFD at
+# 5400 / 6000 = 90 % speed, 250 x 0.9^3 = 182.25 kW.
+assert [round(r["energy_mwh"], 1) for r in energy if r["fan"] == "Main fan"] == [1971.0, 2190.0, 2628.0]
+assert [r["vfd_speed_pct"] for r in energy if r["fan"] == "Main fan"] == [80.0, 90.0, 100.0]
 print("OK")

@@ -1130,6 +1130,109 @@ def plot_methane_by_year(
     return m.fig, ejes[0]
 
 
+def plot_energy_by_year(
+    energy: Any,
+    title: Optional[str] = None,
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (12, 8),
+    *,
+    lang: str = "en",
+    cite: Optional[str] = None,
+) -> Tuple[Any, Any]:
+    """Ventilation energy by year, stacked by fan, with the total with VFDs (dashed).
+
+    ``energy`` is the table of ``ventpy.tables.energy_table``. The dashed line, when there
+    is a VFD scenario, is the total of the year with a VFD on the fans where it applies.
+
+    The report theme adds a side panel with the year of highest cost (or energy when
+    there is no tariff); the editorial theme puts it in the lead. A projection
+    (engineering criterion): no standard requires it.
+    """
+    from ..tables import energy_totals
+
+    filas = _rows(energy)
+    if not filas or "energy_mwh" not in filas[0]:
+        raise ValueError("energy must be the table of tables.energy_table")
+    totales = _rows(energy_totals(filas))
+    ventiladores = list(dict.fromkeys(f["fan"] for f in filas))
+    anios = [int(r["year"]) for r in totales]
+    if title is None:
+        title = t("energy.title", lang)
+    moneda = totales[0]["currency"]
+    con_costo = [r for r in totales if r["cost"] is not None]
+    con_vfd = [r for r in totales if r["vfd_energy_mwh"] is not None]
+    if con_costo:
+        clave = max(con_costo, key=lambda r: r["cost"])
+        rotulo = t("energy.highest_cost", lang)
+        cifra = (thousands(clave["cost"]), f" {moneda}")
+    else:
+        clave = max(totales, key=lambda r: r["energy_mwh"])
+        rotulo = t("energy.highest_energy", lang)
+        cifra = (thousands(clave["energy_mwh"]), " MWh")
+    lineas = [t("balance.year_line", lang, year=int(clave["year"])),
+              f"{thousands(clave['energy_mwh'])} MWh"]
+    reporte = style.theme == 'report'
+    ejes: list = []
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        colores = {v: st.series[i % len(st.series)] for i, v in enumerate(ventiladores)}
+        muestras = [(v or t("energy.fan", lang), colores[v], 'bar') for v in ventiladores]
+        if con_vfd:
+            muestras.append((t("energy.vfd", lang), st.text, 'line'))
+        arriba = _top(m, m.body, muestras, reporte, rotulo,
+                      "  ·  ".join([cifra[0] + cifra[1]] + lineas))
+        if reporte:
+            izq, der, pie = x + 0.6, x + w - 0.2, 0.42
+            arriba -= 0.04
+        else:
+            izq, der, pie = x + 0.42, x + w - 0.1, 0.4
+            arriba -= 0.16
+        eje = m.axes(izq, y + pie, der - izq, arriba - y - pie, 'main')
+        ejes.append(eje)
+        hi = max(r["energy_mwh"] for r in totales)
+        eje.set_ylim(0, hi * 1.15 if hi > 0 else 1.0)
+        margen = 0.6
+        eje.set_xlim(anios[0] - margen, anios[-1] + margen)
+        m.style_axes(eje, t("balance.year_axis", lang), t("energy.axis", lang))
+        eje.set_xticks(anios)
+        eje.set_xticklabels([str(a) for a in anios])
+        eje.xaxis.grid(False)
+        base = {a: 0.0 for a in anios}
+        for v in ventiladores:
+            propias = [f for f in filas if f["fan"] == v]
+            xs = [int(f["year"]) for f in propias]
+            ys = [f["energy_mwh"] for f in propias]
+            eje.bar(xs, ys, width=0.56, bottom=[base[a] for a in xs], color=colores[v],
+                    edgecolor=st.surface if reporte else st.background, linewidth=0.8 * k,
+                    zorder=2)
+            for a, e in zip(xs, ys):
+                base[a] += e
+        if con_vfd:
+            eje.plot([int(r["year"]) for r in con_vfd], [r["vfd_energy_mwh"] for r in con_vfd],
+                     color=st.text, linewidth=1.4 * k, linestyle=(0, (5, 3)), marker=CIRCLE,
+                     markersize=4.2 * k, zorder=4)
+
+        if reporte:
+            filas_p = [(t("energy.fans_row", lang), str(len(ventiladores))),
+                       (t("balance.years_row", lang), f"{anios[0]}–{anios[-1]}"),
+                       (t("energy.power_row", lang),
+                        f"{thousands(max(r['power_kw'] for r in totales))} kW"),
+                       (t("energy.plan_row", lang),
+                        f"{thousands(sum(r['energy_mwh'] for r in totales))} MWh")]
+            if con_vfd:
+                ahorro = sum(r["energy_mwh"] - r["vfd_energy_mwh"] for r in con_vfd)
+                filas_p.append((t("energy.saving_row", lang), f"{thousands(ahorro)} MWh"))
+            _side(m, rotulo, [cifra], lineas, filas_p)
+
+    subtitulo = t("energy.subtitle_vfd" if con_vfd else "energy.subtitle", lang)
+    m = Frame(style, figsize, pintar, eyebrow=t("balance.eyebrow", lang), title=title,
+              subtitle=subtitulo, side=1.62 if reporte else 0.0,
+              cite=t("energy.cite", lang) if cite is None else cite)
+    return m.fig, ejes[0]
+
+
 __all__ = [
     'plot_coverage',
     'plot_station_velocities',
@@ -1137,4 +1240,5 @@ __all__ = [
     'plot_gauging_trend',
     'plot_temperature_by_year',
     'plot_methane_by_year',
+    'plot_energy_by_year',
 ]
