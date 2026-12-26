@@ -786,6 +786,176 @@ def energy_totals(energy):
     return make(out)
 
 
+# --- Pronóstico de gases a corto plazo (P6) ----------------------------------------
+_GAS_COLUMNS = {"time", "sensor", "gas", "value", "unit"}
+_US_DATETIME = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?")
+_NOT_AN_ALARM = ("SHORT-TERM FORECAST (engineering criterion): not an alarm system; act on "
+                 "the readings and the alarms of the monitoring system")
+_PPM_PER_PCT = 10000.0
+
+
+def _datetime(raw):
+    """Cell -> datetime. Text only as MM/DD/YYYY HH:MM[:SS] (American); datetimes as they are."""
+    value = _value(raw)
+    if isinstance(value, datetime.datetime):     # pandas Timestamp too
+        return datetime.datetime(value.year, value.month, value.day, value.hour,
+                                 value.minute, value.second)
+    match = _US_DATETIME.fullmatch(value.strip()) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError(f"time must be MM/DD/YYYY HH:MM, e.g. 03/25/2027 14:30 (got {raw!r})")
+    month, day, year, hour, minute = map(int, match.groups()[:5])
+    second = int(match.group(6) or 0)
+    if month > 12 and day <= 12:
+        raise ValueError(f"time {value!r} looks like DD/MM/YYYY; write it as MM/DD/YYYY "
+                         f"({day:02d}/{month:02d}/{year})")
+    try:
+        return datetime.datetime(year, month, day, hour, minute, second)
+    except ValueError:
+        raise ValueError(f"time {value!r} is not a valid date and time (MM/DD/YYYY HH:MM)") \
+            from None
+
+
+def _gas_limit(standard, gas):
+    """(limit, kind, unit, reference) of a gas: ceiling, else STEL, else 8 h TWA."""
+    if gas == ventpy.GasType.O2:
+        raise ValueError("gas O2 is not forecast: its limit is a minimum")
+    g = ventpy.lmp_for(standard, gas)
+    kind, limit = next((k, v) for k, v in (("ceiling", g.ceiling), ("STEL", g.stel),
+                                           ("TWA 8 h", g.twa_8h)) if v is not None)
+    unit = "ppm" if g.unit == ventpy.ConcentrationUnit.PPM else "%"
+    return limit, kind, unit, g.regulation_ref
+
+
+def _gas_reading(row, standard):
+    """One reading -> (sensor, gas name, time, value in the unit of the limit, limit info)."""
+    sensor = str(_value(row.get("sensor")) or "")
+    gas = _s._enum(ventpy.GasType, _value(row.get("gas")), "gas")
+    limit = _gas_limit(standard, gas)
+    value = _number(row, "value")
+    if value < 0:
+        raise ValueError(f"value must be 0 or more (got {row.get('value')!r})")
+    unit = str(_value(row.get("unit")) or limit[2]).strip().lower()
+    if unit not in ("ppm", "%"):
+        raise ValueError(f"unit must be 'ppm' or '%' (got {row.get('unit')!r})")
+    if unit != limit[2]:
+        value = value * _PPM_PER_PCT if unit == "%" else value / _PPM_PER_PCT
+    return sensor, gas.name, _datetime(row.get("time")), value, limit
+
+
+def _gas_series(readings, standard):
+    """{(sensor, gas): (sorted [(time, value)], limit info)}, checking repeated times."""
+    rows, make = _records(readings)
+    _check_columns(rows, _GAS_COLUMNS, {}, "readings")
+    series = {}
+    for sensor, gas, time, value, limit in _per_row(rows, lambda r: _gas_reading(r, standard)):
+        series.setdefault((sensor, gas), ([], limit))[0].append((time, value))
+    for (sensor, gas), (points, _) in series.items():
+        points.sort()
+        twice = next((a for a, b in zip(points, points[1:]) if a[0] == b[0]), None)
+        if twice is not None:
+            raise ValueError(f"time {twice[0]:%m/%d/%Y %H:%M} is repeated for sensor "
+                             f"'{sensor}' gas {gas}: one reading per time")
+    return series, make
+
+
+def _segment(points):
+    """(readings after the last gap, step in seconds, gap warning or '')."""
+    gaps = [(b[0] - a[0]).total_seconds() for a, b in zip(points, points[1:])]
+    step = sorted(gaps)[len(gaps) // 2] if gaps else 0.0
+    last = max((i for i, g in enumerate(gaps) if g > 1.5 * step), default=None)
+    if last is None:
+        return points, step, ""
+    used = points[last + 1:]
+    return used, step, (f"gap of {gaps[last] / 60:g} min before {used[0][0]:%m/%d/%Y %H:%M}: "
+                        f"only the {len(used)} readings after it are used")
+
+
+def gas_forecast(readings, horizon_min=60, confidence=0.95, standard="peru"):
+    """Short-term forecast of each gas sensor, one row per forecast step.
+
+    `readings` has `time` (MM/DD/YYYY HH:MM, or a datetime), `gas` ('CO',
+    'CH4', 'NO2'...), `value`, and optionally `sensor` (its name) and `unit`
+    ('ppm' or '%'; default the unit of the limit). One series per sensor and
+    gas, evenly spaced (the step is the median interval; after a gap longer
+    than 1.5 steps only the readings after it are used, with a warning), 12
+    readings or more.
+
+    Each series is forecast by Holt's exponential smoothing (level and trend,
+    alpha and beta fitted on a grid) for the next `horizon_min` minutes, with
+    the prediction band at `confidence`. The limit is the one of the standard
+    for the gas: its ceiling, else its STEL, else its 8 h TWA (with a warning).
+
+    Returns, ordered by sensor, gas and time: `sensor`, `gas`, `time`, `step`,
+    `forecast`, `lower`, `upper` (in the unit of the limit, never below 0),
+    `limit`, `limit_kind`, `unit`, `alpha`, `beta`, `readings_used`,
+    `regulation_ref` and `warnings`. A projection of the trend (engineering
+    criterion), NOT an alarm system; `first_gas_crossings` gives, by sensor and
+    gas, the first time the forecast and its upper band reach the limit.
+    """
+    horizon = _value(horizon_min)
+    if isinstance(horizon, bool) or not isinstance(horizon, (int, float)) or horizon <= 0:
+        raise ValueError(f"horizon_min must be a number of minutes > 0 (got {horizon_min!r})")
+    config = _s._standard(standard)
+    series, make = _gas_series(readings, config.standard)
+    out = []
+    for (sensor, gas), (points, (limit, kind, unit, ref)) in sorted(series.items()):
+        used, step, gap = _segment(points)
+        steps = math.ceil(horizon * 60.0 / step - 1e-9) if step > 0 else 0
+        try:
+            r = ventpy.forecast_gas([v for _, v in used], steps, confidence)
+        except ValueError as exc:
+            raise ValueError(f"sensor '{sensor}' gas {gas}: {exc}") from None
+        warnings = [_NOT_AN_ALARM]
+        if kind == "TWA 8 h":
+            warnings.append(f"the limit of {gas} is its 8-hour average (TWA): a reading above "
+                            "it is not by itself a breach")
+        if gap:
+            warnings.append(gap)
+        fmt = "%m/%d/%Y %H:%M" + (":%S" if step % 60 else "")
+        last = used[-1][0]
+        for h in range(1, steps + 1):
+            out.append({"sensor": sensor, "gas": gas,
+                        "time": (last + datetime.timedelta(seconds=step * h)).strftime(fmt),
+                        "step": h, "forecast": r.forecast[h - 1], "lower": r.lower[h - 1],
+                        "upper": r.upper[h - 1], "limit": limit, "limit_kind": kind,
+                        "unit": unit, "alpha": r.alpha, "beta": r.beta,
+                        "readings_used": r.n_used, "regulation_ref": ref,
+                        "warnings": " | ".join(warnings)})
+    return make(out)
+
+
+def first_gas_crossings(forecast):
+    """By sensor and gas, the first time the forecast and its upper band reach the limit."""
+    rows, _ = _records(forecast)
+    first = {}
+    for row in sorted(rows, key=lambda r: (r["sensor"], r["gas"], r["step"])):
+        cell = first.setdefault(row["sensor"], {}).setdefault(
+            row["gas"], {"forecast": None, "upper": None})
+        for column in ("forecast", "upper"):
+            # tolerancia relativa: una recta exacta llega al límite con error de redondeo
+            if cell[column] is None and row[column] >= row["limit"] * (1 - 1e-9):
+                cell[column] = row["time"]
+    return first
+
+
+def _gas_history(readings, forecast):
+    """{(sensor, gas): [(time, value)]} of the readings each forecast used, in its unit."""
+    rows, _ = _records(forecast)
+    info = {(r["sensor"], r["gas"]): (r["unit"], int(r["readings_used"])) for r in rows}
+    raw, _ = _records(readings)
+    history = {}
+    for row in raw:
+        key = (str(_value(row.get("sensor")) or ""), str(_value(row.get("gas"))).upper())
+        if key not in info:
+            continue
+        value = _number(row, "value")
+        unit = str(_value(row.get("unit")) or info[key][0]).strip().lower()
+        if unit != info[key][0]:
+            value = value * _PPM_PER_PCT if unit == "%" else value / _PPM_PER_PCT
+        history.setdefault(key, []).append((_datetime(row.get("time")), value))
+    return {k: sorted(v)[-info[k][1]:] for k, v in history.items()}
+
+
 # --- Tendencia de los aforos periódicos ------------------------------------------
 _US_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
 _GAUGING_COLUMNS = {"date", "q_required_m3min", "q_measured_m3min", "q_fan_m3min"}

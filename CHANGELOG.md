@@ -287,6 +287,35 @@ the error lists the rows by number. See
   [`examples/09-tables`](examples/09-tables/) has a main fan and a booster over
   three years.
 
+### Short-term gas forecast of the continuous monitoring
+
+- `forecast_gas(values, horizon_steps, confidence=0.95)` (C++ core,
+  `GasForecaster::forecast`) gives `GasForecast`: Holt's exponential smoothing
+  (level and trend, alpha and beta fitted on a grid from 0.05 to 0.95 by the
+  one-step squared error) and the prediction band of Hyndman and
+  Athanasopoulos, σ²[1 + (h−1)(α² + αβh + β²h(2h−1)/6)], with Student's t.
+  Neither the forecast nor its band goes below 0. It needs 12 readings or more.
+- `tables.gas_forecast(readings, horizon_min=60, confidence=0.95,
+  standard="peru")`: one series per sensor and gas, from `time`
+  (MM/DD/YYYY HH:MM, or a datetime), `gas`, `value`, and optionally `sensor`
+  and `unit` (`ppm` or `%`, converted to the unit of the limit). The step is
+  the median interval; after a gap longer than 1.5 steps only the readings
+  after it are used, with a warning. One row per forecast step, with the limit
+  of the standard for the gas: its ceiling, else its STEL, else its 8 h TWA
+  (with a warning that it is an 8-hour average). O2 is not forecast.
+  `tables.first_gas_crossings` gives, by sensor and gas, the first time the
+  forecast and its upper band reach the limit.
+- `ventpy gas-forecast readings.csv [--horizon 60] [--confidence 0.95]
+  [--standard] [--plot forecast.png]` prints the forecast and the first
+  crossings, and draws `plot_gas_forecast` (chart 27) in % of the limit of
+  each gas.
+- It is a projection of the trend (engineering criterion), **not an alarm
+  system**, and every output says so; it always ends with exit 0. ARIMA and
+  neural networks are left out: the published evidence for them is weak and
+  they would add dependencies foreign to the C++ core.
+  [`examples/09-tables`](examples/09-tables/) has the CO and NO2 of one sensor
+  every 5 minutes.
+
 ### The command line reads tables
 
 The CLI input is a CSV or Excel table, one row per scenario, zone, branch or

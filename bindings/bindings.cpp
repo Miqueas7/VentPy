@@ -28,6 +28,7 @@
 #include "ventpy/trend.hpp"
 #include "ventpy/methane.hpp"
 #include "ventpy/energy.hpp"
+#include "ventpy/gas_forecast.hpp"
 
 namespace nb = nanobind;
 using namespace ventpy;
@@ -609,6 +610,19 @@ NB_MODULE(_ventpy_core, m) {
                 "Energy with a VFD [MWh]")
         .def_ro("vfd_cost", &FanEnergyProjection::vfd_cost, "Cost with a VFD [currency]")
         .def_ro("warnings", &FanEnergyProjection::warnings, "Calculation warnings");
+
+    nb::class_<GasForecast>(m, "GasForecast",
+        "Short-term forecast of one gas series by Holt's exponential smoothing.\n"
+        "A projection of the trend, not an alarm system.")
+        .def_ro("alpha", &GasForecast::alpha, "Fitted level smoothing")
+        .def_ro("beta", &GasForecast::beta, "Fitted trend smoothing")
+        .def_ro("level", &GasForecast::level, "Level at the end of the series")
+        .def_ro("trend", &GasForecast::trend, "Trend per step at the end of the series")
+        .def_ro("sigma", &GasForecast::sigma, "Standard deviation of the one-step error")
+        .def_ro("n_used", &GasForecast::n_used, "Readings used")
+        .def_ro("forecast", &GasForecast::forecast, "Forecast at 1..h steps (0 or more)")
+        .def_ro("lower", &GasForecast::lower, "Lower prediction band (0 or more)")
+        .def_ro("upper", &GasForecast::upper, "Upper prediction band");
 
     nb::class_<VentilationDemandResult>(m, "VentilationDemandResult",
         "Consolidated airflow demand result.\n"
@@ -1752,6 +1766,13 @@ NB_MODULE(_ventpy_core, m) {
           "Projected methane emission and dilution airflow of a coal mine site.\n"
           "E = t/day / 1440 x m3/t; Q = E x peak_factor x 100 / (limit - intake),\n"
           "the mass balance of NIOSH IC 9486. A projection, not a compliance verdict.");
+
+    m.def("forecast_gas", &GasForecaster::forecast, nb::arg("values"),
+          nb::arg("horizon_steps"), nb::arg("confidence") = 0.95,
+          "Short-term forecast of evenly spaced gas readings by Holt's exponential\n"
+          "smoothing (level and trend, alpha and beta fitted on a grid), with the\n"
+          "prediction band of Hyndman and Athanasopoulos. Needs 12 readings or more.\n"
+          "A projection of the trend (engineering criterion), NOT an alarm system.");
 
     m.def("project_fan_energy", &FanEnergyCalculator::project, nb::arg("params"),
           "Projected power, energy and cost of a fan in one year of the plan.\n"

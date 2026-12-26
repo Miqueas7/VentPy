@@ -595,6 +595,41 @@ def cmd_energy(args):
     return 0   # a projection: the cost of a year is a finding, not an unreliable result
 
 
+def cmd_gas_forecast(args):
+    rows = tables.gas_forecast(_read_table(args.file), args.horizon, args.confidence,
+                               args.standard)
+    print("SHORT-TERM FORECAST (engineering criterion): not an alarm system; act on the "
+          "readings and the alarms of the monitoring system")
+    header = (f"{'SENSOR':<14} {'GAS':<5} {'TIME':<16} {'FORECAST':>9} {'LOWER':>9} "
+              f"{'UPPER':>9} {'LIMIT':>9} {'UNIT':<4}")
+    print(header)
+    print("-" * len(header))
+    for row in rows:
+        print(f"{row['sensor'][:14]:<14} {row['gas']:<5} {row['time']:<16} "
+              f"{row['forecast']:>9.2f} {row['lower']:>9.2f} {row['upper']:>9.2f} "
+              f"{row['limit']:>9g} {row['unit']:<4}")
+    print()
+    print("FIRST CROSSING OF THE LIMIT (forecast / upper band):")
+    for sensor, gases in tables.first_gas_crossings(rows).items():
+        for gas, first in gases.items():
+            name = f"{sensor} {gas}" if sensor else gas
+            print(f"  {name}: {first['forecast'] or 'none'} / {first['upper'] or 'none'}")
+    _print_warnings(list(dict.fromkeys(
+        f"{row['sensor'] + ' ' if row['sensor'] else ''}{row['gas']}: {w}"
+        for row in rows for w in row["warnings"].split(" | ")[1:])))
+    _write_table(args.out, rows)
+    if args.plot:
+        try:
+            from . import visualization as viz
+        except ImportError:
+            raise ValueError("--plot needs matplotlib (pip install ventpy[viz])") from None
+        fig, _ = viz.plot_gas_forecast(
+            _read_table(args.file), rows, style=getattr(viz.VentPyStyle, args.theme)(),
+            lang=args.lang)
+        viz.savefig(args.plot, fig=fig)
+    return 0   # a projection of the trend: a crossing is a finding, not an alarm
+
+
 def _crossing_text(slope, date, level):
     if date is None:
         return "the fitted line does not cross it within a century"
@@ -796,7 +831,7 @@ def build_parser():
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
     commands = list(_OLD_NAMES) + [
-        "fan-design", "balance", "temperature", "methane", "energy", "trend"]
+        "fan-design", "balance", "temperature", "methane", "energy", "trend", "gas-forecast"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -960,6 +995,24 @@ def build_parser():
     energy.add_argument("--lang", choices=("en", "es"), default="en",
                         help="Language of the chart (default: en)")
     energy.set_defaults(func=cmd_energy)
+
+    gas_forecast = command("gas-forecast", "Short-term forecast of gas readings of the "
+                                           "continuous monitoring (not an alarm system)")
+    gas_forecast.add_argument(
+        "file", help="Readings table: 'time' (MM/DD/YYYY HH:MM), 'gas', 'value', and "
+                     "optionally 'sensor' and 'unit' ('ppm' or '%%')")
+    gas_forecast.add_argument("--horizon", type=float, default=60.0, metavar="MINUTES",
+                              help="Minutes to forecast after the last reading (default: 60)")
+    gas_forecast.add_argument("--confidence", type=float, default=0.95,
+                              help="Confidence of the prediction band (default: 0.95)")
+    _add_standard(gas_forecast, "Regulatory standard whose gas limits apply (default: peru)")
+    gas_forecast.add_argument("--plot", default=None, metavar="FILE",
+                              help="Save the chart of the forecast (.png, .svg or .pdf)")
+    gas_forecast.add_argument("--theme", choices=("report", "editorial"), default="report",
+                              help="Chart theme (default: report)")
+    gas_forecast.add_argument("--lang", choices=("en", "es"), default="en",
+                              help="Language of the chart (default: en)")
+    gas_forecast.set_defaults(func=cmd_gas_forecast)
 
     trend = command("trend", "Projected trend of the coverage and leakage of periodic gaugings")
     trend.add_argument("file", help="Gaugings table: 'date' (MM/DD/YYYY), 'q_required_m3min', "

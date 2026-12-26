@@ -78,6 +78,7 @@ from ventpy._ventpy_core import (
     MethaneProjection,
     FanEnergyParams,
     FanEnergyProjection,
+    GasForecast,
     VentilationDemandResult,
     GasLimit,
 
@@ -143,6 +144,7 @@ from ventpy._ventpy_core import (
     project_methane,
     methane_specific_emission,
     project_fan_energy,
+    forecast_gas,
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     atkinson_friction_factors,
@@ -228,6 +230,7 @@ __all__ = [
     "MethaneProjection",
     "FanEnergyParams",
     "FanEnergyProjection",
+    "GasForecast",
     "VentilationDemandResult",
     "GasLimit",
 
@@ -293,6 +296,7 @@ __all__ = [
     "project_methane",
     "methane_specific_emission",
     "project_fan_energy",
+    "forecast_gas",
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     "atkinson_friction_factors",

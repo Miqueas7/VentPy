@@ -63,6 +63,15 @@ year   fan             kW      MWh      cost  VFD %
 total 2027: 1,971.0 MWh, 197,100 USD; with VFD 1,009.2 MWh
 total 2028: 2,565.4 MWh, 256,543 USD; with VFD 1,971.9 MWh
 total 2029: 3,003.4 MWh, 300,343 USD; with VFD 3,003.4 MWh
+
+gas  time              forecast            band  limit
+CO   03/02/2027 11:00     25.54   23.02-28.06       25
+CO   03/02/2027 11:25     28.75   20.37-37.12       25
+CO   03/02/2027 11:55     32.59   16.42-48.76       25
+NO2  03/02/2027 11:00      2.49    2.17-2.80         5
+NO2  03/02/2027 11:25      3.61    0.74-6.48         5
+NO2  03/02/2027 11:55      4.97    0.00-12.63        5
+first time at the limit (forecast / upper band): {'Level 3300': {'CO': {'forecast': '03/02/2027 11:00', 'upper': '03/02/2027 11:00'}, 'NO2': {'forecast': None, 'upper': '03/02/2027 11:20'}}}
 OK
 ```
 
@@ -105,6 +114,14 @@ fan delivers, it adds the scenario with a VFD by the affinity laws: in 2027 the 
 would run at 80 % speed and use 0.8^3 = 51 % of the power. `tables.energy_totals` adds
 the fans of each year. No standard requires it: it is an engineering criterion.
 
+And the short-term forecast of the continuous monitoring. `gas_readings.csv` has the CO
+and NO2 of one sensor every 5 minutes. `tables.gas_forecast` fits Holt's exponential
+smoothing to each series and forecasts the next hour with its prediction band; the limit
+is the one of the standard for the gas (Peru: the 8 h TWA of 25 ppm for CO, with a
+warning, and the STEL of 5 ppm for NO2). `tables.first_gas_crossings` gives the first
+time the forecast and its upper band reach the limit: 11:00 for CO, and only the band for
+NO2, at 11:20. It is a projection of the trend, not an alarm system.
+
 The script checks that a row of the table equals the same scenario calculated
 on its own with `VentilationGovernor`, and, if pandas is installed, that
 DataFrames give the same numbers as lists of rows.
@@ -115,6 +132,7 @@ DataFrames give the same numbers as lists of rows.
 - `temperature_table(years)`: the projected rock and air temperatures, one row per year and level, from `lom_temperature.csv` (also `ventpy temperature lom_temperature.csv --plot temperature.png`). `first_temperature_years` gives, by level, the first year at 24 C or more and the first year above 29 C.
 - `methane_table(years, standard)`: the projected methane emission and dilution airflow, one row per year and zone, from `lom_methane.csv` (also `ventpy methane lom_methane.csv --standard colombia --plot methane.png`). `methane_calibration` gives the specific emission from a gauging of the return, and `first_methane_deficit_years` the first year in deficit by zone.
 - `energy_table(fans, currency)`: the projected power, energy and cost of each fan, one row per year and fan, with the VFD scenario, from `lom_energy.csv` (also `ventpy energy lom_energy.csv --plot energy.png`). `energy_totals` adds the fans of each year.
+- `gas_forecast(readings, horizon_min, confidence, standard)`: the short-term forecast of each sensor and gas, one row per step, from `gas_readings.csv` (also `ventpy gas-forecast gas_readings.csv --plot forecast.png`). `first_gas_crossings` gives the first time at the limit. Not an alarm system.
 - `coverage_table(zones, stations=None)`: required against measured airflow, one row per zone.
 - `network_table(branches, singularities=None)`: a solved network, one row per branch.
 - `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`, `network_from_table`: build one object from many rows (`fan_family_from_table` gives one curve per `fan_id`, the input of `FanCalculator.design`).

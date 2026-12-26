@@ -223,6 +223,14 @@ energy = tables.energy_table(fans)
 assert round(tables.energy_totals(energy)[1]["energy_mwh"], 1) == 2565.4
 save("26_energy_by_year", viz.plot_energy_by_year(energy)[0])
 
-assert len(saved) == 26
+# Short-term forecast of the CO and NO2 readings of example 9 (not an alarm system).
+with open(Path(__file__).resolve().parent.parent / "09-tables" / "gas_readings.csv",
+          newline="", encoding="utf-8") as f:
+    gas = list(csv.DictReader(f))
+forecast = tables.gas_forecast(gas)
+assert tables.first_gas_crossings(forecast)["Level 3300"]["CO"]["forecast"] == "03/02/2027 11:00"
+save("27_gas_forecast", viz.plot_gas_forecast(gas, forecast)[0])
+
+assert len(saved) == 27
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

@@ -2,7 +2,7 @@
 
 ## What it does
 
-Builds the 26 charts of `ventpy.visualization` with the cases of examples 1 to
+Builds the 27 charts of `ventpy.visualization` with the cases of examples 1 to
 5, 9 and 10 (face with 15 workers at 4200 m a.s.l., coverage survey, network with
 the AX-001 fan, duct selection and fan design) and other synthetic ones (blast of 100 kg, dust
 with 5 % silica, hot working at a depth of 400 m). Each figure is 16 cm wide,
@@ -48,6 +48,7 @@ point of example 4 (2797 m³/min) and the diameter of example 5 (1.22 m).
 | 24 | `plot_temperature_by_year` | Rock and air temperatures by year and level, with the 24 and 29 °C bands |
 | 25 | `plot_methane_by_year` | Airflow to dilute the methane by year and zone, against the supplied airflow |
 | 26 | `plot_energy_by_year` | Ventilation energy by year, stacked by fan, with the total with a VFD where it applies |
+| 27 | `plot_gas_forecast` | Short-term forecast of gas readings, in % of the limit, with its prediction band (not an alarm system) |
 
 ![Ventilation network](img/18_network.png)
 ![Fan operating point](img/15_fan.png)

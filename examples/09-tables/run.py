@@ -127,4 +127,22 @@ for total in tables.energy_totals(energy):
 # 5400 / 6000 = 90 % speed, 250 x 0.9^3 = 182.25 kW.
 assert [round(r["energy_mwh"], 1) for r in energy if r["fan"] == "Main fan"] == [1971.0, 2190.0, 2628.0]
 assert [r["vfd_speed_pct"] for r in energy if r["fan"] == "Main fan"] == [80.0, 90.0, 100.0]
+
+# Short-term forecast of the continuous monitoring: CO and NO2 of one sensor every 5 minutes.
+# Holt's exponential smoothing for the next hour, in % of the limit of the standard. It is
+# a projection of the trend, NOT an alarm system.
+forecast = tables.gas_forecast(read("gas_readings.csv"), horizon_min=60)
+print()
+print(f"{'gas':<4} {'time':<17} {'forecast':>8} {'band':>15} {'limit':>6}")
+for row in forecast:
+    if row["step"] in (1, 6, 12):
+        print(f"{row['gas']:<4} {row['time']:<17} {row['forecast']:>8.2f} "
+              f"{row['lower']:>7.2f}-{row['upper']:<7.2f} {row['limit']:>6g}")
+first = tables.first_gas_crossings(forecast)
+print("first time at the limit (forecast / upper band):", first)
+# CO, Peru: the limit is the 8 h TWA of 25 ppm (DS 024-2016-EM has no ceiling for CO), and
+# the CO forecast is above it from the first step; NO2 (STEL 5 ppm) only by its band.
+assert first == {"Level 3300": {"CO": {"forecast": "03/02/2027 11:00",
+                                       "upper": "03/02/2027 11:00"},
+                                "NO2": {"forecast": None, "upper": "03/02/2027 11:20"}}}
 print("OK")

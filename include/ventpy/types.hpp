@@ -594,6 +594,19 @@ struct FanEnergyProjection {
     std::vector<std::string> warnings;
 };
 
+/// Resultado de `GasForecaster::forecast`: pronóstico de Holt de una serie (P6).
+struct GasForecast {
+    double alpha = 0.0;           ///< Suavizado del nivel ajustado
+    double beta = 0.0;            ///< Suavizado de la tendencia ajustado
+    double level = 0.0;           ///< Nivel al final de la serie
+    double trend = 0.0;           ///< Tendencia por paso al final de la serie
+    double sigma = 0.0;           ///< Desviación del error de un paso
+    size_t n_used = 0;            ///< Lecturas usadas
+    std::vector<double> forecast; ///< Pronóstico a 1..h pasos (≥ 0)
+    std::vector<double> lower;    ///< Banda inferior (≥ 0)
+    std::vector<double> upper;    ///< Banda superior
+};
+
 /**
  * @brief Resultado consolidado de demanda de ventilación.
  *

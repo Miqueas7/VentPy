@@ -373,6 +373,25 @@ _ROWS = [
     ("energy.power_row", "Highest power", "Mayor potencia"),
     ("energy.plan_row", "Energy of the plan", "Energía del plan"),
     ("energy.saving_row", "Saving with VFD", "Ahorro con variador"),
+    ("gasfc.title", "Short-term gas forecast", "Pronóstico de gases a corto plazo"),
+    ("gasfc.eyebrow", "Projection from monitoring", "Proyección desde el monitoreo"),
+    ("gasfc.subtitle", "Readings (solid), forecast (dashed) and prediction band, in % of the "
+     "limit of each gas", "Lecturas (continuo), pronóstico (punteado) y banda de predicción, "
+     "en % del límite de cada gas"),
+    ("gasfc.cite", "Holt exponential smoothing; band of Hyndman and Athanasopoulos. Not an "
+     "alarm system: act on the monitoring alarms. Projection (engineering criterion)",
+     "Suavizado exponencial de Holt; banda de Hyndman y Athanasopoulos. No es un sistema de "
+     "alarma: actúe según las alarmas del monitoreo. Proyección (criterio de ingeniería)"),
+    ("gasfc.axis", "% of the limit", "% del límite"),
+    ("gasfc.time_axis", "Time", "Hora"),
+    ("gasfc.first", "First forecast at the limit", "Primer pronóstico en el límite"),
+    ("gasfc.highest", "Highest forecast", "Mayor pronóstico"),
+    ("gasfc.of_limit", "of the limit", "del límite"),
+    ("gasfc.limit", "Limit", "Límite"),
+    ("gasfc.series_row", "Series", "Series"),
+    ("gasfc.horizon_row", "Horizon", "Horizonte"),
+    ("gasfc.highest_row", "Highest forecast", "Mayor pronóstico"),
+    ("gasfc.upper_row", "Upper band at the limit", "Banda superior en el límite"),
     ("trend.title", "Trend of the gaugings", "Tendencia de los aforos"),
     ("trend.eyebrow", "Projection from gaugings", "Proyección desde los aforos"),
     ("trend.subtitle", "Coverage and leakage of each gauging, fitted line and {level:g} % "

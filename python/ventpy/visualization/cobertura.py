@@ -1233,6 +1233,135 @@ def plot_energy_by_year(
     return m.fig, ejes[0]
 
 
+def plot_gas_forecast(
+    readings: Any,
+    forecast: Any,
+    title: Optional[str] = None,
+    style: VentPyStyle = DEFAULT_STYLE,
+    figsize: Tuple[float, float] = (12, 8),
+    *,
+    lang: str = "en",
+    cite: Optional[str] = None,
+) -> Tuple[Any, Any]:
+    """Readings (solid), forecast (dashed) and prediction band of each gas sensor.
+
+    ``readings`` is the table given to ``ventpy.tables.gas_forecast`` and ``forecast``
+    its result. The values are drawn in % of the limit of each gas, so that gases in
+    different units share the axis: the limit is 100 %.
+
+    The report theme adds a side panel with the first forecast at the limit (or the
+    highest forecast); the editorial theme puts it in the lead. A projection of the trend
+    (engineering criterion), NOT an alarm system.
+    """
+    import datetime as _dt
+    import matplotlib.dates as mdates
+    from ..tables import _gas_history, first_gas_crossings
+
+    filas = _rows(forecast)
+    if not filas or "upper" not in filas[0]:
+        raise ValueError("forecast must be the table of tables.gas_forecast")
+    historia = _gas_history(readings, filas)
+    series = list(dict.fromkeys((f["sensor"], f["gas"]) for f in filas))
+    if title is None:
+        title = t("gasfc.title", lang)
+
+    def nombre(clave):
+        return f"{clave[0]} {clave[1]}" if clave[0] else clave[1]
+
+    def hora(texto):
+        fmt = "%m/%d/%Y %H:%M:%S" if texto.count(":") == 2 else "%m/%d/%Y %H:%M"
+        return mdates.date2num(_dt.datetime.strptime(texto, fmt))
+
+    cruces = first_gas_crossings(filas)
+    primeros = [(cruces[s][g]["forecast"], (s, g)) for s, g in series
+                if cruces[s][g]["forecast"] is not None]
+    pct = {k: [100.0 * f["forecast"] / f["limit"] for f in filas if (f["sensor"], f["gas"]) == k]
+           for k in series}
+    if primeros:
+        cuando, clave = min(primeros, key=lambda p: hora(p[0]))
+        rotulo = t("gasfc.first", lang)
+        cifra = (cuando.split(" ")[1], "")
+        lineas = [nombre(clave), cuando.split(" ")[0]]
+    else:
+        clave = max(series, key=lambda k: max(pct[k]))
+        rotulo = t("gasfc.highest", lang)
+        cifra = (f"{max(pct[clave]):.0f}", " %")
+        lineas = [nombre(clave), t("gasfc.of_limit", lang)]
+    reporte = style.theme == 'report'
+    ejes: list = []
+
+    def pintar(m):
+        st, k = m.style, m.k
+        x, y, w, h = m.body
+        fondo = st.surface if reporte else st.background
+        colores = {c: st.series[i % len(st.series)] for i, c in enumerate(series)}
+        muestras = [(nombre(c), colores[c], 'line') for c in series]
+        arriba = _top(m, m.body, muestras, reporte, rotulo,
+                      "  ·  ".join([cifra[0] + cifra[1]] + lineas))
+        if reporte:
+            izq, der, pie = x + 0.6, x + w - 0.2, 0.42
+            arriba -= 0.04
+        else:
+            izq, der, pie = x + 0.42, x + w - 0.1, 0.4
+            arriba -= 0.16
+        eje = m.axes(izq, y + pie, der - izq, arriba - y - pie, 'main')
+        ejes.append(eje)
+        valores, inicio = [100.0], None
+        for c in series:
+            propias = [f for f in filas if (f["sensor"], f["gas"]) == c]
+            limite = propias[0]["limit"]
+            hx = [mdates.date2num(tm) for tm, _ in historia.get(c, [])]
+            hy = [100.0 * v / limite for _, v in historia.get(c, [])]
+            fx = [hora(f["time"]) for f in propias]
+            fy = [100.0 * f["forecast"] / limite for f in propias]
+            lo = [100.0 * f["lower"] / limite for f in propias]
+            hi = [100.0 * f["upper"] / limite for f in propias]
+            if hx:
+                fx, fy, lo, hi = [hx[-1]] + fx, [hy[-1]] + fy, [hy[-1]] + lo, [hy[-1]] + hi
+                inicio = hx[-1] if inicio is None else max(inicio, hx[-1])
+            valores += hy + hi
+            eje.fill_between(fx, lo, hi, color=colores[c], alpha=0.16, linewidth=0, zorder=1)
+            eje.plot(hx, hy, color=colores[c], linewidth=1.6 * k, zorder=3)
+            eje.plot(fx, fy, color=colores[c], linewidth=1.6 * k, linestyle=(0, (5, 3)),
+                     zorder=3)
+        eje.set_ylim(0, max(valores) * 1.12)
+        m.style_axes(eje, t("gasfc.time_axis", lang), t("gasfc.axis", lang))
+        eje.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=3, maxticks=7))
+        eje.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        eje.xaxis.grid(False)
+        eje.axhline(100.0, color=st.status_colors['deficit'], linewidth=1.0 * k,
+                    linestyle=(0, (4, 3)), zorder=2)
+        _stroke(eje.annotate(t("gasfc.limit", lang), (1.0, 100.0), xycoords=('axes fraction',
+                             'data'), xytext=(-2 * k, 3 * k), textcoords='offset points',
+                             ha='right', va='bottom', fontsize=5.8 * k,
+                             color=st.status_colors['deficit'], zorder=4, **m.font()),
+                fondo, 2.0 * k)
+        if inicio is not None:
+            eje.axvline(inicio, color=st.grid_color or st.muted, linewidth=0.9 * k, zorder=1.5)
+
+        if reporte:
+            # del último dato usado al último paso pronosticado, en la primera serie
+            propias = [f for f in filas if (f["sensor"], f["gas"]) == series[0]]
+            ultimo = historia.get(series[0])
+            minutos = (round((hora(propias[-1]["time"]) - mdates.date2num(ultimo[-1][0])) * 1440)
+                       if ultimo else len(propias))
+            filas_p = [(t("gasfc.series_row", lang), str(len(series))),
+                       (t("gasfc.horizon_row", lang), f"{minutos} min"),
+                       (t("gasfc.highest_row", lang),
+                        f"{max(max(v) for v in pct.values()):.0f} %")]
+            superior = [(cruces[s][g]["upper"], (s, g)) for s, g in series
+                        if cruces[s][g]["upper"] is not None]
+            if superior:
+                filas_p.append((t("gasfc.upper_row", lang),
+                                min(superior, key=lambda p: hora(p[0]))[0].split(" ")[1]))
+            _side(m, rotulo, [cifra], lineas, filas_p)
+
+    m = Frame(style, figsize, pintar, eyebrow=t("gasfc.eyebrow", lang), title=title,
+              subtitle=t("gasfc.subtitle", lang), side=1.62 if reporte else 0.0,
+              cite=t("gasfc.cite", lang) if cite is None else cite)
+    return m.fig, ejes[0]
+
+
 __all__ = [
     'plot_coverage',
     'plot_station_velocities',
@@ -1241,4 +1370,5 @@ __all__ = [
     'plot_temperature_by_year',
     'plot_methane_by_year',
     'plot_energy_by_year',
+    'plot_gas_forecast',
 ]
