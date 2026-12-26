@@ -7,14 +7,18 @@ abstract: >-
   Open-source underground mine ventilation library: airflow demand for personnel, diesel fleets, blasting, dust and
   thermal load, atmospheric corrections, duct and network design and fan selection, under the Peruvian, Chilean,
   Colombian and Mexican regulatory frameworks. C++20 core with a Python API. Every result carries its governing
-  criterion and its regulatory citation.
+  criterion and its regulatory citation, and every calculation has a chart ready for engineering reports. It also
+  calculates from tables, projects the mine plan year by year (airflow balance, rock and air temperatures,
+  methane of coal mines, fan energy and cost), fits the trend of periodic gaugings and gives a short-term
+  forecast of the gas readings of the continuous monitoring.
 authors:
   - family-names: "Quintanilla Ventura"
     given-names: "Miqueas"
     email: "miqueasq@gmail.com"
     orcid: "https://orcid.org/0009-0001-8503-3498"
     affiliation: "Shift Gamma"
-version: "0.3.1"
+version: "0.5.0"
+date-released: "2026-12-26"
 license: MIT
 repository-code: "https://github.com/Miqueas7/VentPy"
 url: "https://miqueas.dev/ventpy"

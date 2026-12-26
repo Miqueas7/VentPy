@@ -23,6 +23,7 @@ def make_zone(name, altitude, measured_direct):
     z.input.zone_type = ventpy.ZoneType.DevelopmentFace
     z.input.num_workers = 10
     z.input.altitude_masl = altitude
+    z.input.face_area_m2 = 12.0   # la seccion ya no tiene valor por defecto
     z.measurement = ventpy.ZoneMeasurement()
     z.measurement.zone_name = name
     z.measurement.q_measured_m3min = measured_direct
@@ -155,8 +156,8 @@ class TestAnalyzeSurvey:
         r = ventpy.CoverageCalculator.analyze_survey(
             zones, ventpy.RegulatoryConfig.peru())
 
-        # Requerido por zona: 12 m2 x 20 m/min (DS 024, Art. 248) = 240,
-        # x 1.15 de fugas = 276.
+        # Requerido por zona: Q_Vel = 12 m2 x 20 m/min (DS 024, Art. 248) = 240,
+        # mayor que el personal (10 x 6 = 60 y 10 x 4 = 40); x 1.15 de fugas = 276.
         assert len(r.zones) == 2
         assert r.zones[0].q_required_m3min == 276.0
         assert r.zones[1].q_required_m3min == 276.0

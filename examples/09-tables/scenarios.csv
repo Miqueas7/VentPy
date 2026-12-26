@@ -1,0 +1,5 @@
+scenario,zone_type,num_workers,altitude_masl,face_area_m2,standard,blasting_params.explosive_kg,blasting_params.dilution_time_min,blasting_params.face_area_m2,blasting_params.face_length_m
+Ramp 4200,Ramp,6,4200,16,,,,,
+Face N-02,DevelopmentFace,10,4200,12,,40,30,12,150
+Stope 310,Stope,14,3900,20,,,,,
+Face S-07,DevelopmentFace,8,3900,12,chile,,,,

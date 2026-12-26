@@ -19,7 +19,7 @@ VentPy helps mining engineers estimate ventilation demand for underground operat
 ## What VentPy Does
 
 - Personnel-based airflow demand (`DS 024-2016-EM, Art. 247` altitude scale / `DS 132, Art. 138`)
-- Diesel fleet airflow demand, including CO/NOx dilution by engine emission tier
+- Diesel fleet airflow demand at the regulatory HP factor, with a separate CO/NO2 dilution check by engine emission tier
 - Blasting gas dilution airflow
 - Respirable dust and thermal-load airflow, integrated into the consolidated demand
 - Leakage adjustments for ducted ventilation
@@ -30,7 +30,7 @@ VentPy helps mining engineers estimate ventilation demand for underground operat
 - Ventilation network balance by the Hardy Cross method, with automatic mesh detection
 - Fan curve, operating point and stall margin, standalone or coupled to a network
 - Permissible exposure limits (LMP) for regulated gases, by standard
-- A `ventpy` command-line interface and optional visualization/HTML reporting helpers
+- A `ventpy` command-line interface and an optional charts module (one chart per calculation, ready for Word reports) with HTML reporting
 
 ## Multi-Standard Support
 
@@ -63,7 +63,7 @@ Mexico:   23.0 m3/min (1.5 m3/min/person)
 - `RegulatoryConfig.chile()` — `DS 132`, Reglamento de Seguridad Minera (gas limits also draw on `DS 594`).
 - `RegulatoryConfig.colombia()` — `Decreto 1886 de 2015`, Reglamento de Seguridad en las Labores Mineras Subterráneas (as amended by `Decreto 944 de 2022`). A single altitude step at 1,500 masl; 6 m³/min per HP, or 4 when exhaust CO does not exceed 0.08%, in which case you build your own configuration.
 - `RegulatoryConfig.mexico()` — `NOM-023-STPS-2012`, for underground mines other than coal. No altitude scale; gas limits come by reference from `NOM-010-STPS-2014`. Coal mines fall under `NOM-032-STPS-2008`, which this preset does not cover.
-- `RegulatoryConfig.for_standard(standard)` — builds any of the four presets from a `RegulatoryStandard` enum member; used internally by the CLI's `--norma` flag.
+- `RegulatoryConfig.for_standard(standard)` — builds any of the four presets from a `RegulatoryStandard` enum member; used internally by the CLI's `--standard` flag.
 
 Where a standard does not regulate a concept (post-blast dilution time, duct leakage, minimum velocity outside coal mines in Colombia, minimum oxygen in workings in Mexico), the printed citation says so and attributes the value to engineering criteria.
 
@@ -71,9 +71,13 @@ Adding another country's standard is the contribution VentPy needs most — see 
 
 ## Project Status
 
-VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (313 C++ tests and 220 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
+VentPy is in **beta**. Personnel, diesel, blasting, dust, thermal, coverage, network, fan and atmospheric calculations are implemented, tested (388 C++ tests and 1398 Python tests, including property-based and 500-branch scale tests) and exposed to Python for all four presets.
 
-> **Blasting airflow changed in 0.3.0.** Until 0.2.1, setting `gas_volume_per_kg` made blasting airflow equal to gas volume divided by dilution time, never diluted to an exposure limit: the result was in the order of 1 m³/min. From 0.3.0 blasting is always computed by CO and NOx dilution, and `gas_volume_per_kg` only sets the reported gas volume. If you computed a demand with blasting and that parameter, recompute it: blasting airflow rises by several orders of magnitude and may become the governing factor. Under the Peruvian preset that model is an engineering criterion for the face; the mine total (`ZoneType.GeneralMine`) follows Annex 38 of DS 024-2016-EM instead: blasting is left out when diesel equipment is present, and otherwise the larger of the total and `Q_Ex = A × V × N` governs. Details in [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
+> **The demand changed in 0.5.0.** The full calculation was checked against published calculations from the four countries and four choices of its own were removed: the airflow per person and per HP is the value of the standard with no extra altitude correction (now the option `altitude_correction`); the minimum velocity only counts in faces with a given section, as its own term `q_velocity_m3min`, never in the mine total; in faces, stopes and ramps personnel is added to diesel; and under Decreto 1886 de 2015 and NOM-023-STPS-2012 the dilution of blasting gases is reported but not added. Three defaults changed as well: dust suppression with water only counts when `DustParams.water_suppression` is set (it was on, at 70 %); the airflow for minimum velocity uses the velocity of the standard, not an engineering value by type of working; and the 30 m/min thermal floor is kept above 29 °C. If you computed a demand with 0.4.0 or earlier, recompute it. Details in the [changelog](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
+>
+> **Diesel airflow changed in 0.4.0.** Until 0.3.1 the diesel airflow was the largest of the regulatory HP factor and the CO and NOx dilution, with all NOx taken as NO2, so NOx dilution governed under every preset (about four times the regulatory figure under DS 024-2016-EM). From 0.4.0 `q_diesel` is always the regulatory HP-factor figure. CO and NO2 dilution is reported as an engineering check, with NO2 taken as 15% of NOx (UK NAEI, 2012) unless `DieselEquipment.no2_fraction_of_nox` says otherwise, and raises a warning when it exceeds the regulatory figure. Under the 0.2 ppm NO2 limit of the Colombian and Mexican presets that warning is common.
+
+> **Blasting airflow changed in 0.3.0.** Until 0.2.1, setting `gas_volume_per_kg` made blasting airflow equal to gas volume divided by dilution time, never diluted to an exposure limit: the result was in the order of 1 m³/min. From 0.3.0 blasting is computed by CO and NOx dilution by default, and `gas_volume_per_kg` only sets the reported gas volume. If you computed a demand with blasting and that parameter, recompute it: blasting airflow rises by several orders of magnitude and may become the governing factor. Under the Peruvian preset that model is an engineering criterion for the face; the mine total (`ZoneType.GeneralMine`) follows Annex 38 of DS 024-2016-EM instead: blasting is left out when diesel equipment is present, and otherwise the larger of the total and `Q_Ex = A × V × N` governs. Details in [`CHANGELOG.md`](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
 > **Citations changed in 0.2.1 — the numbers did not.** Until 0.2.0, every result cited the Peruvian framework even when built with `RegulatoryConfig.chile()`: the airflow was correct, the legal reference printed next to it was not. From 0.2.1 the citation follows the configured standard, and where `DS 132` does not regulate a concept the citation says so explicitly instead of borrowing a Peruvian article. If you issued reports using the Chilean preset, reissue them.
 
@@ -120,27 +124,51 @@ print(f"Governing factor = {result.governing_factor}")
 Output:
 
 ```
-Q_total = 276.0 m3/min
-Q_total = 9746.9 cfm
+Q_total = 104.0 m3/min
+Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Five worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit, a fan coupled to a network, and duct sizing.
+Ten worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit (with the trend of periodic gaugings), a fan coupled to a network, duct sizing, the 27 charts, validation against independent references, a complete synthetic mine, batch calculation from tables (with the airflow balance, the rock and air temperatures, the methane and the fan energy of a mine plan, and a short-term gas forecast) and fan design by similarity.
+
+## Batch calculation from tables
+
+`ventpy.tables` calculates a whole table in one call: one row per scenario, with the same column names as the tables of the CLI. It takes a list of dicts or a pandas DataFrame and returns the same kind of object. pandas is optional.
+
+```python
+import pandas as pd
+from ventpy import tables
+
+scenarios = pd.DataFrame({
+    "scenario": ["Ramp 4200", "Stope 12"],
+    "zone_type": ["Ramp", "Stope"],
+    "num_workers": [6, 12],
+    "altitude_masl": [4200, 4200],
+    "face_area_m2": [16, 20],
+})
+result = tables.demand_table(scenarios, standard="peru")
+print(result[["scenario", "governing_factor", "q_total_m3min"]])
+```
+
+An unknown column or an invalid row stops the run before any calculation, and the error lists the rows by number. `coverage_table`, `network_table` and `balance_table` (the mine plan year by year, with the first year in deficit) work the same way; see [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
+
+Since 0.5.0 the warnings, the errors and the CLI of VentPy are in English only; the official names of the standards are not translated. The Spanish equivalents are in [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 
 ## Command Line Interface
 
-Installing VentPy also installs the `ventpy` command, a thin presentation layer over the same public API (no calculation logic of its own) with 5 subcommands:
+Installing VentPy also installs the `ventpy` command, a thin presentation layer over the same public API (no calculation logic of its own) with 6 subcommands. The input is a CSV or Excel table and `--out result.csv` saves the result as a table:
 
-- `ventpy demanda <file.json> [--norma peru|chile|colombia|mexico] [--json]` — total ventilation demand for a zone/face
-- `ventpy lmp [--norma peru|chile|colombia|mexico] [--gas GAS] [--json]` — permissible exposure limits (LMP) for regulated gases
-- `ventpy cobertura <file.json> [--norma peru|chile|colombia|mexico] [--json]` — coverage/deficit analysis of a zone survey
-- `ventpy red <file.json> [--norma peru|chile|colombia|mexico] [--json]` — ventilation network balance (Hardy Cross)
-- `ventpy ventilador <file.json> [--norma peru|chile|colombia|mexico] [--json]` — fan operating point (standalone or coupled to a network)
+- `ventpy demand <scenarios.csv> [--fleet fleet.csv] [--standard peru|chile|colombia|mexico] [--out FILE]` — total ventilation demand, one row per scenario
+- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--out FILE]` — permissible exposure limits (LMP) for regulated gases
+- `ventpy coverage <zones.csv> [--stations stations.csv] [--standard ...] [--out FILE]` — coverage/deficit analysis of a zone survey
+- `ventpy network <branches.csv> [--singularities FILE] [--standard ...] [--out FILE]` — ventilation network balance (Hardy Cross)
+- `ventpy fan <curve.csv> (--resistance R | --branches branches.csv --fan-branch ID) [--out FILE]` — fan operating point (standalone or coupled to a network)
+- `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out FILE]` — fan size and speed by similarity, with the motor and the chart of its curves
 
 Exit codes are meaningful: `0` success, `1` invalid input, `2` a calculated-but-unreliable result (a network that did not converge, a zone in deficit, a fan operating point outside its catalog curve). See each subcommand's help (`ventpy <subcommand> -h`).
 
 ```
-$ ventpy lmp --norma peru --gas CO
+$ ventpy gas-limits --standard peru --gas CO
 standard: DS024_Peru
 gas: CO
 unit: PPM
@@ -148,12 +176,12 @@ twa_8h: 25.0
 stel: None
 ceiling: None
 floor_min: None
-regulation_ref: DS 024-2016-EM, Anexo 15, fila 33 (via Art. 246)
+regulation_ref: DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)
 ```
 
 ## Core API
 
-VentPy exposes 87 public names (`ventpy.__all__`). Main entry points:
+VentPy exposes 110 public names (`ventpy.__all__`). Main entry points:
 
 - `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.for_standard(...)`)
 - `VentilationGovernor`, `VentilationInput`
@@ -170,6 +198,11 @@ Network, duct and fan:
 Coverage and gas limits:
 
 - `CoverageCalculator`, `gas_limits(standard)`, `lmp_for(standard, gas)`
+- `TrendCalculator` (least-squares trend with a prediction interval, for periodic gaugings), `student_t_quantile`
+- `project_thermal` / `ThermalProjection` (rock and air temperatures for the airflow that reaches a working, year by year)
+- `project_methane` / `MethaneProjection` / `methane_specific_emission` (methane emission and dilution airflow of a coal mine, year by year, and the specific emission from a gauging of the return)
+- `project_fan_energy` / `FanEnergyParams` / `FanEnergyProjection` (power, energy and cost of a fan in one year of the plan, with the VFD scenario by the affinity laws)
+- `forecast_gas` / `GasForecast` (short-term forecast of evenly spaced gas readings by Holt's exponential smoothing, with its prediction band; not an alarm system)
 
 Utilities:
 
@@ -177,27 +210,43 @@ Utilities:
 
 ## Visualization
 
-VentPy includes a Python visualization module for quick engineering communication and reporting: `plot_flow_comparison`, `plot_flow_breakdown`, `create_dashboard`, `generate_html_report`.
+`ventpy.visualization` draws a chart for every calculation, ready for a Word report or a class. Every plotted value comes from a VentPy function, and the regulatory or bibliographic citation printed under each chart comes from the result itself, so it follows the configured standard.
+
+| | |
+|---|---|
+| ![Ventilation network](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/18_network.png) | ![Fan operating point](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/15_fan.png) |
+| ![Coverage by zone](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/12_coverage.png) | ![Airflow per person by altitude](https://raw.githubusercontent.com/Miqueas7/VentPy/master/examples/06-charts/img/04_personnel_altitude.png) |
+
+| Family | Functions |
+|---|---|
+| Demand | `plot_flow_comparison`, `plot_flow_breakdown`, `plot_altitude_corrections`, `plot_personnel_flow_vs_altitude`, `plot_diesel_flow`, `plot_demand_sensitivity` (tornado), `create_dashboard`, `generate_html_report` |
+| Criteria | `plot_blasting_flow_vs_time`, `plot_dust_flow`, `plot_thermal_flow_vs_temperature`, `plot_leakage`, `plot_gas_limits` |
+| Coverage | `plot_coverage`, `plot_station_velocities`, `plot_balance_by_year`, `plot_gauging_trend`, `plot_temperature_by_year`, `plot_methane_by_year`, `plot_energy_by_year`, `plot_gas_forecast` |
+| Fan and duct | `plot_fan_operating_point`, `plot_fan_altitude`, `plot_duct_options` |
+| Network | `plot_system_curves`, `plot_pressure_losses`, `plot_network`, `plot_pressure_profile` |
+
+```python
+import ventpy
+from ventpy import visualization as viz
+
+inp = ventpy.VentilationInput()
+inp.zone_type = ventpy.ZoneType.DevelopmentFace
+inp.num_workers = 15
+inp.altitude_masl = 4200.0
+result = ventpy.VentilationGovernor(ventpy.RegulatoryConfig.peru()).calculate_total_demand(inp)
+fig, ax = viz.plot_flow_comparison(result)
+viz.savefig("demand.png", fig=fig, width_cm=16)   # 16 cm wide, 300 dpi: an A4 page in Word
+```
+
+The charts come in two themes, `VentPyStyle.report()` (the default) and `VentPyStyle.editorial()`, and the colours are set by role, so one line gives them the colours of your company:
 
 ```python
 from ventpy import visualization as viz
 
-html = viz.generate_html_report(
-    {
-        "q_personnel_m3min": 45.0,
-        "q_diesel_m3min": 267.0,
-        "q_blasting_m3min": 50.0,
-        "q_dust_m3min": 0.0,
-        "q_thermal_m3min": 0.0,
-        "q_leakage_m3min": 50.0,
-        "q_governing_m3min": 267.0,
-        "q_total_m3min": 317.0,
-    },
-    include_charts=False,
-)
+viz.set_default_style(viz.VentPyStyle.report(primary="#1C1917", accent="#C2410C"))
 ```
 
-Chart rendering requires `matplotlib`, included in the `viz` extra (`pip install ventpy[viz]`).
+[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) builds all 27 charts from the cases of examples 1 to 5, 9 and 10. Chart rendering requires `matplotlib` 3.8 or later, included in the `viz` extra (`pip install ventpy[viz]`).
 
 ## Contributing
 
@@ -208,7 +257,7 @@ See [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 If VentPy helps your work, please cite it (the metadata is in [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (version 0.3.1) [Computer software]. https://doi.org/10.5281/zenodo.25163537
+> (version 0.5.0) [Computer software]. https://doi.org/10.5281/zenodo.25163537
 
 Each result also carries its governing criterion and regulatory citation; cite that original regulation as well.
 

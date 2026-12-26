@@ -178,6 +178,9 @@ struct DieselEquipment {
     double co_emission_factor = 0.0;     ///< Factor CO [g/kWh], 0 = usar tier
     double nox_emission_factor = 0.0;    ///< Factor NOx [g/kWh], 0 = usar tier
     double pm_emission_factor = 0.0;     ///< Factor PM [g/kWh], 0 = usar tier
+    /// Fracción del NOx que sale como NO2 [0-1]; 0 = constants::DIESEL_NO2_FRACTION_OF_NOX.
+    /// Un DOC con platino la sube (NIOSH RI 9687): indicar el valor medido.
+    double no2_fraction_of_nox = 0.0;
 };
 
 /**
@@ -233,6 +236,10 @@ struct BlastingParams {
 
     /// Niveles en voladura (N del DS 024-2016-EM, Anexo 38); solo cuenta en el total de mina
     int blasting_levels = 1;
+
+    /// Empirical formula Q = 100 x A x a / (d x t), d = 0.008 %, instead of
+    /// the dilution of each gas down to its exposure limit.
+    bool empirical_dilution = false;
 };
 
 /**
@@ -263,7 +270,7 @@ struct DustParams {
     bool silica_cristobalite_or_tridymite = false; ///< Sílice como cristobalita o tridimita (no cuarzo)
     double target_concentration_mg_m3 = 0.0; ///< Objetivo [mg/m³]; 0 = límite de la norma
     double face_area_m2 = 0.0;               ///< Sección para velocidad [m²]
-    bool   water_suppression = true;         ///< ¿Usa supresión con agua?
+    bool   water_suppression = false;        ///< ¿Usa supresión con agua? (se declara)
     double suppression_efficiency = 0.7;     ///< Eficiencia supresión [0-1]
 };
 
@@ -421,18 +428,20 @@ struct DieselFlowResult {
     double total_effective_hp;          ///< Sumatoria HP×Disp×Ut
     double total_derated_hp;            ///< HP efectivo con de-rate altitud
 
-    // Por contaminante
-    double q_for_co_dilution;           ///< Q para diluir CO [m³/min]
-    double q_for_nox_dilution;          ///< Q para diluir NOx [m³/min]
+    // Verificación por contaminante (criterio de ingeniería: no entra en q_diesel)
+    double q_for_co_dilution;           ///< Q para diluir CO a su TWA [m³/min]
+    double q_for_nox_dilution;          ///< Q para diluir el NO2 del escape a su TWA [m³/min]
     double q_for_pm_dilution;           ///< Q para diluir PM [m³/min]
-    double q_diesel;                    ///< Caudal total requerido [m³/min]
+    double q_diesel;                    ///< Caudal de la norma (factor HP) [m³/min]
 
     double co_emission_total_g_min;     ///< Emisión total CO [g/min]
     double nox_emission_total_g_min;    ///< Emisión total NOx [g/min]
+    double no2_emission_total_g_min = 0.0;  ///< Parte del NOx emitida como NO2 [g/min]
     double target_co_ppm = 0.0;         ///< Objetivo CO usado [ppm] (TWA de la norma)
-    double target_nox_ppm = 0.0;        ///< Objetivo NOx (como NO2) usado [ppm] (TWA de la norma)
+    double target_nox_ppm = 0.0;        ///< Objetivo NO2 usado [ppm] (TWA de la norma)
 
     std::string regulation_ref;
+    std::vector<std::string> warnings;  ///< Dilución de CO o NO2 mayor que q_diesel
 };
 
 /**
@@ -507,8 +516,95 @@ struct ThermalFlowResult {
     double delta_t_available = 0.0;           ///< ΔT disponible [°C]
     double q_thermal = 0.0;                   ///< Caudal requerido [m³/min]
     double resulting_velocity_mps = 0.0;      ///< Velocidad resultante [m/s]
+    /// false: el ΔT disponible es <= 0.5 °C y el caudal no sale del balance
+    /// térmico (q_thermal es 0 o solo el piso de velocidad): hace falta refrigeración.
+    bool ventilation_feasible = true;
     std::string regulation_ref;
     std::vector<std::string> warnings;  ///< Advertencias de cálculo
+};
+
+/**
+ * @brief Temperaturas proyectadas de una labor para un caudal dado.
+ *
+ * `ThermalFlowCalculator::project`. El aire no suma el calor de la roca:
+ * es una cota inferior.
+ */
+struct ThermalProjection {
+    double rock_temp_c = 0.0;    ///< Roca virgen a la profundidad [°C]
+    double inlet_temp_c = 0.0;   ///< Aire al llegar, tras la autocompresión [°C]
+    double heat_rise_c = 0.0;    ///< Calentamiento por equipos y oxidación [°C]
+    double air_temp_c = 0.0;     ///< Aire estimado en la labor, bulbo seco [°C]
+    std::string band;            ///< "below 24 C", "24-29 C" o "above 29 C"
+    std::string regulation_ref;
+    std::vector<std::string> warnings;
+};
+
+/// Sitio de una mina de carbón donde se limita el metano (P4).
+enum class MethaneSite {
+    Face,         ///< Frente de explotación o de avance
+    StopeReturn,  ///< Retorno de aire de un tajo o de un frente de preparación y desarrollo
+    MainReturn,   ///< Retorno principal (general) de aire
+};
+
+/// Entrada de `MethaneCalculator::project`: un frente o retorno en un año.
+struct MethaneParams {
+    double production_t_day = 0.0;        ///< Producción que aporta metano al sitio [t/día]
+    double specific_emission_m3_t = 0.0;  ///< Emisión específica medida [m³ CH4 / t]
+    double intake_ch4_pct = 0.0;          ///< Metano del aire que entra [% vol]
+    double peak_factor = 1.0;             ///< Pico / media de la emisión (≥ 1)
+    MethaneSite site = MethaneSite::Face;
+    double q_supplied_m3min = 0.0;        ///< Caudal que llega ese año [m³/min]; 0 = no se da
+};
+
+/// Resultado de `MethaneCalculator::project`.
+struct MethaneProjection {
+    double emission_m3min = 0.0;     ///< Emisión media de metano [m³/min]
+    double limit_pct = 0.0;          ///< Límite de la norma para el sitio [% vol]
+    double q_dilution_m3min = 0.0;   ///< Caudal para no pasar el límite [m³/min]
+    bool has_supplied = false;       ///< true si se dio el caudal suministrado
+    double concentration_pct = 0.0;  ///< Concentración proyectada con ese caudal [% vol]
+    double coverage_pct = 0.0;       ///< Suministrado / dilución × 100
+    bool in_deficit = false;         ///< Suministrado < dilución
+    std::string category;            ///< Categoría indicativa (solo Colombia, Art. 58)
+    std::string regulation_ref;
+    std::vector<std::string> warnings;
+};
+
+/// Entrada de `FanEnergyCalculator::project`: un ventilador en un año (P5).
+struct FanEnergyParams {
+    double q_m3min = 0.0;           ///< Caudal en el punto de operación [m³/min]
+    double pressure_pa = 0.0;       ///< Presión del ventilador en ese punto [Pa]
+    double efficiency = 0.65;       ///< Eficiencia total (ventilador × motor × transmisión) (0, 1]
+    double hours_per_year = 8760.0; ///< Horas de operación en el año [h]
+    double tariff_per_kwh = 0.0;    ///< Tarifa [moneda/kWh]; 0 = no se da
+    double q_required_m3min = 0.0;  ///< Caudal que pide la mina ese año [m³/min]; 0 = no se da
+};
+
+/// Resultado de `FanEnergyCalculator::project`.
+struct FanEnergyProjection {
+    double power_kw = 0.0;          ///< Potencia eléctrica [kW]
+    double energy_mwh = 0.0;        ///< Energía del año [MWh]
+    bool has_cost = false;          ///< true si se dio la tarifa
+    double cost = 0.0;              ///< Costo del año [moneda]
+    bool has_vfd = false;           ///< true si hay escenario con variador
+    double vfd_speed_pct = 0.0;     ///< Velocidad con variador [% de la nominal]
+    double vfd_power_kw = 0.0;
+    double vfd_energy_mwh = 0.0;
+    double vfd_cost = 0.0;
+    std::vector<std::string> warnings;
+};
+
+/// Resultado de `GasForecaster::forecast`: pronóstico de Holt de una serie (P6).
+struct GasForecast {
+    double alpha = 0.0;           ///< Suavizado del nivel ajustado
+    double beta = 0.0;            ///< Suavizado de la tendencia ajustado
+    double level = 0.0;           ///< Nivel al final de la serie
+    double trend = 0.0;           ///< Tendencia por paso al final de la serie
+    double sigma = 0.0;           ///< Desviación del error de un paso
+    size_t n_used = 0;            ///< Lecturas usadas
+    std::vector<double> forecast; ///< Pronóstico a 1..h pasos (≥ 0)
+    std::vector<double> lower;    ///< Banda inferior (≥ 0)
+    std::vector<double> upper;    ///< Banda superior
 };
 
 /**
@@ -538,6 +634,8 @@ struct VentilationDemandResult {
     double q_blasting_m3min  = 0.0;
     double q_dust_m3min      = 0.0;
     double q_thermal_m3min   = 0.0;
+    /// Minimum air velocity x section, in a face with a given section
+    double q_velocity_m3min  = 0.0;
     double q_leakage_m3min   = 0.0;
     /// Q_Ma = T × u (DS 024-2016-EM, Anexo 38 lit. b); solo en el total de mina peruano
     double q_timber_m3min      = 0.0;
@@ -554,7 +652,7 @@ struct VentilationDemandResult {
     // Velocidad resultante
     double face_area_m2      = 0.0;
     double velocity_at_face_mps = 0.0;  ///< Velocidad en el frente [m/s]
-    bool   velocity_ok       = true;    ///< ¿Cumple velocidad mínima?
+    bool   velocity_ok       = true;    ///< dentro de la mínima y la máxima de la norma
 
     // Factores de seguridad aplicados
     double safety_factor_applied = 1.0;
@@ -586,7 +684,8 @@ struct ZoneCoverageResult {
     double q_measured_m3min = 0.0;  ///< Medido (directo o Σ estaciones, crudo)
     double coverage_ratio = 0.0;    ///< medido/requerido, crudo (diagnóstico)
     double deficit_m3min = 0.0;     ///< safety_ceil(req − med) si hay déficit; 0 si no
-    bool   compliant = false;             ///< medido ≥ requerido
+    bool   compliant = false;             ///< medido ≥ requerido y velocity_ok
+    bool   velocity_ok = true;            ///< todas las estaciones dentro de los límites de velocidad
     bool   near_deficit_warning = false;  ///< cumple pero cobertura < 1+margen
     bool   overventilated = false;        ///< cobertura > factor
     std::vector<StationResult> stations;  ///< desglose (vacío si medición directa)
@@ -603,6 +702,8 @@ struct MineCoverageResult {
     double q_measured_total_m3min = 0.0;
     double coverage_ratio = 0.0;          ///< global, crudo
     double deficit_total_m3min = 0.0;     ///< safety_ceil(Σreq − Σmed) si positivo
+    double velocity_min_mpm = 0.0;        ///< Mínimo con el que se juzgaron las estaciones
+    double velocity_max_mpm = 0.0;        ///< Máximo (infinito si la norma no lo fija)
     bool   global_compliant = false;      ///< Σ medido ≥ Σ requerido (Art. 252.f)
     bool   all_zones_compliant = false;   ///< ninguna zona en déficit (Art. 252.g)
     bool   compliant = false;             ///< ambos (criterio estricto)
@@ -709,8 +810,10 @@ struct NetworkDefinition {
 };
 
 struct SolverParams {
-    double tolerance_m3min = 0.6;   ///< max|ΔQ| de malla para converger (ingenieril)
-    int max_iterations = 100;       ///< (ingenieril)
+    // Con 0.6 m3/min y 100 iteraciones salían caudales con 3.8 % de error dados por
+    // convergidos; el costo de afinar es despreciable.
+    double tolerance_m3min = 0.006; ///< max|ΔQ| de malla para converger (ingenieril)
+    int max_iterations = 1000;      ///< (ingenieril)
 };
 
 struct BranchFlowResult {
@@ -741,14 +844,45 @@ struct NetworkSolveResult {
 struct FanCurvePoint {
     double q_m3min = 0.0;      ///< Caudal del punto de catálogo [m³/min]
     double pressure_pa = 0.0;  ///< Presión total del ventilador [Pa] (≥ 0)
+    double efficiency = 0.0;   ///< Eficiencia total, fracción (0, 1]; 0 = sin dato
+    double power_kw = 0.0;     ///< Potencia al eje [kW]; 0 = sin dato
 };
 
 /// Curva de catálogo del fabricante. Puntos ESTRICTAMENTE crecientes en Q
 /// (mínimo 2). Referida a rated_density_kg_m3 (fan laws, ec. 10.28).
+/// La eficiencia y la potencia van en todos los puntos o en ninguno.
 struct FanCurve {
     std::string fan_id;
     std::vector<FanCurvePoint> points;
     double rated_density_kg_m3 = 1.2;
+    double diameter_m = 0.0;   ///< Diámetro del catálogo [m]; 0 = sin dato
+    double speed_rpm = 0.0;    ///< Velocidad del catálogo [rpm]; 0 = sin dato
+};
+
+/// Diseño por semejanza: diámetro y velocidad que llevan la curva al punto de trabajo.
+struct FanDesignParams {
+    std::string design_fan_id;       ///< Curva de diseño; vacío = la de mayor eficiencia
+    double diameter_m = 0.0;         ///< > 0: diámetro fijo (se busca la velocidad)
+    double speed_rpm = 0.0;          ///< > 0: velocidad fija (se busca el diámetro)
+    double air_density_kg_m3 = 0.0;  ///< Densidad a la que se pide la presión; 0 = la del catálogo
+    std::vector<double> motors_kw;   ///< Motores disponibles [kW]; vacío = sin selección
+};
+
+struct FanDesignResult {
+    std::string fan_id;               ///< Curva de diseño
+    int    design_index = 0;          ///< Su posición en la familia
+    double diameter_m = 0.0;
+    double speed_rpm = 0.0;
+    double q_m3min = 0.0;             ///< Punto de trabajo
+    double pressure_pa = 0.0;         ///< A air_density_kg_m3
+    double air_density_kg_m3 = 0.0;   ///< Densidad del punto de trabajo
+    double efficiency = 0.0;          ///< En el punto de trabajo
+    double efficiency_bep = 0.0;      ///< Máxima de la curva de diseño
+    double shaft_power_kw = 0.0;      ///< (Q/60)·P/η, a air_density_kg_m3
+    double motor_kw = 0.0;            ///< Menor motor que cubre la potencia; 0 = ninguno
+    std::vector<FanCurve> curves;     ///< Familia escalada (a rated_density de cada curva)
+    std::vector<std::string> warnings;
+    std::string biblio_ref;
 };
 
 struct FanOperatingParams {
@@ -769,6 +903,7 @@ struct FanOperatingResult {
     double pressure_peak_pa = 0.0;
     bool   stall_ok = false;          ///< Q_op ≥ Q_pico·(1+margen)
     double stall_margin_actual = 0.0; ///< (Q_op − Q_pico)/Q_pico (crudo, con signo)
+    double stall_margin_required = 0.10; ///< El margen pedido en FanOperatingParams
     // Modo red
     bool   converged = false;         ///< punto fijo convergió (red); true en modo simple si hay solución
     int    iterations = 0;
@@ -815,6 +950,14 @@ namespace constants {
         // 24-29 C) y Art. 104/Anexo 13 (WBGT) — ver caudal_termico.hpp
     inline constexpr double AIR_CP_KJ_KG_K = 1.005;           // cp aire seco
 
+    // --- Rangos físicos de entrada: validación, no límites normativos ---
+    // Fuera de ellos el dato es un error de unidades o de digitación.
+    inline constexpr double AIR_TEMP_MIN_C = -60.0;
+    inline constexpr double AIR_TEMP_MAX_C = 60.0;
+    inline constexpr double ROCK_TEMP_MIN_C = -30.0;   // permafrost
+    inline constexpr double ROCK_TEMP_MAX_C = 100.0;   // minas más profundas ~70 °C
+    inline constexpr double TARGET_TEMP_MAX_C = 50.0;
+
     // --- Velocidades mínimas por tipo de labor: criterio de ingeniería ---
     // Nunca rigen por debajo de la mínima de la norma configurada:
     // `get_min_velocity` (normativa.hpp) toma el mayor de los dos.
@@ -851,6 +994,12 @@ namespace constants {
     inline constexpr double DIESEL_TIER4F_CO_G_KWH = 0.5;
     inline constexpr double DIESEL_TIER4F_NOX_G_KWH = 0.4;
     inline constexpr double DIESEL_TIER4F_PM_G_KWH = 0.02;
+
+    // Fracción del NOx emitida directamente como NO2 (f-NO2) por motores diésel
+    // fuera de carretera sin postratamiento avanzado. NAEI (Reino Unido),
+    // «Primary NO2 Emission Factors for Aviation and Other Transport Sources»,
+    // marzo de 2012: «an average f-NO2 value of 0.15 is recommended».
+    inline constexpr double DIESEL_NO2_FRACTION_OF_NOX = 0.15;
 
 } // namespace constants
 

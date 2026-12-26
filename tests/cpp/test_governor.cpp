@@ -26,23 +26,20 @@ TEST_F(GovernorTest, DevelopmentFace_FullCalculation) {
     VentilationInput input;
     input.zone_type = ZoneType::DevelopmentFace;
 
-    // Personal: 15 trabajadores a 4200 msnm (Art. 247: base 6 m³/min;
-    // normativo 15 × 6 × 1.772 = 159.5 < piso de velocidad con ANFO,
-    // 12 m² × 25 m/min (Art. 248) = 300 → Q_Per = 300)
+    // Personal: 15 trabajadores a 4200 msnm (Art. 247: 6 m³/min por persona,
+    // sin corrección extra por densidad): Q_Per = 15 × 6 = 90.
+    // Velocidad mínima con ANFO: 12 m² × 25 m/min (Art. 248) → Q_Vel = 300.
     input.num_workers = 15;
     input.altitude_masl = 4200.0;
+    input.face_area_m2 = 12.0;
 
     // Equipos: un scoop de 150 HP al 85%/70%
     DieselFleet fleet;
-    fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70);
+    fleet.add_equipment("Scoop LHD", 150.0, 0.85, 0.70);
     input.diesel_fleet = fleet;
-    // calculate_full (criterio gobernante: dilución de NOx al TWA de NO2 del
-    // Anexo 15, 3 ppm; Tier3; simultaneidad por defecto 1,0):
-    //   HP_eff = 150 × 0.85 × 0.70 = 89.25 ; derate(4200) = 0.84 → HP_der = 74.97
-    //   NOx = 6.0 g/kWh × (74.97 × 0.7457) kW / 60 = 5.5905 g/min
-    //   Q_NOx = dilución(5.5905, 3 ppm, 46.01) × corr_vol(4200 = 1.6876) = 1671.2
-    //   (método HP: 89.25 × 3 × 1.6876 = 451.85 — NO gobierna)
-    //   Q_Eq = safety_ceil(1671.2) = 1672
+    // calculate_full: Q_Eq es la cifra de la norma (Anexo 38, factor HP):
+    //   HP_eff = 150 × 0.85 × 0.70 = 89.25 → 89.25 × 3 = 267.75
+    //   → Q_Eq = safety_ceil = 268
 
     // Explosivos: 50 kg ANFO
     BlastingParams blast{
@@ -59,9 +56,10 @@ TEST_F(GovernorTest, DevelopmentFace_FullCalculation) {
 
     auto result = governor.calculateTotalDemand(input);
 
-    // Gobernante: max(300, 1672, 11251) = 11251 (voladura)
-    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 300.0);
-    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 1672.0);
+    // Gobernante: max(90 + 268, 11251, 300) = 11251 (voladura)
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 90.0);
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 268.0);
+    EXPECT_DOUBLE_EQ(result.q_velocity_m3min, 300.0);
     EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 11251.0);
     EXPECT_EQ(result.governing_factor, "blasting (Q_Exp)");
     EXPECT_DOUBLE_EQ(result.q_governing_m3min, 11251.0);
@@ -88,20 +86,31 @@ TEST_F(GovernorTest, PersonnelOnly) {
     input.zone_type = ZoneType::DevelopmentFace;
     input.num_workers = 10;
     input.altitude_masl = 2500.0;
+    input.face_area_m2 = 12.0;
 
     auto result = governor.calculateTotalDemand(input);
 
-    // calculate_full: el criterio normativo (10 × 4 (Art. 247) × 1.3569 = 54.27)
-    // queda por debajo del piso de velocidad mínima (face_area default 12 m² ×
-    // 20 m/min del Art. 248 = 240), que gobierna dentro de Q_Per.
-    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 240.0);
+    // El criterio normativo (10 × 4 m³/min del Art. 247 = 40) queda por
+    // debajo de la velocidad mínima (12 m² × 20 m/min del Art. 248 = 240),
+    // que es un término propio y no entra en Q_Per.
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 40.0);
+    EXPECT_DOUBLE_EQ(result.q_velocity_m3min, 240.0);
     EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 0.0);
     EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 0.0);
 
-    // Gobernante: 240 (personal)
-    EXPECT_EQ(result.governing_factor, "personnel (Q_Per)");
+    // Gobernante: max(40, 240) = 240 (velocidad mínima)
+    EXPECT_EQ(result.governing_factor, "minimum air velocity (Q_Vel)");
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 240.0);
     // Total: ceil(240 × 1.15) = ceil(276) = 276
     EXPECT_DOUBLE_EQ(result.q_total_m3min, 276.0);
+
+    // Sin sección no hay término de velocidad y gobierna el personal:
+    // ceil(40 × 1.15) = 46.
+    input.face_area_m2 = 0.0;
+    result = governor.calculateTotalDemand(input);
+    EXPECT_DOUBLE_EQ(result.q_velocity_m3min, 0.0);
+    EXPECT_EQ(result.governing_factor, "personnel (Q_Per)");
+    EXPECT_DOUBLE_EQ(result.q_total_m3min, 46.0);
 }
 
 // ============================================================================
@@ -112,7 +121,7 @@ TEST_F(GovernorTest, GeneralMine_Summation) {
     VentilationInput input;
     input.zone_type = ZoneType::GeneralMine;
     input.num_workers = 100;
-    input.altitude_masl = 4500.0;  // 5 m³/min por persona
+    input.altitude_masl = 4500.0;  // 6 m³/min por persona
 
     DieselFleet fleet;
     fleet.add_equipment("Scoop1", 200.0, 0.9, 0.8);
@@ -120,19 +129,15 @@ TEST_F(GovernorTest, GeneralMine_Summation) {
 
     auto result = governor.calculateTotalDemand(input);
 
-    // calculate_full:
-    // Q_Per: 100 × 6 (Art. 247, >4000) × corr(4500 = 1.7555 × 1.05) = 1105.97 → ceil = 1106
-    //        (aquí SÍ gobierna el criterio normativo; el piso de velocidad es 180)
-    // Q_Eq:  dilución NOx Tier3 al TWA de NO2 (3 ppm), simultaneidad 1,0:
-    //        1404.94 × (5/3) / 0.85 = 2754.8 → ceil = 2755 (antes se usaba el
-    //        STEL de 5 ppm y simultaneidad 0,85)
-    //        (método HP: 144 × 3 × 1.7555 = 758.38 — NO gobierna)
+    // calculate_full, cifras de la norma sin corrección extra por altitud:
+    // Q_Per: 100 × 6 (Art. 247, >4000) = 600
+    // Q_Eq:  200 × 0.9 × 0.8 = 144 HP efectivos × 3 = 432
     // Q_Exp = 0 (sin explosivos)
-    // GeneralMine: Q = 1106 + 2755 + 0 = 3861
+    // GeneralMine: Q = 600 + 432 + 0 = 1032
     EXPECT_EQ(result.governing_factor, "summation (mine total)");
-    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 1106.0);
-    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 2755.0);
-    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 3861.0);
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 600.0);
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 432.0);
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 1032.0);
 }
 
 // ============================================================================
@@ -144,8 +149,8 @@ TEST_F(GovernorTest, SafetyCeil_NeverRoundsDown) {
     input.zone_type = ZoneType::DevelopmentFace;
     input.num_workers = 1;
     input.altitude_masl = 0.0;
-    // Sección mínima para que el piso de velocidad (0.1 × 0.25 × 60 = 1.5) no
-    // tape la aritmética fraccionaria que este test verifica.
+    // Sección mínima para que Q_Vel (0.1 × 0.25 × 60 = 1.5) no tape la
+    // aritmética fraccionaria que este test verifica.
     input.face_area_m2 = 0.1;
 
     auto result = governor.calculateTotalDemand(input);
@@ -165,15 +170,14 @@ TEST_F(GovernorTest, CustomLeakageFactor) {
     input.num_workers = 10;
     input.altitude_masl = 2500.0;
     input.leakage_factor = 0.25;  // 25% fugas
-    // Sección mínima: neutraliza el piso de velocidad (= 1.5) para que el
-    // factor de fugas actúe sobre el criterio normativo, no sobre el piso.
-    input.face_area_m2 = 0.1;
+    // Sin sección: no hay término de velocidad mínima y el factor de fugas
+    // actúa sobre el criterio normativo.
 
     auto result = governor.calculateTotalDemand(input);
 
-    // Q_Per = ceil(10 × 4 (Art. 247, >1500) × 1.3569 = 54.27) = 55
-    // Fugas 25%: 55 × 1.25 = 68.75 → ceil = 69
-    EXPECT_DOUBLE_EQ(result.q_total_m3min, 69.0);
+    // Q_Per = 10 × 4 (Art. 247, >1500) = 40
+    // Fugas 25%: 40 × 1.25 = 50
+    EXPECT_DOUBLE_EQ(result.q_total_m3min, 50.0);
 }
 
 // ============================================================================
@@ -203,7 +207,7 @@ TEST_F(GovernorTest, ConfigIsPreserved) {
 //
 // Valores verificados con un cálculo independiente EXACTO ANTES de escribir
 // estos tests. Reutiliza resultados ya testeados y en verde de
-// test_caudal_polvo.cpp y test_caudal_termico.cpp: no se rederivan distinto.
+// test_dust_flow.cpp y test_thermal_flow.cpp: no se rederivan distinto.
 // ============================================================================
 
 class GovernorPolvoTermico : public ::testing::Test {
@@ -213,9 +217,9 @@ protected:
 };
 
 // DevelopmentFace, 1 trabajador, altitude 0, face_area_m2 = 0.1 (neutraliza
-// el piso de velocidad de personal: 0.1 x 0.25 x 60 = 1.5 < normativo 3 =>
+// el termino de velocidad minima: Q_Vel = 0.1 x 0.25 x 60 = 1.5 < 3 =>
 // Q_per = 3, igual que GovernorTest.SafetyCeil_NeverRoundsDown).
-// dust_params = caso "SinSupresionYSafetyCeil" de test_caudal_polvo.cpp:
+// dust_params = caso "SinSupresionYSafetyCeil" de test_dust_flow.cpp:
 // 50 mg/s SIN supresion, target 2.9 => q_dust = 1035 (NO se fija face_area
 // propio: hereda 0.1 del input, mismo patron que blasting_params).
 // q_governing = max(3, 1035) = 1035 (domina polvo).
@@ -248,7 +252,7 @@ TEST_F(GovernorPolvoTermico, PolvoGobiernaConPisoNeutralizado) {
 // Regresion: las advertencias de los sub-calculadores deben
 // subir al Governor con el prefijo del factor que las origino ("Q_polvo: ",
 // "Q_termico: "; ver governor.hpp lineas 171-188). Caso base de polvo
-// (DilucionConSupresionExacta de test_caudal_polvo.cpp) + silica 12% => el
+// (DilucionConSupresionExacta de test_dust_flow.cpp) + silica 12% => el
 // calculador de polvo advierte remision al Anexo 15; esa advertencia debe
 // aparecer en result.warnings prefijada con "Q_polvo: ".
 TEST_F(GovernorPolvoTermico, WarningsPrefijadasSubenAlGovernor) {
@@ -269,7 +273,7 @@ TEST_F(GovernorPolvoTermico, WarningsPrefijadasSubenAlGovernor) {
 
     bool aviso = false;
     for (const auto& w : result.warnings) {
-        if (w.find("Q_polvo: ") != std::string::npos &&
+        if (w.find("Q_Dust: ") != std::string::npos &&
             w.find("Anexo 15") != std::string::npos) {
             aviso = true;
         }
@@ -278,14 +282,14 @@ TEST_F(GovernorPolvoTermico, WarningsPrefijadasSubenAlGovernor) {
 }
 
 // DevelopmentFace, 10 trabajadores, atmospheric.altitude_masl=2500,
-// atmospheric.dry_bulb_temp_c=16, face_area_m2 default (12): Q_per = 180
-// (piso de velocidad; igual que GovernorTest.PersonnelOnly a altitude=2500).
-// thermal_params = caso 4 de test_caudal_termico.cpp
+// atmospheric.dry_bulb_temp_c=16, face_area_m2 = 12: Q_per = 10 x 4 = 40 y
+// Q_vel = 12 m² × 20 m/min del Art. 248 = 240 (igual que
+// GovernorTest.PersonnelOnly a altitude=2500).
+// thermal_params = caso 4 de test_thermal_flow.cpp
 // (BalanceDominaSobre252d): equipos 400 kW + oxidacion 50 kW, depth 900 m,
 // autocompresion 0.98, target 28 C, face_area 12 => q_thermal = 9391
 // (REUTILIZADO, no rederivado distinto).
-// q_governing = max(240, 9391) = 9391 (domina termico; Q_Per = 12 m² ×
-// 20 m/min del Art. 248 = 240).
+// q_governing = max(40, 240, 9391) = 9391 (domina termico).
 // total = ceil(9391 x 1.15) = ceil(10799.65) = 10800.
 // VRT del caso: virgen 25 + 1.0x900/100 = 34 <= target+10 (38) => sin
 // advertencia de estudio geotermico. inlet=24.82 en [24,29] => regulation_ref
@@ -296,6 +300,7 @@ TEST_F(GovernorPolvoTermico, TermicoGobiernaE2E) {
     input.num_workers = 10;
     input.atmospheric.altitude_masl = 2500.0;
     input.atmospheric.dry_bulb_temp_c = 16.0;
+    input.face_area_m2 = 12.0;
 
     ThermalParams thermal;
     thermal.virgin_rock_temp_c = 25.0;
@@ -310,7 +315,8 @@ TEST_F(GovernorPolvoTermico, TermicoGobiernaE2E) {
 
     auto result = governor.calculateTotalDemand(input);
 
-    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 240.0);
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 40.0);
+    EXPECT_DOUBLE_EQ(result.q_velocity_m3min, 240.0);
     EXPECT_DOUBLE_EQ(result.q_thermal_m3min, 9391.0);
     EXPECT_EQ(result.governing_factor, "thermal (Q_Thermal)");
     EXPECT_DOUBLE_EQ(result.q_governing_m3min, 9391.0);
@@ -319,33 +325,35 @@ TEST_F(GovernorPolvoTermico, TermicoGobiernaE2E) {
     EXPECT_NE(result.thermal->regulation_ref.find("252"), std::string::npos);
     // Sin advertencia de estudio geotermico (VRT 34 <= target+10 = 38).
     for (const auto& w : result.thermal->warnings)
-        EXPECT_EQ(w.find("estudio"), std::string::npos);
+        EXPECT_EQ(w.find("study"), std::string::npos);
 }
 
 // GeneralMine: sumatoria de los factores. 10 trabajadores, atmospheric
-// altitude=2500/dry_bulb=16, face_area_m2 default (12) para TODO el input
-// (piso de velocidad de personal Y criterio 252.d termico).
+// altitude=2500/dry_bulb=16, face_area_m2 = 12 (area promedio de labor: A de
+// Q_Ex y criterio 252.d termico).
 // SIMPLIFICACION documentada: SIN
 // flota diesel (q_eq = 0) -- suma de 4 factores en vez de 5, para no
 // rederivar aqui el modelo Tier3 de dilucion NOx del diesel.
-//   q_per     = 300   (piso velocidad con ANFO: 12 m² × 25 m/min, Art. 248)
+//   q_per     = 40    (10 x 4 m3/min, Art. 247; en el total de mina no hay
+//                       termino de velocidad minima)
 //   q_eq      = 0     (sin flota diesel; simplificacion documentada)
 //   q_exp     = 300   (DS 024, Anexo 38 num. 2 lit. e, sin diesel:
 //                       Q_Ex = A x V x N = 12 x 25 (Art. 248, ANFO) x 1;
 //                       no entra en la suma, se compara con el total)
 //   q_dust    = 300   (caso A de DilucionConSupresionExacta en
-//                       test_caudal_polvo.cpp: 50 mg/s con supresion 0.7,
+//                       test_dust_flow.cpp: 50 mg/s con supresion 0.7,
 //                       target 3.0 => exacto, sin resto)
-//   q_thermal = 9391  (mismo caso de test_caudal_termico.cpp que TermicoGobiernaE2E;
+//   q_thermal = 9391  (mismo caso de test_thermal_flow.cpp que TermicoGobiernaE2E;
 //                       sin hot_levels, Q_Te = 0 y rige max(9391, 0))
-// suma = 300+0+300+9391 = 9991.
-// total = max(ceil(9991 x 1.15), Q_Ex) = max(ceil(11489.65), 300) = 11490.
+// suma = 40+0+300+9391 = 9731.
+// total = max(ceil(9731 x 1.15), Q_Ex) = max(ceil(11190.65), 300) = 11191.
 TEST_F(GovernorPolvoTermico, GeneralMineSumaSinFlota) {
     VentilationInput input;
     input.zone_type = ZoneType::GeneralMine;
     input.num_workers = 10;
     input.atmospheric.altitude_masl = 2500.0;
     input.atmospheric.dry_bulb_temp_c = 16.0;
+    input.face_area_m2 = 12.0;
 
     BlastingParams blast;
     blast.explosive_kg = 50.0;
@@ -376,15 +384,16 @@ TEST_F(GovernorPolvoTermico, GeneralMineSumaSinFlota) {
 
     auto result = governor.calculateTotalDemand(input);
 
-    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 300.0);
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 40.0);
+    EXPECT_DOUBLE_EQ(result.q_velocity_m3min, 0.0);
     EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 0.0);
     EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 300.0);
     EXPECT_DOUBLE_EQ(result.q_dust_m3min, 300.0);
     EXPECT_DOUBLE_EQ(result.q_thermal_m3min, 9391.0);
 
     EXPECT_EQ(result.governing_factor, "summation (mine total)");
-    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 9991.0);
-    EXPECT_DOUBLE_EQ(result.q_total_m3min, 11490.0);
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 9731.0);
+    EXPECT_DOUBLE_EQ(result.q_total_m3min, 11191.0);
 }
 
 // ============================================================================
@@ -412,7 +421,7 @@ TEST_F(GovernorTest, GeneralMine_Anexo38_ConDieselLaVoladuraNoSuma) {
 
     EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 0.0);
     EXPECT_FALSE(result.blasting.has_value());
-    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 3861.0);
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 1032.0);  // 600 + 432
     bool aviso = false;
     for (const auto& w : result.warnings)
         aviso = aviso || w.find("Anexo 38") != std::string::npos;
@@ -424,6 +433,7 @@ TEST_F(GovernorTest, GeneralMine_Anexo38_ConDieselLaVoladuraNoSuma) {
 TEST_F(GovernorTest, GeneralMine_Anexo38_SinDieselGobiernaQEx) {
     VentilationInput input;
     input.zone_type = ZoneType::GeneralMine;
+    input.face_area_m2 = 12.0;
 
     BlastingParams blast;
     blast.explosive_kg = 50.0;
@@ -440,20 +450,71 @@ TEST_F(GovernorTest, GeneralMine_Anexo38_SinDieselGobiernaQEx) {
     EXPECT_NE(result.blasting->regulation_ref.find("Anexo 38"), std::string::npos);
 }
 
-// Fuera del DS 024 no hay Anexo 38: el total sigue sumando la dilucion.
-TEST(GovernorAnexo38, OtrasNormasSumanLaDilucion) {
-    VentilationGovernor governor{RegulatoryConfig::colombia()};
+// Fuera del DS 024 no hay Anexo 38. Total de mina con 10 trabajadores a
+// 0 msnm, 12 m² y un disparo de 50 kg en 30 min.
+namespace {
+VentilationInput mina_con_disparo() {
     VentilationInput input;
     input.zone_type = ZoneType::GeneralMine;
+    input.num_workers = 10;
+    input.face_area_m2 = 12.0;
     BlastingParams blast;
     blast.explosive_kg = 50.0;
     blast.dilution_time_min = 30.0;
     input.blasting_params = blast;
+    return input;
+}
 
-    auto result = governor.calculateTotalDemand(input);
+bool avisa_voladura_fuera(const VentilationDemandResult& r) {
+    for (const auto& w : r.warnings)
+        if (w.rfind("Q_Exp = ", 0) == 0 &&
+            w.find("is not included in the demand") != std::string::npos)
+            return true;
+    return false;
+}
+}  // namespace
+
+// Chile: el total suma la dilución por contaminante.
+TEST(GovernorAnexo38, ChileSumaLaDilucion) {
+    VentilationGovernor governor{RegulatoryConfig::chile()};
+    auto result = governor.calculateTotalDemand(mina_con_disparo());
 
     EXPECT_GT(result.q_blasting_m3min, 1000.0);
-    EXPECT_DOUBLE_EQ(result.q_governing_m3min, result.q_blasting_m3min);
+    EXPECT_DOUBLE_EQ(result.q_personnel_m3min, 30.0);  // 10 × 3 (Art. 138)
+    EXPECT_DOUBLE_EQ(result.q_governing_m3min, 30.0 + result.q_blasting_m3min);
+    EXPECT_FALSE(avisa_voladura_fuera(result));
+}
+
+// Colombia y México: la dilución por contaminante se informa en Q_Exp pero
+// no entra en la demanda, y el resultado lo avisa.
+TEST(GovernorAnexo38, ColombiaYMexicoInformanLaDilucionSinSumarla) {
+    for (const auto& config :
+         {RegulatoryConfig::colombia(), RegulatoryConfig::mexico()}) {
+        VentilationGovernor governor{config};
+        auto result = governor.calculateTotalDemand(mina_con_disparo());
+
+        EXPECT_GT(result.q_blasting_m3min, 1000.0);
+        ASSERT_GT(result.q_personnel_m3min, 0.0);
+        EXPECT_DOUBLE_EQ(result.q_governing_m3min, result.q_personnel_m3min);
+        EXPECT_TRUE(avisa_voladura_fuera(result));
+    }
+}
+
+// Con la fórmula empírica la voladura sí cuenta:
+// 100 × 50 × 0,04 / (0,008 × 30) = 833,3 → 834.
+TEST(GovernorAnexo38, ColombiaYMexicoSumanLaFormulaEmpirica) {
+    for (const auto& config :
+         {RegulatoryConfig::colombia(), RegulatoryConfig::mexico()}) {
+        VentilationGovernor governor{config};
+        VentilationInput input = mina_con_disparo();
+        input.blasting_params->empirical_dilution = true;
+        auto result = governor.calculateTotalDemand(input);
+
+        EXPECT_DOUBLE_EQ(result.q_blasting_m3min, 834.0);
+        EXPECT_DOUBLE_EQ(result.q_governing_m3min,
+                         result.q_personnel_m3min + 834.0);
+        EXPECT_FALSE(avisa_voladura_fuera(result));
+    }
 }
 
 // ============================================================================
@@ -465,6 +526,7 @@ VentilationInput frente_con_voladura() {
     VentilationInput input;
     input.zone_type = ZoneType::DevelopmentFace;
     input.atmospheric.altitude_masl = 4200.0;
+    input.face_area_m2 = 12.0;
     BlastingParams blast;
     blast.explosive_kg = 50.0;
     blast.dilution_time_min = 30.0;
@@ -472,9 +534,19 @@ VentilationInput frente_con_voladura() {
     return input;
 }
 
+// Con Colombia y México la dilución por contaminante no entra en la demanda:
+// el frente rápido se arma con la fórmula empírica y 300 kg,
+// 100 × 300 × 0,04 / (0,008 × 30) = 5000 m³/min → 417 m/min en 12 m².
+VentilationInput frente_con_voladura_empirica() {
+    VentilationInput input = frente_con_voladura();
+    input.blasting_params->explosive_kg = 300.0;
+    input.blasting_params->empirical_dilution = true;
+    return input;
+}
+
 bool hay_aviso(const VentilationDemandResult& r, const std::string& texto) {
     for (const auto& w : r.warnings)
-        if (w.find("maximo") != std::string::npos &&
+        if (w.find("maximum") != std::string::npos &&
             w.find(texto) != std::string::npos) return true;
     return false;
 }
@@ -489,14 +561,15 @@ TEST(GovernorVelocidadMaxima, PeruAdvierteSobre250PorMinuto) {
 
 TEST(GovernorVelocidadMaxima, ColombiaAdvierteSobre360PorMinuto) {
     VentilationGovernor governor{RegulatoryConfig::colombia()};
-    auto r = governor.calculateTotalDemand(frente_con_voladura());
+    auto r = governor.calculateTotalDemand(frente_con_voladura_empirica());
     ASSERT_GT(r.velocity_at_face_mps * 60.0, 360.0);
     EXPECT_TRUE(hay_aviso(r, "Art. 56"));
 }
 
 TEST(GovernorVelocidadMaxima, MexicoNoFijaMaxima) {
     VentilationGovernor governor{RegulatoryConfig::mexico()};
-    auto r = governor.calculateTotalDemand(frente_con_voladura());
+    auto r = governor.calculateTotalDemand(frente_con_voladura_empirica());
+    ASSERT_GT(r.velocity_at_face_mps * 60.0, 360.0);
     EXPECT_FALSE(hay_aviso(r, ""));
 }
 
@@ -504,7 +577,9 @@ TEST(GovernorVelocidadMaxima, BajoElMaximoNoAdvierte) {
     VentilationGovernor governor{RegulatoryConfig::peru()};
     VentilationInput input;
     input.num_workers = 10;
+    input.face_area_m2 = 12.0;  // Q_Vel = 240 → 20 m/min
     auto r = governor.calculateTotalDemand(input);
+    ASSERT_GT(r.velocity_at_face_mps, 0.0);
     ASSERT_LT(r.velocity_at_face_mps * 60.0, 250.0);
     EXPECT_FALSE(hay_aviso(r, ""));
 }
@@ -537,7 +612,7 @@ TEST(GovernorSimultaneidad, PorDefectoRespetaLaNorma) {
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_diesel_m3min, 300.0);
     for (const auto& w : r.warnings)
-        EXPECT_EQ(w.find("simultaneidad"), std::string::npos) << w;
+        EXPECT_EQ(w.find("Simultaneity factor"), std::string::npos) << w;
 }
 
 TEST(GovernorSimultaneidad, MenorQueUnoAdvierteQueQuedaBajoLaNorma) {
@@ -546,7 +621,7 @@ TEST(GovernorSimultaneidad, MenorQueUnoAdvierteQueQuedaBajoLaNorma) {
     EXPECT_DOUBLE_EQ(r.q_diesel_m3min, 255.0);  // 300 × 0,85
     bool aviso = false;
     for (const auto& w : r.warnings)
-        aviso = aviso || (w.find("simultaneidad 0.85") != std::string::npos &&
+        aviso = aviso || (w.find("Simultaneity factor 0.85") != std::string::npos &&
                           w.find("Anexo 38") != std::string::npos);
     EXPECT_TRUE(aviso);
 }
@@ -557,7 +632,7 @@ TEST(GovernorSimultaneidad, MenorQueUnoAdvierteQueQuedaBajoLaNorma) {
 
 namespace {
 // 10 trabajadores a 0 msnm, área promedio 1 m²: Q_Tr = 10 × 3 = 30
-// (el piso de velocidad, 1 × 20 = 20, no gobierna).
+// (en el total de mina no hay término de velocidad mínima).
 VentilationInput mina_peru_10() {
     VentilationInput vi;
     vi.zone_type = ZoneType::GeneralMine;
@@ -588,7 +663,7 @@ TEST(GovernorAnexo38Madera, LosCuatroTramos) {
         const auto r = g.calculateTotalDemand(vi);
         EXPECT_DOUBLE_EQ(r.q_timber_m3min, q_ma) << pct;
         EXPECT_DOUBLE_EQ(r.q_governing_m3min, 30.0 + q_ma) << pct;
-        EXPECT_FALSE(tiene(r, "no incluye Q_Ma")) << pct;
+        EXPECT_FALSE(tiene(r, "does not include Q_Ma")) << pct;
     }
 }
 
@@ -612,7 +687,7 @@ TEST(GovernorAnexo38Madera, SinDatosAdvierteYValeCero) {
     VentilationInput vi = mina_peru_10();
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_timber_m3min, 0.0);
-    EXPECT_TRUE(tiene(r, "Anexo 38 lit. b: el total no incluye Q_Ma"));
+    EXPECT_TRUE(tiene(r, "Anexo 38 lit. b: the total does not include Q_Ma"));
 }
 
 TEST(GovernorAnexo38Madera, Validaciones) {
@@ -631,7 +706,8 @@ TEST(GovernorAnexo38Madera, Validaciones) {
 }
 
 // Q_Te = Vm × A × N = 30 × 12 × 2 = 720 (Anexo 38 lit. c). 10 trabajadores a
-// 0 msnm en 12 m²: Q_Tr = max(30, 12 × 20) = 240. Q_T1 = 240 + 720 = 960.
+// 0 msnm: Q_Tr = 10 × 3 = 30 (el total de mina no lleva término de velocidad
+// mínima). Q_T1 = 30 + 720 = 750.
 TEST(GovernorAnexo38Temperatura, QTeEntraEnElTotal) {
     VentilationGovernor g{RegulatoryConfig::peru()};
     VentilationInput vi = mina_peru_10();
@@ -639,9 +715,10 @@ TEST(GovernorAnexo38Temperatura, QTeEntraEnElTotal) {
     vi.hot_levels = 2;
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 720.0);
-    EXPECT_DOUBLE_EQ(r.q_governing_m3min, 960.0);
-    EXPECT_DOUBLE_EQ(r.q_total_m3min, 1104.0);  // ceil(960 × 1,15)
-    EXPECT_FALSE(tiene(r, "no incluye Q_Te"));
+    EXPECT_DOUBLE_EQ(r.q_velocity_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(r.q_governing_m3min, 750.0);
+    EXPECT_DOUBLE_EQ(r.q_total_m3min, 863.0);  // ceil(750 × 1,15 = 862,5)
+    EXPECT_FALSE(tiene(r, "does not include Q_Te"));
 }
 
 TEST(GovernorAnexo38Temperatura, SinNivelesAdvierte) {
@@ -650,7 +727,7 @@ TEST(GovernorAnexo38Temperatura, SinNivelesAdvierte) {
     vi.hot_levels.reset();
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 0.0);
-    EXPECT_TRUE(tiene(r, "Anexo 38 lit. c: el total no incluye Q_Te"));
+    EXPECT_TRUE(tiene(r, "Anexo 38 lit. c: the total does not include Q_Te"));
     VentilationInput negativo = mina_peru_10();
     negativo.hot_levels = -1;
     EXPECT_THROW((void)g.calculateTotalDemand(negativo), std::invalid_argument);
@@ -667,6 +744,7 @@ TEST(GovernorAnexo38Temperatura, RigeElMayorEntreQTeYElBalance) {
     vi.num_workers = 10;
     vi.atmospheric.altitude_masl = 2500.0;
     vi.atmospheric.dry_bulb_temp_c = 16.0;
+    vi.face_area_m2 = 12.0;  // A de Q_Te
     ThermalParams t;
     t.virgin_rock_temp_c = 25.0;
     t.geothermal_gradient_c_per_100m = 1.0;
@@ -700,7 +778,7 @@ TEST(GovernorAnexo38Temperatura, OtrasNormasLosIgnoran) {
     const auto r = g.calculateTotalDemand(vi);
     EXPECT_DOUBLE_EQ(r.q_timber_m3min, 0.0);
     EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 0.0);
-    EXPECT_TRUE(tiene(r, "se ignoran"));
+    EXPECT_TRUE(tiene(r, "ignored"));
 }
 
 // ============================================================================
@@ -708,39 +786,98 @@ TEST(GovernorAnexo38Temperatura, OtrasNormasLosIgnoran) {
 // ============================================================================
 
 // México: 15,24 m/min donde opere diésel (NOM-023-STPS-2012, 8.4.4 b).
-// 1 trabajador en 12 m²: Q_Per = ceil(12 × 15,24) = ceil(182,88) = 183; sin
-// diésel rige el valor de ingeniería de un frente: 12 × 15 = 180.
+// 1 trabajador (1,5 → 2 m³/min) y un equipo de 10 HP (21,3 → 22) en 12 m²:
+// Q_Vel = ceil(12 × 15,24) = ceil(182,88) = 183, que gobierna. Sin diésel la
+// norma no fija mínima y no hay término de velocidad.
 TEST(GovernorVelocidadMinima, MexicoConDieselUsa15_24) {
     VentilationGovernor g{RegulatoryConfig::mexico()};
     VentilationInput vi;
     vi.num_workers = 1;
+    vi.face_area_m2 = 12.0;
     DieselFleet f;
     f.add_equipment("Jumbo", 10.0, 1.0, 1.0);
     vi.diesel_fleet = f;
-    EXPECT_DOUBLE_EQ(g.calculateTotalDemand(vi).q_personnel_m3min, 183.0);
+    const auto con_diesel = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(con_diesel.q_velocity_m3min, 183.0);
+    EXPECT_DOUBLE_EQ(con_diesel.q_governing_m3min, 183.0);
+    EXPECT_EQ(con_diesel.governing_factor, "minimum air velocity (Q_Vel)");
     vi.diesel_fleet.reset();
-    EXPECT_DOUBLE_EQ(g.calculateTotalDemand(vi).q_personnel_m3min, 180.0);
+    const auto sin_diesel = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(sin_diesel.q_velocity_m3min, 0.0);
+    EXPECT_EQ(sin_diesel.governing_factor, "personnel (Q_Per)");
 }
 
-// Bajo la mínima, la advertencia cita la norma si es la norma la que rige, o
-// declara criterio de ingeniería. Tajeo de 12 m² con un equipo Tier 4 Final
-// de 10 HP: Chile, método HP 2,83 × 10 = 28,3 m³/min → 2,4 m/min < 15
-// (Art. 138 inc. 3); Colombia, dilución de NOx a 0,2 ppm (Art. 39) = 132,1
-// → 133 m³/min → 11,1 m/min < 12 (valor de ingeniería de un tajeo).
-TEST(GovernorVelocidadMinima, AdvertenciaCitaLaNormaOElCriterio) {
+// El total de mina no lleva mínima de velocidad: con el área promedio dada
+// (12 m², un equipo Tier 4 Final de 10 HP, 2,4 m/min en Chile) no hay aviso.
+// En un tajeo con sección el término Q_Vel cubre la mínima y tampoco lo hay.
+TEST(GovernorVelocidadMinima, TotalDeMinaSinAvisoYTajeoCubiertoPorQVel) {
     VentilationInput vi;
-    vi.zone_type = ZoneType::Stope;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.face_area_m2 = 12.0;
     DieselFleet f;
     f.add_equipment("Jumbo", 10.0, 1.0, 1.0, EngineEmissionTier::Tier4_Final);
     vi.diesel_fleet = f;
 
     const auto cl = VentilationGovernor{RegulatoryConfig::chile()}.calculateTotalDemand(vi);
-    EXPECT_FALSE(cl.velocity_ok);
-    EXPECT_TRUE(tiene(cl, "< minimo 15 m/min (DS 132, Art. 138 inc. 3"));
+    EXPECT_TRUE(cl.velocity_ok);
+    EXPECT_FALSE(tiene(cl, "< minimum"));
 
     const auto co = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
-    EXPECT_FALSE(co.velocity_ok);
-    EXPECT_TRUE(tiene(co, "< minimo 12 m/min (criterio de ingenieria"));
+    EXPECT_TRUE(co.velocity_ok);
+    EXPECT_FALSE(tiene(co, "< minimum"));
+
+    // El mismo equipo en un tajeo de 12 m²: gobierna Q_Vel y no hay aviso.
+    // Chile 12 × 15 = 180 (Art. 138 inc. 3). El Decreto 1886 solo fija
+    // mínimas para carbón: en Colombia no hay Q_Vel, gobierna el diésel
+    // (133 m³/min, 11,1 m/min) y la mínima por tipo de labor queda de aviso.
+    vi.zone_type = ZoneType::Stope;
+    const auto cl_tajo = VentilationGovernor{RegulatoryConfig::chile()}.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(cl_tajo.q_velocity_m3min, 180.0);
+    EXPECT_EQ(cl_tajo.governing_factor, "minimum air velocity (Q_Vel)");
+    EXPECT_TRUE(cl_tajo.velocity_ok);
+    EXPECT_FALSE(tiene(cl_tajo, "< minimum"));
+    const auto co_tajo = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(co_tajo.q_velocity_m3min, 0.0);
+    EXPECT_EQ(co_tajo.governing_factor, "diesel (Q_Eq)");
+    EXPECT_TRUE(co_tajo.velocity_ok);   // la bandera sigue a la norma; el criterio avisa
+    EXPECT_TRUE(tiene(co_tajo, "(engineering criterion"));
+}
+
+// 144 / 60 / 12 = 0,19999… frente a 0,20 m/s no es un incumplimiento:
+// 144 trabajadores de 1 m³/min no existen, así que se fija con diésel en
+// Colombia hasta dar justo la mínima por tipo de labor.
+TEST(GovernorVelocidadMinima, ToleranciaEnElBordeDeLaMinima) {
+    VentilationInput vi;
+    vi.zone_type = ZoneType::Stope;
+    vi.num_workers = 48;   // 48 × 3 m³/min = 144 → 12 m/min en 12 m²
+    vi.face_area_m2 = 12.0;
+    const auto r = VentilationGovernor{RegulatoryConfig::colombia()}.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(r.q_governing_m3min, 144.0);
+    EXPECT_TRUE(r.velocity_ok);
+    EXPECT_FALSE(tiene(r, "< minimum"));
+}
+
+// México sin diésel: la norma no fija mínima y no hay Q_Vel; la mínima por
+// tipo de labor queda como aviso de criterio. 1 trabajador: 2 m³/min en 12 m².
+TEST(GovernorVelocidadMinima, MexicoSinDieselAvisaPorCriterio) {
+    VentilationInput vi;
+    vi.zone_type = ZoneType::Stope;
+    vi.num_workers = 1;
+    vi.face_area_m2 = 12.0;
+    const auto r = VentilationGovernor{RegulatoryConfig::mexico()}.calculateTotalDemand(vi);
+    EXPECT_TRUE(r.velocity_ok);
+    EXPECT_TRUE(tiene(r, "(engineering criterion"));
+}
+
+// hot_levels = 0 da Q_Te = 0 y no necesita el área promedio.
+TEST(GovernorAnexo38Temperatura, CeroNivelesNoPideSeccion) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.num_workers = 10;
+    vi.hot_levels = 0;
+    const auto r = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(r.q_temperature_m3min, 0.0);
 }
 
 // Decreto 1886, Art. 56 par. 2: en tajos de carbón el máximo es 4,5 m/s.
@@ -749,6 +886,7 @@ VentilationInput tajo_rapido(bool carbon) {
     VentilationInput input;
     input.zone_type = ZoneType::Stope;
     input.num_workers = 1200;   // 1200 x 3 m3/min = 3600 → 300 m/min en 12 m2
+    input.face_area_m2 = 12.0;
     input.coal_mine = carbon;
     return input;
 }
@@ -760,9 +898,9 @@ TEST(GovernorCarbon, ColombiaTajoDeCarbonTopa270) {
     const double v = r.velocity_at_face_mps * 60.0;
     ASSERT_GT(v, 270.0);
     ASSERT_LT(v, 360.0);
-    EXPECT_TRUE(hay_aviso(r, "maximo 270"));
+    EXPECT_TRUE(hay_aviso(r, "maximum 270"));
     bool nota = false;
-    for (const auto& w : r.warnings) nota = nota || w.find("carbon") != std::string::npos;
+    for (const auto& w : r.warnings) nota = nota || w.find("coal") != std::string::npos;
     EXPECT_TRUE(nota);
 }
 
@@ -770,4 +908,189 @@ TEST(GovernorCarbon, SinCarbonRigen360) {
     VentilationGovernor governor{RegulatoryConfig::colombia()};
     auto r = governor.calculateTotalDemand(tajo_rapido(false));
     EXPECT_FALSE(hay_aviso(r, ""));
+}
+
+// El aviso de dilución de NO2 del diésel llega al resultado del gobernador
+// con el prefijo Q_Eq, y Q_Eq sigue siendo la cifra de la norma.
+// México, 300 HP a nivel del mar: norma 300 × 2,13 = 639; NO2 a 0,2 ppm ≈ 8916.
+TEST(GovernorAvisos, DieselAvisaNO2ConPrefijo) {
+    VentilationGovernor governor{RegulatoryConfig::mexico()};
+    VentilationInput input;
+    input.zone_type = ZoneType::GeneralMine;
+    input.num_workers = 1;
+    input.altitude_masl = 0.0;
+    DieselFleet fleet;
+    fleet.add_equipment("EQ", 300.0, 1.0, 1.0);
+    input.diesel_fleet = fleet;
+
+    const auto result = governor.calculateTotalDemand(input);
+
+    EXPECT_DOUBLE_EQ(result.q_diesel_m3min, 639.0);
+    bool aviso = false;
+    for (const auto& w : result.warnings)
+        aviso = aviso || w.rfind("Q_Eq: Diluting exhaust NO2", 0) == 0;
+    EXPECT_TRUE(aviso);
+}
+
+// ============================================================================
+// Frentes: personal + diésel, velocidad mínima como término propio
+// ============================================================================
+
+namespace {
+// Perú a 0 msnm: 10 trabajadores × 3 = 30 y 100 HP efectivos × 3 = 300.
+VentilationInput frente_10_personas_100hp() {
+    VentilationInput vi;
+    vi.zone_type = ZoneType::DevelopmentFace;
+    vi.num_workers = 10;
+    DieselFleet f;
+    f.add_equipment("E1", 100.0, 1.0, 1.0, EngineEmissionTier::Tier4_Final);
+    vi.diesel_fleet = f;
+    return vi;
+}
+}  // namespace
+
+// En un frente el personal se suma al diésel: 30 + 300 = 330.
+TEST(GovernorFrente, SumaPersonalYDiesel) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi = frente_10_personas_100hp();
+    const auto r = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(r.q_personnel_m3min, 30.0);
+    EXPECT_DOUBLE_EQ(r.q_diesel_m3min, 300.0);
+    EXPECT_DOUBLE_EQ(r.q_governing_m3min, 330.0);
+    EXPECT_EQ(r.governing_factor, "personnel + diesel (Q_Per + Q_Eq)");
+
+    // Con uno solo de los dos la etiqueta es la de siempre.
+    vi.num_workers.reset();
+    EXPECT_EQ(g.calculateTotalDemand(vi).governing_factor, "diesel (Q_Eq)");
+}
+
+// Q_Vel = velocidad mínima × sección, solo con sección dada y fuera del total
+// de mina. Perú sin agentes de voladura: 20 m/min (Art. 248).
+TEST(GovernorFrente, VelocidadMinimaConYSinSeccion) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi = frente_10_personas_100hp();
+    EXPECT_DOUBLE_EQ(VentilationInput{}.face_area_m2, 0.0);
+
+    // Sin sección no hay término ni verificación de velocidad.
+    const auto sin_seccion = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(sin_seccion.q_velocity_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(sin_seccion.velocity_at_face_mps, 0.0);
+
+    // 12 m² × 20 = 240 < 330: sigue gobernando personal + diésel.
+    vi.face_area_m2 = 12.0;
+    const auto chica = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(chica.q_velocity_m3min, 240.0);
+    EXPECT_DOUBLE_EQ(chica.q_personnel_m3min, 30.0);
+    EXPECT_DOUBLE_EQ(chica.q_governing_m3min, 330.0);
+
+    // 20 m² × 20 = 400 > 330: gobierna la velocidad mínima.
+    vi.face_area_m2 = 20.0;
+    const auto grande = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(grande.q_velocity_m3min, 400.0);
+    EXPECT_DOUBLE_EQ(grande.q_governing_m3min, 400.0);
+    EXPECT_EQ(grande.governing_factor, "minimum air velocity (Q_Vel)");
+
+    // En el total de mina no hay término de velocidad aunque se dé la sección.
+    vi.zone_type = ZoneType::GeneralMine;
+    const auto mina = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(mina.q_velocity_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(mina.q_governing_m3min, 330.0);
+}
+
+// ============================================================================
+// Corrección por altitud: apagada por defecto
+// ============================================================================
+
+// Perú a 4200 msnm: 25 personas × 6 = 150 y 100 HP efectivos × 3 = 300, las
+// cifras de la norma. Con la opción: 150 × 1,772 = 265,8 → 266 y
+// 300 × 1,6876 = 506,3 → 507.
+TEST(GovernorAltitud, CorreccionApagadaPorDefecto) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.num_workers = 25;
+    vi.altitude_masl = 4200.0;
+    DieselFleet f;
+    f.add_equipment("E1", 100.0, 1.0, 1.0, EngineEmissionTier::Tier4_Final);
+    vi.diesel_fleet = f;
+    EXPECT_FALSE(vi.altitude_correction);
+
+    const auto norma = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(norma.q_personnel_m3min, 150.0);
+    EXPECT_DOUBLE_EQ(norma.q_diesel_m3min, 300.0);
+
+    vi.altitude_correction = true;
+    const auto corregido = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(corregido.q_personnel_m3min, 266.0);
+    EXPECT_DOUBLE_EQ(corregido.q_diesel_m3min, 507.0);
+}
+
+// ============================================================================
+// Sección no dada: opcional en el frente, 12 m² supuestos en el Anexo 38
+// ============================================================================
+
+// En el frente la dilución por contaminante no necesita la sección: sin ella
+// no hay recambio volumétrico ni velocidad de barrido, y no es un error.
+TEST(GovernorSeccionNoDada, VoladuraEnElFrenteNoLaPide) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::DevelopmentFace;
+    BlastingParams b;
+    b.explosive_kg = 40.0;
+    b.dilution_time_min = 30.0;
+    vi.blasting_params = b;
+    const auto r = g.calculateTotalDemand(vi);
+    ASSERT_TRUE(r.blasting.has_value());
+    EXPECT_GT(r.q_blasting_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(r.blasting->q_for_min_velocity, 0.0);
+    EXPECT_DOUBLE_EQ(r.blasting->q_for_volume_exchange, 0.0);
+    EXPECT_FALSE(tiene(r, "assumed"));
+}
+
+// Q_Ex = A x V x N y Q_Te = Vm x A x N sí necesitan el área promedio: si no
+// se da, se suponen 12 m² con aviso, y el resultado es el de darla.
+TEST(GovernorSeccionNoDada, Anexo38Supone12m2ConAviso) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.num_workers = 10;
+    vi.hot_levels = 2;
+    BlastingParams b;
+    b.blasting_levels = 3;
+    vi.blasting_params = b;
+    const auto supuesto = g.calculateTotalDemand(vi);
+    EXPECT_TRUE(tiene(supuesto, "face_area_m2 not given: 12 m2 assumed for Q_Ex"));
+    EXPECT_TRUE(tiene(supuesto, "face_area_m2 not given: 12 m2 assumed for Q_Te"));
+    EXPECT_DOUBLE_EQ(supuesto.q_temperature_m3min, 720.0);  // 30 x 12 x 2
+    EXPECT_DOUBLE_EQ(supuesto.q_blasting_m3min, 900.0);     // 12 x 25 x 3
+
+    vi.face_area_m2 = 12.0;
+    const auto dado = g.calculateTotalDemand(vi);
+    EXPECT_FALSE(tiene(dado, "assumed"));
+    EXPECT_DOUBLE_EQ(dado.q_total_m3min, supuesto.q_total_m3min);
+}
+
+// Anexo 38 num. 2: cuando rige Q_Ex, el gobernante es Q_Ex y no lleva fugas;
+// el desglose debe cuadrar con el total. Sin trabajadores el gobernante salía
+// 0 con un total de 900.
+TEST(GovernorAnexo38, CuandoRigeQExElDesgloseCuadra) {
+    VentilationGovernor g{RegulatoryConfig::peru()};
+    VentilationInput vi;
+    vi.zone_type = ZoneType::GeneralMine;
+    vi.face_area_m2 = 12.0;
+    BlastingParams b;
+    b.blasting_levels = 3;
+    vi.blasting_params = b;
+    const auto sin_gente = g.calculateTotalDemand(vi);
+    EXPECT_DOUBLE_EQ(sin_gente.q_total_m3min, 900.0);
+    EXPECT_DOUBLE_EQ(sin_gente.q_governing_m3min, 900.0);
+    EXPECT_DOUBLE_EQ(sin_gente.q_leakage_m3min, 0.0);
+
+    // 10 trabajadores: 30 + fugas < 900, sigue rigiendo Q_Ex.
+    vi.num_workers = 10;
+    const auto con_gente = g.calculateTotalDemand(vi);
+    EXPECT_EQ(con_gente.governing_factor, "blasting (Q_Ex, Anexo 38)");
+    EXPECT_DOUBLE_EQ(con_gente.q_governing_m3min, 900.0);
+    EXPECT_DOUBLE_EQ(con_gente.q_leakage_m3min, 0.0);
+    EXPECT_DOUBLE_EQ(con_gente.q_total_m3min, 900.0);
 }

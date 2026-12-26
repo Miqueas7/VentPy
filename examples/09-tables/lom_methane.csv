@@ -1,0 +1,7 @@
+year,zone,site,production_t_day,specific_emission_m3_t,intake_ch4_pct,peak_factor,q_supplied_m3min
+2027,Face 1,Face,2000,6,0,1.5,1600
+2028,Face 1,Face,2400,6,0,1.5,1600
+2029,Face 1,Face,2880,6,0,1.5,1600
+2027,Return A,StopeReturn,2000,7,0.1,1.5,1600
+2028,Return A,StopeReturn,2400,7,0.1,1.5,1600
+2029,Return A,StopeReturn,2880,7,0.1,1.5,1600

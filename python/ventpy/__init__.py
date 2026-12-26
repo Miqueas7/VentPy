@@ -1,9 +1,10 @@
 """
 VentPy - High-performance mine ventilation calculation library.
 
-Normativa base: DS 024-2016-EM / DS 023-2017-EM (Peru)
+Regulations: DS 024-2016-EM / DS 023-2017-EM (Peru), DS 132 (Chile),
+Decreto 1886 de 2015 (Colombia) and NOM-023-STPS-2012 (Mexico)
 
-Uso rapido:
+Quick start:
     >>> import ventpy
     >>> config = ventpy.RegulatoryConfig()
     >>> governor = ventpy.VentilationGovernor(config)
@@ -13,7 +14,7 @@ Uso rapido:
     >>> result = governor.calculate_total_demand(inp)
     >>> print(f"Q_total = {result.q_total_m3min} m3/min")
 
-Uso avanzado (version robusta):
+Advanced usage (robust version):
     >>> import ventpy
     >>> from ventpy import visualization as viz
     >>>
@@ -33,9 +34,9 @@ Uso avanzado (version robusta):
     >>>
     >>> result = governor.calculate_total_demand(inp)
     >>> print(f"Q_total = {result.q_total_m3min} m3/min")
-    >>> print(f"Factor gobernante: {result.governing_factor}")
+    >>> print(f"Governing factor: {result.governing_factor}")
     >>>
-    >>> # Generar graficos
+    >>> # Generate the charts
     >>> viz.quick_dashboard(result)
     >>> viz.show()
 
@@ -71,6 +72,13 @@ from ventpy._ventpy_core import (
     LeakageFlowResult,
     DustFlowResult,
     ThermalFlowResult,
+    ThermalProjection,
+    MethaneSite,
+    MethaneParams,
+    MethaneProjection,
+    FanEnergyParams,
+    FanEnergyProjection,
+    GasForecast,
     VentilationDemandResult,
     GasLimit,
 
@@ -98,6 +106,7 @@ from ventpy._ventpy_core import (
     FanCurvePoint,
     FanCurve,
     FanOperatingParams,
+    FanDesignParams,
 
     # Red de ventilacion: structs de resultado
     FrictionFactorEntry,
@@ -108,6 +117,7 @@ from ventpy._ventpy_core import (
     BranchFlowResult,
     NetworkSolveResult,
     FanOperatingResult,
+    FanDesignResult,
 
     # Main classes
     DieselFleet,
@@ -119,6 +129,10 @@ from ventpy._ventpy_core import (
     DuctSizingCalculator,
     NetworkSolver,
     FanCalculator,
+    TrendCalculator,
+    LinearTrend,
+    TrendPrediction,
+    student_t_quantile,
 
     # Individual calculators (simple API)
     calculate_personnel_flow,
@@ -126,6 +140,11 @@ from ventpy._ventpy_core import (
     calculate_blasting_flow,
     calculate_dust_flow,
     calculate_thermal_flow,
+    project_thermal,
+    project_methane,
+    methane_specific_emission,
+    project_fan_energy,
+    forecast_gas,
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     atkinson_friction_factors,
@@ -163,15 +182,15 @@ from ventpy._ventpy_core import (
     constants,
 )
 
-# Visualization module (lazy import to avoid matplotlib dependency issues)
+# Submodules loaded on first use (visualization needs matplotlib)
 def __getattr__(name):
-    if name == "visualization":
+    if name in ("visualization", "tables"):
         import importlib
-        return importlib.import_module(".visualization", __name__)
+        return importlib.import_module("." + name, __name__)
     raise AttributeError(f"module 'ventpy' has no attribute '{name}'")
 
 
-__version__ = "0.3.1"
+__version__ = "0.5.0"
 
 __all__ = [
     # Version
@@ -205,6 +224,13 @@ __all__ = [
     "LeakageFlowResult",
     "DustFlowResult",
     "ThermalFlowResult",
+    "ThermalProjection",
+    "MethaneSite",
+    "MethaneParams",
+    "MethaneProjection",
+    "FanEnergyParams",
+    "FanEnergyProjection",
+    "GasForecast",
     "VentilationDemandResult",
     "GasLimit",
 
@@ -232,6 +258,7 @@ __all__ = [
     "FanCurvePoint",
     "FanCurve",
     "FanOperatingParams",
+    "FanDesignParams",
 
     # Red de ventilacion: structs de resultado
     "FrictionFactorEntry",
@@ -242,6 +269,7 @@ __all__ = [
     "BranchFlowResult",
     "NetworkSolveResult",
     "FanOperatingResult",
+    "FanDesignResult",
 
     # Main classes
     "DieselFleet",
@@ -253,6 +281,10 @@ __all__ = [
     "DuctSizingCalculator",
     "NetworkSolver",
     "FanCalculator",
+    "TrendCalculator",
+    "LinearTrend",
+    "TrendPrediction",
+    "student_t_quantile",
 
     # Individual calculators
     "calculate_personnel_flow",
@@ -260,6 +292,11 @@ __all__ = [
     "calculate_blasting_flow",
     "calculate_dust_flow",
     "calculate_thermal_flow",
+    "project_thermal",
+    "project_methane",
+    "methane_specific_emission",
+    "project_fan_energy",
+    "forecast_gas",
 
     # Atkinson (resistencia de ramal: tablas y funciones sueltas)
     "atkinson_friction_factors",
@@ -296,4 +333,5 @@ __all__ = [
 
     # Submodules
     "visualization",
+    "tables",
 ]

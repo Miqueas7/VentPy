@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "ventpy/atmosphere.hpp"
-#include "ventpy/normativa.hpp"
+#include "ventpy/regulations.hpp"
 #include "ventpy/types.hpp"
 #include "ventpy/validation.hpp"
 
@@ -31,32 +31,32 @@ namespace ventpy {
 inline const std::vector<FrictionFactorEntry>& atkinson_friction_factors() {
     static const std::vector<FrictionFactorEntry> table = {
         {AirwayLining::SmoothLined, 0.004,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Smooth concrete lined' (rectangular)"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Smooth concrete lined' (rectangular)"},
         {AirwayLining::Shotcrete, 0.0055,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Shotcrete' (rectangular)"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Shotcrete' (rectangular)"},
         {AirwayLining::UnlinedMinorIrreg, 0.009,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Unlined with minor irregularities only'"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Unlined with minor irregularities only'"},
         {AirwayLining::UnlinedTypical, 0.012,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Unlined, typical conditions no major irregularities'"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Unlined, typical conditions no major irregularities'"},
         {AirwayLining::UnlinedRough, 0.016,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Unlined, rough or irregular conditions'"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Unlined, rough or irregular conditions'"},
         {AirwayLining::ArchedDriftBolted, 0.010,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: Metal mines 'Arch-shaped level drifts, rock bolts and mesh'"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: Metal mines 'Arch-shaped level drifts, rock bolts and mesh'"},
         {AirwayLining::ArchedRampBolted, 0.014,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: Metal mines 'Arch-shaped ramps, rock bolts and mesh'"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: Metal mines 'Arch-shaped ramps, rock bolts and mesh'"},
         {AirwayLining::TimberedCribbed, 0.14,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: Coal mines 'Cribbed entries 0.05 to 0.14' - "
-         "se adopta el extremo conservador del rango"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: Coal mines 'Cribbed entries 0.05 to 0.14' - "
+         "the conservative end of the range is adopted"},
         {AirwayLining::DuctFabricCollapsible, 0.0037,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Collapsible fabric ducting (forcing systems only)' - "
-         "ducto nuevo; anadir ~20% por desgaste (nota 3 de la tabla)"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Collapsible fabric ducting (forcing systems only)' - "
+         "new duct; add ~20% for wear (note 3 of the table)"},
         {AirwayLining::DuctFlexibleSpiral, 0.011,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Flexible ducting with fully stretched spiral "
-         "spring reinforcement' - ducto nuevo; anadir ~20% por desgaste (nota 3)"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Flexible ducting with fully stretched spiral "
+         "spring reinforcement' - new duct; add ~20% for wear (note 3)"},
         {AirwayLining::DuctFiberglass, 0.0024,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Fibreglass' - ducto nuevo (nota 3)"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Fibreglass' - new duct (note 3)"},
         {AirwayLining::DuctSteelSpiral, 0.0021,
-         "McPherson (2009), Cap. 5, Tabla 5.1, p. 5-6: 'Spiral wound galvanized steel' - ducto nuevo (nota 3)"},
+         "McPherson (2009), Ch. 5, Table 5.1, p. 5-6: 'Spiral wound galvanized steel' - new duct (note 3)"},
     };
     return table;
 }
@@ -68,26 +68,26 @@ inline const std::vector<FrictionFactorEntry>& atkinson_friction_factors() {
 inline const std::vector<ShockFactorEntry>& shock_factors() {
     static const std::vector<ShockFactorEntry> table = {
         {SingularityType::Exit, 1.0,
-         "McPherson (2009), Ap. A5.2(a), p. 5-28",
-         "Limite exacto de expansion brusca con A2 -> infinito: X = (1 - A1/A2)^2 -> 1"},
+         "McPherson (2009), App. A5.2(a), p. 5-28",
+         "Exact limit of abrupt expansion with A2 -> infinity: X = (1 - A1/A2)^2 -> 1"},
         {SingularityType::Entrance, 0.5,
-         "McPherson (2009), Ap. A5.2(b), p. 5-28",
-         "Limite exacto de contraccion brusca con A1 -> infinito: X = 0.5(1 - A2/A1)^2 -> 0.5"},
+         "McPherson (2009), App. A5.2(b), p. 5-28",
+         "Exact limit of abrupt contraction with A1 -> infinity: X = 0.5(1 - A2/A1)^2 -> 0.5"},
         {SingularityType::Expansion, std::nullopt,
-         "McPherson (2009), Ap. A5.2(a), p. 5-28",
-         "Por formula: X = (1 - area_ratio)^2 con area_ratio = A1/A2 en (0,1)"},
+         "McPherson (2009), App. A5.2(a), p. 5-28",
+         "By formula: X = (1 - area_ratio)^2 with area_ratio = A1/A2 in (0,1)"},
         {SingularityType::Contraction, std::nullopt,
-         "McPherson (2009), Ap. A5.2(b), p. 5-28",
-         "Por formula: X = 0.5*(1 - area_ratio)^2 con area_ratio = A2/A1 en (0,1)"},
+         "McPherson (2009), App. A5.2(b), p. 5-28",
+         "By formula: X = 0.5*(1 - area_ratio)^2 with area_ratio = A2/A1 in (0,1)"},
         {SingularityType::Bend90, std::nullopt,
          "McPherson (2009), Figs. A5.1-A5.2, p. 5-27",
-         "Manual-only v1: la fuente publica graficos, no constantes"},
+         "Manual-only v1: the source publishes charts, not constants"},
         {SingularityType::Bend45, std::nullopt,
          "McPherson (2009), Fig. A5.3, p. 5-28",
-         "Manual-only v1: correccion por angulo X_theta = X90 * k (grafico)"},
+         "Manual-only v1: angle correction X_theta = X90 * k (chart)"},
         {SingularityType::Junction, std::nullopt,
-         "McPherson (2009), Ap. A5.3, p. 5-28",
-         "Manual-only: la formula exige velocidades de ramales de la red"},
+         "McPherson (2009), App. A5.3, p. 5-28",
+         "Manual-only: the formula requires the branch velocities of the network"},
     };
     return table;
 }
@@ -96,14 +96,14 @@ inline const std::vector<ShockFactorEntry>& shock_factors() {
 inline double friction_factor_for(AirwayLining lining) {
     if (lining == AirwayLining::Manual) {
         throw std::invalid_argument(
-            "Error de dominio [VentPy]: AirwayLining::Manual requiere "
-            "atkinson_k > 0 provisto por el usuario (no hay valor de tabla).");
+            "Domain error [VentPy]: AirwayLining::Manual requires "
+            "atkinson_k > 0 supplied by the user (there is no table value).");
     }
     for (const auto& e : atkinson_friction_factors()) {
         if (e.lining == lining) return e.k;
     }
     throw std::invalid_argument(
-        "[VentPy] friction_factor_for: lining sin entrada de tabla");
+        "[VentPy] friction_factor_for: lining with no table entry");
 }
 
 /**
@@ -127,8 +127,8 @@ inline double resolve_shock_factor(const AirwaySingularity& s) {
         case SingularityType::Contraction: {
             if (!(s.area_ratio > 0.0 && s.area_ratio < 1.0)) {
                 throw std::invalid_argument(
-                    "Error de dominio [VentPy]: area_ratio (0 < r < 1) es "
-                    "obligatorio para Expansion/Contraction (McPherson A5.2).");
+                    "Domain error [VentPy]: area_ratio (0 < r < 1) is "
+                    "required for Expansion/Contraction (McPherson A5.2).");
             }
             const double d = 1.0 - s.area_ratio;
             return s.type == SingularityType::Expansion ? d * d : 0.5 * d * d;
@@ -138,11 +138,11 @@ inline double resolve_shock_factor(const AirwaySingularity& s) {
         case SingularityType::Junction:
         case SingularityType::Manual: {
             validation::require_positive(s.shock_factor_x,
-                "shock_factor_x - Factor de choque manual (Bend/Junction/Manual)");
+                "shock_factor_x - Manual shock loss factor (Bend/Junction/Manual)");
             return s.shock_factor_x;
         }
     }
-    throw std::invalid_argument("[VentPy] resolve_shock_factor: tipo desconocido");
+    throw std::invalid_argument("[VentPy] resolve_shock_factor: unknown type");
 }
 
 /**
@@ -157,27 +157,33 @@ public:
     [[nodiscard]] static AirwayResistanceResult calculate_resistance(
         const AirwayParams& p, const AtmosphericParams& atm
     ) {
-        validation::require_positive(p.length_m,    "length_m [m] - Longitud del ramal");
-        validation::require_positive(p.perimeter_m, "perimeter_m [m] - Perimetro del ramal");
-        validation::require_positive(p.area_m2,     "area_m2 [m2] - Seccion del ramal");
+        validation::require_positive(p.length_m,    "length_m [m] - Branch length");
+        validation::require_positive(p.perimeter_m, "perimeter_m [m] - Branch perimeter");
+        validation::require_positive(p.area_m2,     "area_m2 [m2] - Branch cross-sectional area");
 
         AirwayResistanceResult r;
         r.airway_id = p.airway_id;
+        // Ninguna sección tiene menos perímetro que el círculo de su misma área
+        // (P^2 >= 4*pi*A); 2 % de holgura para secciones circulares redondeadas.
+        if (p.perimeter_m * p.perimeter_m <
+            0.98 * 4.0 * 3.141592653589793 * p.area_m2) {
+            r.warnings.push_back(
+                "perimeter_m is smaller than the perimeter of a circle with area "
+                "area_m2: check the cross-section (the resistance is underestimated)");
+        }
 
         if (p.lining == AirwayLining::Manual) {
             validation::require_positive(p.atkinson_k,
-                "atkinson_k [kg/m3] - Factor k manual (AirwayLining::Manual)");
+                "atkinson_k [kg/m3] - Manual k factor (AirwayLining::Manual)");
             r.k_used = p.atkinson_k;
-            r.biblio_ref = "k manual del usuario (referido a rho = 1.2 kg/m3)";
+            r.biblio_ref = "user-supplied manual k (referred to rho = 1.2 kg/m3)";
         } else {
             r.k_used = friction_factor_for(p.lining);
             for (const auto& e : atkinson_friction_factors())
                 if (e.lining == p.lining) { r.biblio_ref = e.biblio_ref; break; }
         }
 
-        const double pressure_kpa = atm.barometric_pressure_kpa > 0.0
-            ? atm.barometric_pressure_kpa
-            : AtmosphereCalculator::calculate_pressure_kpa(atm.altitude_masl);
+        const double pressure_kpa = AtmosphereCalculator::local_pressure_kpa(atm);
         r.air_density_kg_m3 = AtmosphereCalculator::calculate_density_from_pressure_kpa(
             pressure_kpa, atm.dry_bulb_temp_c);
 
@@ -201,7 +207,7 @@ public:
         const RegulatoryConfig& config = RegulatoryConfig::peru()
     ) {
         validation::require_non_negative(q_m3min,
-            "q_m3min [m3/min] - Caudal del ramal");
+            "q_m3min [m3/min] - Branch airflow");
         AirwayResistanceResult r = calculate_resistance(p, atm);
         r.q_m3min = q_m3min;
         const double q_m3s = q_m3min / 60.0;
@@ -213,7 +219,7 @@ public:
         if (q_m3min > 0.0) {
             if (const auto fuera = airway_velocity_out_of_range(v_mpm, config)) {
                 std::ostringstream oss;
-                oss << "Velocidad " << v_mpm << " m/min " << *fuera;
+                oss << "Velocity " << v_mpm << " m/min " << *fuera;
                 r.warnings.push_back(oss.str());
             }
         }

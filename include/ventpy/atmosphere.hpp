@@ -49,6 +49,8 @@ public:
         double temperature_c = 15.0
     ) {
         validation::require_positive(pressure_kpa, "barometric_pressure_kpa");
+        validation::require_in_range(temperature_c, constants::AIR_TEMP_MIN_C,
+            constants::AIR_TEMP_MAX_C, "air temperature [C]");
 
         double pressure_pa = pressure_kpa * 1000.0;
         double temp_k = temperature_c + 273.15;
@@ -76,10 +78,9 @@ public:
      * @return Presión atmosférica [kPa]
      */
     [[nodiscard]] static double calculate_pressure_kpa(double altitude_masl) {
-        validation::require_non_negative(altitude_masl, "altitude_masl");
-
-        // Límite troposfera
-        double h = std::min(altitude_masl, 11000.0);
+        // La fórmula vale en la troposfera; más arriba no se recorta en silencio.
+        validation::require_in_range(altitude_masl, 0.0, 11000.0, "altitude_masl");
+        const double h = altitude_masl;
 
         constexpr double P0 = constants::SEA_LEVEL_PRESSURE_KPA;
         constexpr double T0 = constants::SEA_LEVEL_TEMP_K;
@@ -231,6 +232,23 @@ public:
     }
 
     /**
+     * @brief Local pressure [kPa]: the measured one if given, else ISA from
+     *        the altitude. 0 means "not measured".
+     *
+     * @throws std::invalid_argument if the measured pressure is not 0 and is
+     *         outside [30, 200] kPa (about 9000 m a.s.l. to 5 km below sea
+     *         level), or is not finite.
+     */
+    [[nodiscard]] static double local_pressure_kpa(const AtmosphericParams& atm) {
+        if (atm.barometric_pressure_kpa == 0.0) {
+            return calculate_pressure_kpa(atm.altitude_masl);
+        }
+        validation::require_in_range(atm.barometric_pressure_kpa, 30.0, 200.0,
+                                     "barometric_pressure_kpa");
+        return atm.barometric_pressure_kpa;
+    }
+
+    /**
      * @brief Calcula todas las correcciones atmosféricas.
      *
      * Método conveniente que retorna todos los valores calculados
@@ -239,6 +257,18 @@ public:
      * @param params Parámetros atmosféricos
      * @return Estructura con todas las correcciones
      */
+    /**
+     * @brief Volume correction that the calculators apply: sea-level density over
+     *        the density at the local pressure, both at the same temperature.
+     *
+     * It is the pressure ratio P0/P: the air temperature does not enter, so it is
+     * 1 at sea level whatever the dry bulb. It uses the measured pressure if given.
+     */
+    [[nodiscard]] static double volume_correction_factor(const AtmosphericParams& atm) {
+        return constants::SEA_LEVEL_DENSITY_KG_M3 /
+            calculate_density_from_pressure_kpa(local_pressure_kpa(atm));
+    }
+
     [[nodiscard]] static AtmosphericCorrections calculate_all(
         const AtmosphericParams& params
     ) {
@@ -248,11 +278,7 @@ public:
         result.altitude_masl = params.altitude_masl;
 
         // Presión: usar la proporcionada o calcular
-        if (params.barometric_pressure_kpa > 0.0) {
-            result.pressure_kpa = params.barometric_pressure_kpa;
-        } else {
-            result.pressure_kpa = calculate_pressure_kpa(params.altitude_masl);
-        }
+        result.pressure_kpa = local_pressure_kpa(params);
 
         // Densidad y correcciones
         result.air_density_kg_m3 = calculate_density_from_pressure_kpa(
@@ -261,19 +287,20 @@ public:
         result.density_ratio = result.air_density_kg_m3 /
                                constants::SEA_LEVEL_DENSITY_KG_M3;
 
-        result.volume_correction_factor = 1.0 / result.density_ratio;
+        // el que aplican los calculadores (razón de presiones), no 1/density_ratio
+        result.volume_correction_factor = volume_correction_factor(params);
 
         result.oxygen_partial_pressure_kpa =
             result.pressure_kpa * constants::O2_FRACTION_AIR;
 
         // Nota informativa
         if (params.altitude_masl > 4000.0) {
-            result.notes = "ALTITUD EXTREMA: Considerar efectos fisiologicos "
-                           "adicionales y posible necesidad de oxigeno suplementario.";
+            result.notes = "EXTREME ALTITUDE: consider additional physiological effects "
+                           "and the possible need for supplemental oxygen.";
         } else if (params.altitude_masl > 3000.0) {
-            result.notes = "Altitud elevada: Correcciones significativas aplicadas.";
+            result.notes = "High altitude: significant corrections applied.";
         } else {
-            result.notes = "Altitud moderada.";
+            result.notes = "Moderate altitude.";
         }
 
         return result;

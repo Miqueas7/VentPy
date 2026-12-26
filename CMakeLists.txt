@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(ventpy
-    VERSION 0.3.1
+    VERSION 0.5.0
     DESCRIPTION "High-performance mine ventilation calculation library"
     LANGUAGES CXX
 )
@@ -90,21 +90,27 @@ if(VENTPY_BUILD_TESTS)
 
     add_executable(ventpy_tests
         tests/cpp/test_validation.cpp
-        tests/cpp/test_caudal_personal.cpp
-        tests/cpp/test_caudal_equipo.cpp
-        tests/cpp/test_caudal_explosivos.cpp
-        tests/cpp/test_caudal_fugas.cpp
-        tests/cpp/test_caudal_polvo.cpp
-        tests/cpp/test_caudal_termico.cpp
+        tests/cpp/test_personnel_flow.cpp
+        tests/cpp/test_diesel_flow.cpp
+        tests/cpp/test_blasting_flow.cpp
+        tests/cpp/test_leakage_flow.cpp
+        tests/cpp/test_dust_flow.cpp
+        tests/cpp/test_thermal_flow.cpp
         tests/cpp/test_governor.cpp
-        tests/cpp/test_normativa.cpp
-        tests/cpp/test_citas_normativas.cpp
-        tests/cpp/test_limites_gases.cpp
-        tests/cpp/test_cobertura.cpp
+        tests/cpp/test_regulations.cpp
+        tests/cpp/test_citations.cpp
+        tests/cpp/test_gas_limits.cpp
+        tests/cpp/test_coverage.cpp
         tests/cpp/test_atkinson.cpp
-        tests/cpp/test_ducto.cpp
-        tests/cpp/test_red.cpp
-        tests/cpp/test_ventilador.cpp
+        tests/cpp/test_duct.cpp
+        tests/cpp/test_network.cpp
+        tests/cpp/test_fan.cpp
+        tests/cpp/test_trend.cpp
+        tests/cpp/test_thermal_projection.cpp
+        tests/cpp/test_methane.cpp
+        tests/cpp/test_energy.cpp
+        tests/cpp/test_gas_forecast.cpp
+        tests/cpp/test_legacy_headers.cpp
     )
     target_link_libraries(ventpy_tests PRIVATE
         ventpy_core

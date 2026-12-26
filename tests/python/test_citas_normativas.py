@@ -110,20 +110,20 @@ class TestCaudalExplosivos:
         r = ventpy.calculate_blasting_flow(params_voladura(), PERU)
         assert "DS 024-2016-EM, Art. 240" in r.regulation_ref
         assert "Art. 243" not in r.regulation_ref
-        assert "ADVERTENCIA" in r.regulation_ref
-        assert "max configurado, criterio de ingenieria" in r.regulation_ref
+        assert "WARNING" in r.regulation_ref
+        assert "configured maximum, engineering criterion" in r.regulation_ref
 
     def test_chile_cita_reingreso_y_declara_vacio(self):
         r = ventpy.calculate_blasting_flow(params_voladura(), CHILE)
-        assert "DS 132, Arts. 156, 571 y 585" in r.regulation_ref
-        assert "no fija tiempo de dilucion" in r.regulation_ref
+        assert "DS 132, Arts. 156, 571 and 585" in r.regulation_ref
+        assert "sets neither a dilution time" in r.regulation_ref
         assert sin_normativa_peruana(r.regulation_ref) == []
 
     def test_chile_advertencia_no_llama_normativo_al_tope(self):
         r = ventpy.calculate_blasting_flow(params_voladura(), CHILE)
-        assert "ADVERTENCIA" in r.regulation_ref
-        assert "max configurado" in r.regulation_ref
-        assert "max normativo" not in r.regulation_ref
+        assert "WARNING" in r.regulation_ref
+        assert "configured maximum" in r.regulation_ref
+        assert "regulatory maximum" not in r.regulation_ref
 
 
 class TestCaudalPolvo:
@@ -157,7 +157,7 @@ class TestCaudalTermico:
         r = ventpy.calculate_thermal_flow(
             params_termicos(), atmosfera_2500_16c(), CHILE)
         assert "DS 132" in r.regulation_ref
-        assert "criterio de ingenieria" in r.regulation_ref
+        assert "engineering criterion" in r.regulation_ref
         assert "252" not in r.regulation_ref
         assert sin_normativa_peruana(r.regulation_ref) == []
 
@@ -169,7 +169,7 @@ class TestCaudalTermico:
         a.altitude_masl = 2500.0
         a.dry_bulb_temp_c = 25.0            # inlet = 34.8 > 29
         r = ventpy.calculate_thermal_flow(p, a, CHILE)
-        assert any("estres termico" in w for w in r.warnings)
+        assert any("heat stress" in w for w in r.warnings)
         for w in r.warnings:
             assert sin_normativa_peruana(w) == []
             assert "Art. 104" not in w
@@ -192,7 +192,7 @@ class TestCobertura:
         r = ventpy.CoverageCalculator.compare_zone(
             100.0, self.medicion(), config=CHILE)
         assert "DS 132" in r.regulation_ref
-        assert "criterio de ingenieria" in r.regulation_ref
+        assert "engineering criterion" in r.regulation_ref
         assert sin_normativa_peruana(r.regulation_ref) == []
 
     def test_chile_estacion_fuera_de_rango_no_cita_art_248(self):
@@ -329,9 +329,9 @@ class TestColombiaYMexico:
 
     def test_voladura_declara_que_el_tope_no_es_normativo(self, config, marca, ajenas):
         r = ventpy.calculate_blasting_flow(params_voladura(), config)
-        assert "no fija tiempo de dilucion" in r.regulation_ref
-        assert "max configurado" in r.regulation_ref
-        assert "max normativo" not in r.regulation_ref
+        assert "sets neither a dilution time" in r.regulation_ref
+        assert "configured maximum" in r.regulation_ref
+        assert "regulatory maximum" not in r.regulation_ref
 
     def test_personal_sin_clausula_de_escala_aparte(self, config, marca, ajenas):
         # Los umbrales de relleno (3.000 y 4.000 msnm) no deben llegar a la cita.
@@ -345,14 +345,14 @@ class TestColombiaYMexico:
         m.q_measured_m3min = 90.0
         r = ventpy.CoverageCalculator.compare_zone(100.0, m, config=config)
         assert marca in r.regulation_ref
-        assert "criterio de ingenieria" in r.regulation_ref
+        assert "engineering criterion" in r.regulation_ref
         assert [a for a in ajenas if a in r.regulation_ref] == []
 
 
 def test_citas_puntuales_colombia_y_mexico():
     col = ventpy.RegulatoryConfig.colombia()
     mex = ventpy.RegulatoryConfig.mexico()
-    assert "Art. 54 nums. 1 y 2" in ventpy.calculate_personnel_flow(
+    assert "Art. 54 nums. 1 and 2" in ventpy.calculate_personnel_flow(
         15, 2600.0, col).regulation_ref
     assert "Art. 54 par. 2 num. 1" in ventpy.calculate_diesel_flow(
         flota_diesel(), col).regulation_ref

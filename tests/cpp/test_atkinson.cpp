@@ -32,7 +32,7 @@ TEST(TablaFriccion, TablaCompleta12EntradasTodasConCita) {
     EXPECT_EQ(t.size(), 12u);
     for (const auto& e : t) {
         EXPECT_GT(e.k, 0.0);
-        EXPECT_NE(e.biblio_ref.find("Tabla 5.1"), std::string::npos);
+        EXPECT_NE(e.biblio_ref.find("Table 5.1"), std::string::npos);
         EXPECT_NE(e.biblio_ref.find("McPherson"), std::string::npos);
     }
 }
@@ -214,7 +214,7 @@ TEST(AtkinsonRamal, AvisoPeruanoSinCambiosPorDefecto) {
     auto r = AtkinsonCalculator::calculate(galeria_base(), atm, 150.0);
     ASSERT_EQ(r.warnings.size(), 1u);
     EXPECT_EQ(r.warnings[0],
-              "Velocidad 10.7143 m/min fuera del rango [20, 250] "
+              "Velocity 10.7143 m/min outside the range [20, 250] "
               "(DS 024-2016-EM, Art. 248)");
 }
 
@@ -228,14 +228,14 @@ TEST(AtkinsonRamal, VelocidadSigueLaNormaConfigurada) {
     // México: mínima 15.24 con diésel, sin máxima (NOM-023-STPS-2012, 8.4.4 b)
     EXPECT_TRUE(avisos_a(400.0, RegulatoryConfig::mexico()).empty());
     EXPECT_TRUE(alguno_contiene(avisos_a(15.0, RegulatoryConfig::mexico()),
-                                "[15.24, sin maximo] (NOM-023-STPS-2012"));
+                                "[15.24, no maximum] (NOM-023-STPS-2012"));
     // Colombia: máxima 360 (Decreto 1886, Art. 56 par. 1); sin mínima
     // normativa fuera del carbón, rige 15 m/min de ingeniería
     EXPECT_TRUE(avisos_a(300.0, RegulatoryConfig::colombia()).empty());
     EXPECT_TRUE(alguno_contiene(avisos_a(400.0, RegulatoryConfig::colombia()),
                                 "[15, 360] (Decreto 1886"));
     EXPECT_TRUE(alguno_contiene(avisos_a(12.0, RegulatoryConfig::colombia()),
-                                "criterio de ingenieria"));
+                                "engineering criterion"));
 }
 
 TEST(AtkinsonRamal, LiningDeTablaUsaKDeTablaYCita) {
@@ -245,7 +245,7 @@ TEST(AtkinsonRamal, LiningDeTablaUsaKDeTablaYCita) {
     AtmosphericParams atm;
     auto r = AtkinsonCalculator::calculate_resistance(p, atm);
     EXPECT_DOUBLE_EQ(r.k_used, 0.012);
-    EXPECT_NE(r.biblio_ref.find("Tabla 5.1"), std::string::npos);
+    EXPECT_NE(r.biblio_ref.find("Table 5.1"), std::string::npos);
 }
 
 TEST(AtkinsonRamal, Validaciones) {

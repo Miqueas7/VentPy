@@ -51,8 +51,8 @@ constexpr void require_finite(T value, const std::string& param_name) {
     if constexpr (std::is_floating_point_v<T>) {
         if (!std::isfinite(value)) {
             throw std::invalid_argument(
-                "Error de dominio [VentPy]: El parametro '" + param_name +
-                "' debe ser un numero finito (recibido NaN o infinito)."
+                "Domain error [VentPy]: parameter '" + param_name +
+                "' must be a finite number (received NaN or infinity)."
             );
         }
     }
@@ -73,10 +73,10 @@ constexpr void require_positive(T value, const std::string& param_name) {
     require_finite(value, param_name);
     if (value <= static_cast<T>(0)) {
         throw std::invalid_argument(
-            "Error de dominio [VentPy]: El parametro '" + param_name +
-            "' debe ser estrictamente positivo (> 0). Valor recibido: " +
+            "Domain error [VentPy]: parameter '" + param_name +
+            "' must be strictly positive (> 0). Received: " +
             std::to_string(value) +
-            ". Verifique los datos de entrada del calculo de ventilacion."
+            ". Check the input data of the ventilation calculation."
         );
     }
 }
@@ -96,8 +96,8 @@ constexpr void require_non_negative(T value, const std::string& param_name) {
     require_finite(value, param_name);
     if (value < static_cast<T>(0)) {
         throw std::invalid_argument(
-            "Error de dominio [VentPy]: El parametro '" + param_name +
-            "' no puede ser negativo. Valor recibido: " +
+            "Domain error [VentPy]: parameter '" + param_name +
+            "' must not be negative. Received: " +
             std::to_string(value)
         );
     }
@@ -125,10 +125,10 @@ constexpr void require_in_range(T value, T min_val, T max_val,
     require_finite(max_val, param_name);
     if (value < min_val || value > max_val) {
         throw std::invalid_argument(
-            "Error de dominio [VentPy]: El parametro '" + param_name +
-            "' debe estar en el rango [" + std::to_string(min_val) +
+            "Domain error [VentPy]: parameter '" + param_name +
+            "' must be in the range [" + std::to_string(min_val) +
             ", " + std::to_string(max_val) +
-            "]. Valor recibido: " + std::to_string(value)
+            "]. Received: " + std::to_string(value)
         );
     }
 }
@@ -145,8 +145,8 @@ constexpr void require_in_range(T value, T min_val, T max_val,
 inline void require_positive_int(int value, const std::string& param_name) {
     if (value <= 0) {
         throw std::invalid_argument(
-            "Error de dominio [VentPy]: El parametro '" + param_name +
-            "' debe ser un entero positivo (> 0). Valor recibido: " +
+            "Domain error [VentPy]: parameter '" + param_name +
+            "' must be a positive integer (> 0). Received: " +
             std::to_string(value)
         );
     }

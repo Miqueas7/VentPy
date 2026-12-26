@@ -1,0 +1,5 @@
+branch_id,from_node,to_node,r_manual
+F,S,A,0.05
+P1,A,B,0.2
+P2,A,B,0.8
+R,B,S,0.1

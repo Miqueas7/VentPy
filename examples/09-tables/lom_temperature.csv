@@ -1,0 +1,7 @@
+year,zone,q_supplied_m3min,thermal_params.depth_below_surface_m,thermal_params.virgin_rock_temp_c,thermal_params.geothermal_gradient_c_per_100m,thermal_params.heat_from_equipment_kw,thermal_params.heat_from_oxidation_kw,atmospheric.altitude_masl,atmospheric.dry_bulb_temp_c
+2027,Level 3600,2400,300,10,3.0,250,20,3900,8
+2028,Level 3600,2400,300,10,3.0,300,20,3900,8
+2029,Level 3600,2400,300,10,3.0,300,20,3900,8
+2027,Level 3300,1800,600,10,3.0,250,30,3900,8
+2028,Level 3300,1800,700,10,3.0,350,30,3900,8
+2029,Level 3300,1800,800,10,3.0,450,30,3900,8

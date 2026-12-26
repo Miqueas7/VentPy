@@ -4,6 +4,603 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [0.5.0] — 2026-12-26
+
+From this version the changelog is written in English, like the rest of the
+library. It also carries everything listed under 0.4.0, which was never
+published to PyPI.
+
+### The demand is the one the standard states
+
+`VentilationGovernor` was checked against published calculations from the
+four countries: 60 documents from Peru, 9 from Chile, 8 from Colombia and 14
+from Mexico. The formulas of each standard matched; the full calculation did
+not, because of four choices of its own that no document makes. They change
+from this version. **Results for the same input are different from 0.4.0.**
+
+| | Until 0.4.0 | From 0.5.0 |
+|---|---|---|
+| Altitude | The airflow per person and per HP of the standard was multiplied by an air-density correction (10.63 m3/min per person instead of 6 at 4200 m a.s.l. under DS 024-2016-EM) | The value of the standard, as written. The correction is an option: `altitude_correction = True` |
+| Minimum velocity | `face_area_m2` defaulted to 12 m2 and the minimum velocity raised the personnel airflow, also in the mine total (17 workers gave 240 m3/min instead of 51) | `face_area_m2` defaults to 0, "not given". The minimum velocity is its own term, `q_velocity_m3min`, only in faces, stopes and ramps with a given section and where the standard sets a minimum: under NOM-023-STPS-2012 only with diesel machinery (numeral 8.4.4 b), and not under Decreto 1886 de 2015 |
+| Faces, stopes and ramps | The largest of personnel, diesel and the other criteria | Personnel is added to diesel (DS 132, Art. 132; NOM-023-STPS-2012, numeral 8.4.4 a) and that sum is compared with blasting, dust, heat and the minimum velocity |
+| Blasting under Decreto 1886 and NOM-023 | The dilution of every gas to its limit was added to the demand (tens of thousands of m3/min under the 0.2 ppm NO2 limit) | Reported in `q_blasting_m3min` with a warning and left out of the demand: it is a re-entry condition |
+
+- New `BlastingParams.empirical_dilution`: the formula
+  Q = 100 x A x a / (d x t) with d = 0.008 % (16.67 x kg for 30 minutes),
+  which is what the Chilean and Colombian guides and theses use. It counts
+  in the demand under every standard except the Peruvian mine total, where
+  Anexo 38 rules.
+- New `governing_factor` values: `personnel + diesel (Q_Per + Q_Eq)` and
+  `minimum air velocity (Q_Vel)`.
+- `plot_flow_comparison` and the HTML report show the minimum-velocity term
+  when there is one. The mine total carries no minimum-velocity check, and
+  `hot_levels = 0` does not need a section.
+- The section is optional. In a face, blasting by contaminant without a
+  section leaves out the volume-exchange and sweep-velocity criteria. In the
+  Peruvian mine total, Q_Ex = A x V x N and Q_Te = Vm x A x N cannot be
+  computed without the average area: 12 m2 is assumed and a warning says so.
+- Under Decreto 1886 de 2015 there is no minimum-velocity term: the decree
+  sets minimum velocities only for coal mines. The engineering value by type
+  of working stays as a warning.
+- Fixed: in the Peruvian mine total, when Q_Ex governed (Anexo 38 num. 2)
+  the result reported the governing airflow and the leakage of the summation
+  it had discarded (0 m3/min with no workers, against a total of 900). The
+  governing airflow is now Q_Ex, with no leakage.
+- The thermal, dust, fan and Atkinson calculations keep using the air density
+  of the site: that is physics, not a correction of a regulatory figure.
+
+Four more changes move figures (decided on 2026-12-24):
+
+- **Dust:** `DustParams.water_suppression` is `False` by default. The 70 %
+  suppression that was on by default cut the airflow to a third without anyone
+  asking for it (50 mg/s gave 300 m3/min; it gives 1000). Set
+  `water_suppression = True` to count on it.
+- **Minimum velocity (Q_Vel):** the demand uses the minimum velocity of the
+  standard, not the engineering value by type of working. A 20 m2 ramp asks for
+  300 m3/min under DS 132 (15 m/min; it was 360) and 305 under
+  NOM-023-STPS-2012 with diesel (15.24 m/min; it was 360). The engineering
+  value stays as a velocity warning.
+- **Thermal:** the 30 m/min velocity floor no longer disappears above 29 C
+  (12 m2 with air at 29.01 C asked for 86 m3/min against 360 at 29.0 C). Above
+  29 C it is kept as an engineering criterion, with a warning, and the citation
+  stays that of the heat balance.
+- **Personnel:** when the activity level or the density correction raises the
+  airflow per person above the standard, the citation ends with
+  "+ activity or density correction (engineering criterion)". The figures do
+  not change.
+
+### Charts redesigned
+
+- Two themes for the 24 charts, the dashboard and the HTML report:
+  `VentPyStyle.report()` (the default, a data sheet with a title block, a card
+  for the plot and side panels with the key figure) and
+  `VentPyStyle.editorial()` (serif titles on a paper background). Each figure
+  carries its title, a one-line reading, the citation and the key result, and
+  reads at 16 cm wide.
+- Colours are set by role, not chart by chart: `primary`, `accent`,
+  `background`, `surface`, `text`, `muted`, `ok`, `warning`, `alert` and
+  `series`. `VentPyStyle.report(accent="#C2410C", primary="#1C1917")` recolours
+  every chart; the lighter tones are derived from the roles. A value that is
+  not a hex colour raises `ValueError`. `viz.set_default_style(style)` sets the
+  style for the session and `style=` does it for one chart.
+- With `ax=` a chart is drawn on the given axes without the frame, as before.
+- With `lang="es"` the dashboard translates the governing factor and the footer
+  citation reads in Spanish. Official names (`DS 024-2016-EM`, `Anexo 38`,
+  `Decreto 1886 de 2015`, `NOM-023-STPS-2012`) stay as each country writes them;
+  a phrase the glossary does not know stays in English.
+- `plot_duct_options(..., currency="USD")` names the unit of the costs; without
+  it the axis says they are in the currency of the inputs.
+- `plot_balance_by_year(..., cite="...")` puts the source of the airflows in the
+  footer; without it the footer gives the coverage formula.
+
+**What changes for code that inspects the figures**
+
+- Titles are in the frame: read them with `fig.get_suptitle()`, not
+  `ax.get_title()`. `fig.axes[0]` is the frame canvas.
+- `create_dashboard` returns two axes (bars and canvas) instead of four.
+- `plot_flow_comparison`, `plot_coverage`, `plot_station_velocities` and
+  `plot_pressure_losses` draw horizontal rows; the last three no longer fill
+  `ax.containers`.
+- `plot_flow_breakdown` is a ring with the governing airflow in the centre;
+  `compact=True` gives the small version with a legend.
+- `plot_gas_limits` is a gas by standard table. A limit that a standard gives
+  in another unit (the CH4 ceiling: ppm in Peru, % by volume in Chile and
+  Colombia) is converted to the unit of its row.
+- `plot_duct_options` still returns `(fig, (ax_cost, ax_hydraulics))`, with
+  the costs as lines and pressure drop and velocity in their own panels.
+- `plot_balance_by_year`: default `figsize` is (12, 8) instead of (12, 6).
+- `plot_blasting_flow_vs_time`: the default sweep is every minute instead of
+  every five.
+- `plot_dust_flow`: the footer cites the article of each standard.
+  `plot_fan_altitude` cites McPherson for the density correction.
+- `plot_network`: the non-convergence notice is in the figure title.
+- `plot_pressure_losses`: the Pareto of a network with more than 12 branches
+  shows the 12 largest; `top=n` shows n.
+
+### English only
+
+Warnings, error messages, the CLI, docstrings and chart texts are now in
+English. Official regulation names are not translated: `DS 024-2016-EM`,
+`Art. 247`, `Anexo 38`, `Decreto 1886 de 2015`, `NOM-023-STPS-2012` and the
+acronyms LMP, LEO, LPP, VLP and VLE-PPT stay as each country writes them. The
+terms used are listed in [`GLOSSARY_ES_EN.md`](GLOSSARY_ES_EN.md). Numbers and
+cited articles are the same as before: a test compares them against the
+output of the previous version for the four standards.
+
+**What changes for existing users**
+
+| Before | Now | Old name |
+|---|---|---|
+| `ventpy demanda`, `lmp`, `cobertura`, `red`, `ventilador` | `ventpy demand`, `gas-limits`, `coverage`, `network`, `fan` | works with a warning, removed in 0.6 |
+| `--norma` | `--standard` | works with a warning, removed in 0.6 |
+| CLI JSON input and `--json` | CSV or Excel tables and `--out` | **not kept**: a `.json` file exits with code 1 and a message that points to the tables |
+| coverage status `SOBREVENTILADO`, `ADVERTENCIA` | `OVERVENTILATED`, `WARNING` (`OK` and `DEFICIT` unchanged) | **not kept**: update any script that reads it |
+| C++ headers `caudal_*.hpp`, `cobertura.hpp`, `ducto.hpp`, `limites_gases.hpp`, `normativa.hpp`, `red.hpp`, `ventilador.hpp` | `diesel_flow.hpp`, `blasting_flow.hpp`, `leakage_flow.hpp`, `personnel_flow.hpp`, `dust_flow.hpp`, `thermal_flow.hpp`, `coverage.hpp`, `duct.hpp`, `gas_limits.hpp`, `regulations.hpp`, `network.hpp`, `fan.hpp` | forwarding headers with a compiler message, removed in 0.6 |
+| chart texts in Spanish | English by default | pass `lang="es"` to any `plot_*` function |
+| example folders in Spanish | `01-demand-peru` … `08-synthetic-mine` | renamed |
+
+Code that matches the text of a warning or an error must be updated. The
+Python and C++ names of classes, functions and fields do not change: they
+were already in English.
+
+### Batch calculation from tables
+
+New module `ventpy.tables`: one row per scenario, one call for the whole
+table. Each function takes a list of dicts or a pandas DataFrame and returns
+the same kind of object. pandas is optional and is never imported by VentPy.
+
+- `demand_table(scenarios, fleet=None, standard="peru")`
+- `coverage_table(zones, stations=None, standard="peru", params=None, fleet=None)`
+- `network_table(branches, singularities=None, solver=None, atmospheric=None, standard="peru")`
+- `fleet_from_table`, `fan_curve_from_table`, `fan_family_from_table`,
+  `network_from_table`
+
+Columns use the same names as the tables of the CLI, with a dot for
+nested fields (`atmospheric.altitude_masl`). An empty cell means "not given".
+An unknown column or an invalid row stops the run before any calculation, and
+the error lists the rows by number. See
+[`examples/09-tables`](examples/09-tables/).
+
+### Projected airflow balance of the mine plan
+
+- `tables.balance_table(years, fleet=None, standard="peru")`: one row per year
+  of the mine plan, with the demand of that year against the airflow the fans
+  supply (`q_supplied_m3min`): `q_required_m3min`, `coverage_pct`,
+  `difference_m3min` and `in_deficit`, ordered by year.
+  `tables.first_deficit_year` gives the first year in deficit.
+- `ventpy balance years.csv [--fleet F] [--plot balance.png]` prints the table,
+  `FIRST DEFICIT YEAR` and draws `plot_balance_by_year`.
+- It is a projection (engineering criterion), labelled as such; it never says
+  compliant for the years to come, and it always ends with exit 0.
+- The year is a whole number (2027): a date is an error. One standard for the
+  whole plan, and each year once.
+- [`examples/09-tables`](examples/09-tables/) has a five-year plan.
+
+### Trend of the periodic gaugings
+
+- `TrendCalculator.fit(x, y, confidence=0.95)` (C++ core): least-squares line
+  with R², the residual standard deviation and a prediction interval
+  (Student's t, `student_t_quantile`), `predict(x)` and `crossing(level)`.
+- `tables.gauging_trend(gaugings, until=None, confidence=0.95)`: the coverage
+  (measured / required) and, if the table has `q_fan_m3min`, the leakage
+  ((fan − measured) / fan) of each gauging, with the fitted line and its band,
+  plus projected rows up to `until` (default: one year after the last gauging).
+  `tables.trend_summary` gives the slopes in points per year, R² and the date
+  each line crosses 100 % coverage and the leakage allowance (15 %, the
+  `default_leakage_factor` of the standard).
+- `ventpy trend gaugings.csv [--until MM/DD/YYYY] [--confidence 0.95]
+  [--plot trend.png]` prints both trends and the table, and draws
+  `plot_gauging_trend` (chart 23).
+- Dates are MM/DD/YYYY, in the table and in the output. A date that reads as
+  DD/MM/YYYY (month above 12) is an error that says so; an Excel date cell is
+  read as its date. A repeated date, fewer than 3 gaugings or a fan column with
+  gaps are errors.
+- It is a projection (engineering criterion), labelled as such, and it always
+  ends with exit 0. The band is a prediction interval for the next gauging,
+  not a confidence interval of the line.
+- [`examples/03-coverage-survey`](examples/03-coverage-survey/) has ten monthly
+  gaugings.
+
+### Rock and air temperatures of the mine plan, year by year
+
+- `project_thermal(params, atm, q_supplied_m3min, config)` (C++ core,
+  `ThermalFlowCalculator::project`) gives `ThermalProjection`: the virgin rock
+  at the depth (surface rock + gradient × depth), the air on arrival after
+  autocompression, the rise from the heat of equipment and oxidation
+  (heat / (ρ × Q × cp)) and the estimated air, with its band: below 24 C,
+  24-29 C (the 30 m/min floor) or above 29 C (a WBGT heat stress assessment).
+- `tables.temperature_table(years, standard="peru")`: one row per year and
+  zone, with `q_supplied_m3min` and the `thermal_params.*` and `atmospheric.*`
+  columns of the demand table; the other demand columns are accepted and
+  ignored. `tables.first_temperature_years` gives, by zone, the first year at
+  24 C or more and the first year above 29 C.
+- `ventpy temperature years.csv [--plot temperature.png]` prints the table and
+  those years, and draws `plot_temperature_by_year` (chart 24).
+- The thresholds are the ones of the thermal calculator in the four presets,
+  and the citation of each standard says where they come from. Where the
+  standard uses WBGT, a dry bulb above 29 C refers to an assessment; it is
+  not a non-compliance.
+- The air leaves out the heat from the rock, so it is a lower bound; when the
+  rock is hotter than the air a warning says so. Without a rock temperature or
+  a gradient the defaults (25 C, 1.0 C/100 m) are used, with a warning that
+  asks for measured values. The heat goes in kW, as in `ThermalParams`.
+- A projection (engineering criterion), labelled as such; it always ends with
+  exit 0. [`examples/09-tables`](examples/09-tables/) has two levels over three
+  years.
+
+### Methane of a coal mine, year by year
+
+- `project_methane(params, config)` (C++ core, `MethaneCalculator::project`)
+  gives `MethaneProjection`: the emission (t/day / 1440 × specific emission
+  in m3/t) and the airflow that keeps the peak under the limit,
+  Q = emission × peak factor × 100 / (limit − intake %), the mass balance of
+  NIOSH IC 9486. With the supplied airflow it adds the concentration, the
+  coverage and whether the site is in deficit.
+- `MethaneParams.site` is `MethaneSite.Face`, `StopeReturn` or `MainReturn`,
+  and the limit is the one of each standard for that site: Colombia,
+  Decreto 1886 de 2015, Art. 53 (1.0 % / 1.5 % / 1.0 %); Mexico,
+  NOM-032-STPS-2008, 8.1.4 (1.0 % / 1.5 % / 1.5 %); Chile, DS 132, Art. 274
+  (2.0 % at the face, 0.75 % in the main return; the stope return takes
+  0.75 % as an engineering criterion); Peru, DS 024-2016-EM, Art. 259
+  (0.5 %).
+- `methane_specific_emission(production_t_day, q_return_m3min,
+  return_ch4_pct, intake_ch4_pct=0)` turns a gauging of the return into the
+  specific emission, and `tables.methane_calibration` does it for each row of
+  a table.
+- `tables.methane_table(years, standard="peru")`: one row per year and zone,
+  with `site`, `production_t_day`, `specific_emission_m3_t`, `intake_ch4_pct`,
+  `peak_factor` and `q_supplied_m3min`. `tables.first_methane_deficit_years`
+  gives, by zone, the first year in deficit. Under Colombia each row also has
+  the indicative category of Art. 58; the mining authority classifies the
+  mine.
+- `ventpy methane years.csv [--standard colombia] [--plot methane.png]` prints
+  the table, the first deficit years and the category, and draws
+  `plot_methane_by_year` (chart 25).
+- Without a peak factor the mean emission is used (1.0) with a warning:
+  NIOSH IC 9486 asks the dilution to cover the peaks and gives no single
+  factor. A projection (engineering criterion), labelled as such; it always
+  ends with exit 0. [`examples/09-tables`](examples/09-tables/) has a face and
+  a return over three years, and a calibration.
+
+### Fan energy and cost, year by year
+
+- `project_fan_energy(params)` (C++ core, `FanEnergyCalculator::project`)
+  gives `FanEnergyProjection` from the operating point of a fan in one year:
+  the electric power P = (Q/60) × Δp / efficiency / 1000, the energy
+  (P × hours) and, with a tariff, the cost. The efficiency is the overall one
+  (fan × motor × drive).
+- With the airflow the mine needs that year (`q_required_m3min`) at or below
+  the one the fan delivers, it adds the scenario with a variable frequency
+  drive by the affinity laws: speed N = required / delivered, power × N³ (same
+  network, constant efficiency). A fan that does not deliver the required
+  airflow gets a warning and no scenario.
+- `tables.energy_table(fans, currency="USD")`: one row per year and fan, with
+  `q_m3min`, `pressure_pa`, `efficiency` (default 0.65), `hours_per_year`
+  (default 8760), `tariff_per_kwh` and `q_required_m3min`. A missing
+  efficiency or number of hours takes its default with a warning; without a
+  tariff there is no cost (no price is assumed). `tables.energy_totals` adds
+  the fans of each year, also with VFDs where they apply.
+- `ventpy energy fans.csv [--currency USD] [--plot energy.png]` prints the
+  table and the totals by year, and draws `plot_energy_by_year` (chart 26).
+- No standard requires this calculation: a projection (engineering
+  criterion), labelled as such; it always ends with exit 0.
+  [`examples/09-tables`](examples/09-tables/) has a main fan and a booster over
+  three years.
+
+### Short-term gas forecast of the continuous monitoring
+
+- `forecast_gas(values, horizon_steps, confidence=0.95)` (C++ core,
+  `GasForecaster::forecast`) gives `GasForecast`: Holt's exponential smoothing
+  (level and trend, alpha and beta fitted on a grid from 0.05 to 0.95 by the
+  one-step squared error) and the prediction band of Hyndman and
+  Athanasopoulos, σ²[1 + (h−1)(α² + αβh + β²h(2h−1)/6)], with Student's t.
+  Neither the forecast nor its band goes below 0. It needs 12 readings or more.
+- `tables.gas_forecast(readings, horizon_min=60, confidence=0.95,
+  standard="peru")`: one series per sensor and gas, from `time`
+  (MM/DD/YYYY HH:MM, or a datetime), `gas`, `value`, and optionally `sensor`
+  and `unit` (`ppm` or `%`, converted to the unit of the limit). The step is
+  the median interval; after a gap longer than 1.5 steps only the readings
+  after it are used, with a warning. One row per forecast step, with the limit
+  of the standard for the gas: its ceiling, else its STEL, else its 8 h TWA
+  (with a warning that it is an 8-hour average). O2 is not forecast.
+  `tables.first_gas_crossings` gives, by sensor and gas, the first time the
+  forecast and its upper band reach the limit.
+- `ventpy gas-forecast readings.csv [--horizon 60] [--confidence 0.95]
+  [--standard] [--plot forecast.png]` prints the forecast and the first
+  crossings, and draws `plot_gas_forecast` (chart 27) in % of the limit of
+  each gas.
+- It is a projection of the trend (engineering criterion), **not an alarm
+  system**, and every output says so; it always ends with exit 0. ARIMA and
+  neural networks are left out: the published evidence for them is weak and
+  they would add dependencies foreign to the C++ core.
+  [`examples/09-tables`](examples/09-tables/) has the CO and NO2 of one sensor
+  every 5 minutes.
+
+### The command line reads tables
+
+The CLI input is a CSV or Excel table, one row per scenario, zone, branch or
+curve point, with the column names of `ventpy.tables`. JSON input and
+`--json` are removed: a `.json` file, or one that starts with `{` or `[`,
+exits with code 1 and a message that points to the tables.
+
+- `--out result.csv` (or `.xlsx`) saves the result table: one row per
+  scenario, zone, branch, gas or curve point. It is written even when the
+  exit code is 2.
+- `--fleet`, `--stations`, `--branches` and `--singularities` take the
+  other tables; the parameters that are not a table (`CoverageParams`,
+  `SolverParams`, the atmosphere of the fan) are options.
+- The delimiter is detected: with `;` the comma is the decimal mark. The
+  encoding is UTF-8 (with or without BOM) or cp1252. Excel reads the first
+  sheet.
+- Booleans take `true/false`, `yes/no`, `1/0`, `si/sí/no` and
+  `verdadero/falso`.
+- Errors name the file, the row and the column: an unknown column, a cell
+  that cannot be read and a repeated header stop the run before any
+  calculation.
+- The examples 01 to 04 read CSV files; the JSON cases moved to
+  `tests/python/data/examples_json` as references of the tests.
+
+### Fan design by similarity
+
+- `FanCalculator.scale_curve(curve, diameter_m, speed_rpm)` moves a
+  catalog curve with the fan laws (McPherson 2009, sec. 10.4).
+- `FanCalculator.design(family, q_m3min, pressure_pa, params)` takes a
+  family of curves of one model (several blade angles), fixes the speed or
+  the diameter, finds the other one for the duty point and returns the
+  curve used, the efficiency, the shaft power and the smallest listed motor
+  that covers it (`FanDesignParams`, `FanDesignResult`). Without a motor
+  that is large enough the result carries a warning.
+- `FanCurvePoint.efficiency` and `power_kw`, `FanCurve.diameter_m` and
+  `speed_rpm`; all optional.
+- `fan_family_from_table` builds the family from a table with a `fan_id`
+  column.
+- `ventpy fan-design family.csv --flow Q --pressure P --catalog-diameter D
+  --catalog-speed N`, with `--plot` for the chart and `--out` for the
+  scaled curves; exit 2 when no listed motor fits or the duty point is in
+  the stall zone.
+- `plot_fan_design` (chart 22): the scaled family, the system curve and the
+  duty point, with the design on the side.
+- [`examples/10-fan-design`](examples/10-fan-design/).
+
+### Added
+
+- CLI columns that were only reachable from Python: `blasting_params.blasting_levels`,
+  `silica_cristobalite_or_tridymite`, `coal_mine`, `personnel.*` and
+  `duct_params.*`.
+- `openpyxl` in the `test` extra, for the Excel tests.
+- `ventpy --version`.
+- `ThermalFlowResult.ventilation_feasible`: false when the temperature margin is
+  0.5 C or less. The airflow is then 0, or only the velocity floor, because
+  ventilation alone cannot reach the target, not because no air is needed.
+- Python: `DieselFleet.add_equipment(name, hp, availability, utilization, tier,
+  has_dpf=False)`, which C++ already had.
+- Atkinson: a warning when `perimeter_m` is smaller than the perimeter of a
+  circle with area `area_m2`, which no cross-section can have.
+
+### Fixed
+
+- Inputs that gave a wrong demand without an error are now rejected: negative
+  or NaN `num_joints`, `leakage_per_joint` and `leakage_per_100m` (a negative
+  number of joints gave a negative leakage), `safety_factor` below 1 or not
+  finite, `simultaneity_factor` outside (0, 1], and a negative `num_workers`.
+- `barometric_pressure_kpa`: 0 still means "not measured"; any other value
+  must be between 30 and 200 kPa. NaN and negative values used to fall back
+  to the ISA pressure silently.
+- Coverage: a zone that measures exactly the required airflow is compliant.
+  10 m2 at 20 m/min against 200 m3/min was reported with a deficit of 1 m3/min
+  because of floating-point rounding.
+- The coal-mine warning cited Decreto 1886 de 2015 under every standard. It
+  now does so only under the Colombian preset.
+- Under the Mexican preset the coal-mine warning now points to
+  NOM-032-STPS-2008, numeral 8.1.10.1, which governs underground coal mines
+  and which VentPy does not implement.
+- Python: `RegulatoryConfig(RegulatoryStandard.D1886_Colombia)` returned the
+  Peruvian values under the Colombian label. A value left out of the
+  constructor now comes from the preset of the standard given.
+- C++: `RegulatoryConfig(RegulatoryStandard::DS132_Chile)` had the same defect;
+  with only the standard it now builds the preset of that standard.
+- Blasting: the minimum-velocity floor was rounded up one extra m3/min for some
+  sections (20 m2 with ANFO gave 501 m3/min instead of 500).
+- Blasting: `dilution_time_min = 0`, the default of `BlastingParams`, was an
+  error. It now means the dilution time of the configuration (30 min in the four
+  presets, an engineering criterion). A negative time is still an error.
+- A measured `barometric_pressure_kpa` now also corrects the blasting dilution and
+  the diesel altitude correction; they used the ISA pressure of the altitude.
+- `AtmosphericCorrections.volume_correction_factor` is the factor the calculators
+  apply, the pressure ratio: 1.000 at sea level whatever the air temperature. It
+  used to report 1.017 at sea level with air at 20 C. `density_ratio` does not
+  change.
+- With a safety factor the total no longer gains 1 m3/min from binary rounding
+  (30 workers at sea level with a factor of 1.1 gave 100; it is 99), and the
+  warning reads "Safety factor 1.1 applied".
+- Coverage: a mine with one zone could be reported as non-compliant with a
+  deficit of 1 m3/min while its only zone complied.
+- Charts with a safety factor: the dashboard, the comparison, the breakdown and
+  the leakage chart showed "governing + leakage" figures that did not add up
+  to the total and charged the safety factor to leakage. They now show the
+  governing airflow times the factor.
+- `plot_flow_comparison(unit="CFM")` converts the values; it only changed the
+  label.
+- `coverage_table` rejects a `standard` column: it was accepted and ignored.
+  The standard of a survey goes in the `standard` argument.
+- CLI: an invalid argument exits with 1 (2 stays reserved for an unreliable
+  result), and the output is UTF-8, so a redirected Windows console no longer
+  dies on a warning with a symbol.
+- `generate_html_report(include_charts=False)` works again without matplotlib,
+  and the wheel tests no longer fail to collect without it.
+- Charts take their limits from the calculation: `plot_station_velocities`
+  uses the velocity range the survey was judged against
+  (`MineCoverageResult.velocity_min_mpm` and `velocity_max_mpm`, new) and
+  `plot_fan_operating_point` the stall margin of the operating point
+  (`FanOperatingResult.stall_margin_required`, new). A chart drawn without
+  repeating the parameters could contradict the result.
+- `plot_network`: the total airflow no longer depends on the order of the
+  branches, and a `root` that is not a node of the network is an error.
+- `plot_pressure_losses` and `plot_pressure_profile` say in the title when the
+  network did not converge.
+- The fleet tables and the CLI take `has_dpf`, `has_doc` and
+  `no2_fraction_of_nox`, which the documentation pointed to and the schema
+  rejected.
+- `python -m ventpy` runs the command line.
+- The HTML report escapes the title and the warnings, and no longer shows
+  percentages of a governing airflow of zero.
+- Charts need matplotlib 3.8 or later (`ventpy[viz]`); 3.7 was declared but
+  the charts use a function it does not have.
+- A velocity exactly at a limit of the standard (3000 m3/min in 12 m2, 250
+  m/min) no longer warns of being out of range.
+- A negative or non-numeric `face_area_m2` in the demand is an error; it was
+  accepted in silence.
+- Personnel: the airflow no longer gains 1 m³/min from binary rounding (30 workers at
+  3.9 m³/min per person are 117, not 118). It moved about one case in thirteen with heavy
+  or very heavy activity.
+- Thermal above 29 C with an infeasible heat balance: the velocity floor is cited as an
+  engineering criterion, with its warning, and no longer as Art. 252.d. The warning about
+  the floor appears only when the floor is what sets the airflow.
+- Demand: a velocity exactly at the maximum of the standard no longer warns (3000 m³/min
+  in 12 m² under DS 024-2016-EM), as in the network and Atkinson calculations.
+- Network sketch: the total airflow names the node it leaves from.
+- Comparison chart, editorial theme: the leakage note shows the safety factor.
+- Dashboard: the headline of a whole-mine result says "mine" also when blasting governs.
+- Importing `ventpy.__main__` no longer ends the process.
+- `velocity_ok` of the demand follows the standard: it is false below the minimum or above the maximum that the standard sets, and true where the standard sets none. The engineering minimum by type of working is only a warning (a 20 m2 ramp under DS 132 at 15 m/min gave `velocity_ok = False` against 18 m/min)
+- Parts of a standard keep their official name in the citations: "Título XV" and "Título V" (DS 132), "Tabla I.1" (NOM-010-STPS-2014) and "numeral 8.4.4" (NOM-023-STPS-2012), instead of "Title", "Table" and "section"
+- The minimum velocity warning rounds the velocity ("Velocity 0.17 m/min", two decimals, not "0.166667")
+- The thermal texts write "DT" instead of the Greek delta, which a cp1252 console could not print from a user script
+- `ventpy demand` in text mode lists the warnings one per line with a dash
+- `save_report` takes `style`, like `generate_html_report`
+- The docstring of `safety_factor` says ">= 1.0", which is what is validated (it said 1.0 to 2.0)
+- A shortcut given together with its block is an error, in the tables and in the CLI: `num_workers` with `personnel.num_workers`, `altitude_masl` with `atmospheric.altitude_masl`, `leakage_factor` with `duct_params` (one of the two was dropped without notice)
+- Tables: an unknown nested column lists the valid columns of its block (`blasting_params.kg` lists `blasting_params.explosive_kg` and the rest)
+- `calculate_personnel_flow` cites the altitude scale of Art. 247 when it applies, as the Governor already did (the citation said "3 m3/min per person" next to a result of 6)
+- Tables: an argument that is not a table (a dict of lists, a file name) gives an error that says what a table is, instead of a Python conversion error
+- `ventpy fan --out` carries `stall_margin_required`, which the text report already showed
+- Coverage: a measuring station outside the velocity limits leaves the zone non-compliant (new `ZoneCoverageResult.velocity_ok`, status `VELOCITY`, exit code 2) even when the airflow is enough; before, the zone came out compliant with only a warning. Under Colombia, where VentPy applies no minimum of the decree (it sets them only for coal mines), the engineering 15 m/min only warns; a `min_velocity_mpm` set by the user still counts
+- Coverage under Mexico: the minimum of 15.24 m/min (numeral 8.4.4 b) applies to a zone only when it has a `diesel_fleet`; without diesel the engineering 15 m/min only warns
+- Coverage under Colombia: a stope of a coal mine (`coal_mine`) is held to the maximum of 270 m/min, as the demand already was, and the coal-mine warning of the demand is repeated in the coverage warnings with the name of the zone
+- Coverage: when the minimum velocity of a station is a `min_velocity_mpm` set by the user, the warning says so
+- `compare_zone` and `velocity_limits` take `diesel` and `coal_stope` (defaults `True` and `False`, the behaviour they had)
+- Network: a warning when no branch has `fan_pressure_pa`; the airflows came out close to zero without notice
+- Fan design: the "cannot be reached" message gives the pressure at the air density of the site, and a 0 in a partial set of efficiencies says that it counts as not given
+- `ventpy fan-design --out`: pressure and power at the air density of the site, with a new column `air_density_kg_m3`; they were at the catalog density while the text report was at the site's. `--density` together with `--altitude-masl` or `--dry-bulb-temp-c` is an error
+- CLI tables: with `;` as separator the point groups thousands (`1.250,5`) and a decimal point is an error; a `.xls` file is rejected with a message to save it as `.xlsx` or CSV; an `.xlsx` that cannot be read names the file; a row shorter than the header is an error; the line numbers in errors count blank lines
+- CLI: `--out` must end in `.csv` or `.xlsx` and `--plot` in `.png`, `.svg` or `.pdf`, in a folder that exists; this is checked before the calculation, not after it
+- `ventpy coverage`: the line `TOTAL DEFICIT` is now `GLOBAL DEFICIT`, the deficit of the mine as a whole (Art. 252, lit. f); the deficit of each zone is in the warnings and in `--out`
+- Tables: the values of `zone_type` and the other enumerations ignore capitals (`stope`, `STOPE`)
+- Tables: with a fleet table, a repeated scenario key is an error; the rows with the same key were merged into one scenario
+- Charts: `plot_coverage` has a third state, "Velocity out of range", for a zone that fails on velocity with enough airflow (it was drawn as a deficit of 0); the eyebrows keep units as written (kg, m³) when they turn the text to capitals; the blasting card rounds CO and NOx up; the values of `plot_balance_by_year` no longer sit on the 100 % line; the labels of `plot_fan_design` no longer cross the curves
+- `examples/10-fan-design/run.py` prints in UTF-8 on any console (the name of the curve carries a degree sign)
+- Examples and tests use neutral identifiers (`AX-001`, `Scoop LHD`) instead of a commercial model name
+- Thermal: a warning when the margin between the inlet and the target
+  temperature is under 2 C. With a target of 28 C, air at 27.49 C gave
+  29 911 m3/min without notice.
+- Network: the default `SolverParams` are now a tolerance of 0.006 m3/min and
+  1000 iterations (they were 0.6 and 100). With the old defaults a network
+  could be reported as converged with flows up to 3.8 % off, and a loop
+  without a fan kept 0.5 m3/min.
+- The optional altitude correction of the airflow per person uses the measured
+  pressure too.
+- An altitude above 11 000 m a.s.l. is an error; the pressure used to be clipped
+  to the one at 11 000 m without notice.
+- CLI: `--standard PERU` is accepted; a repeated column and `true`/`false`
+  in a numeric cell are errors; a wrong number type gives a one-line
+  message.
+
+## [0.4.0] — 2026-12-15
+
+### Un gráfico por cada cálculo
+
+`ventpy.visualization` pasa de cuatro gráficos de demanda a uno por cada
+cálculo de la librería, pensados para pegar en un informe de Word y para
+clases. Cada valor dibujado sale de una función de VentPy: ningún gráfico
+recalcula física ni normativa. La cita al pie de cada figura sale del propio
+resultado, así que sigue la norma configurada.
+
+| Familia | Gráficos nuevos |
+|---|---|
+| Demanda | `plot_personnel_flow_vs_altitude` (escalones de las cuatro normas), `plot_diesel_flow` (caudal según la potencia y, con `altitude_masl`, con el factor corregido por altitud y el derrateo del motor), `plot_demand_sensitivity` (tornado sobre el caudal total) |
+| Criterios | `plot_blasting_flow_vs_time`, `plot_dust_flow` (supresión y sílice por norma), `plot_thermal_flow_vs_temperature` (con la zona no alcanzable por ventilación marcada), `plot_leakage`, `plot_gas_limits` |
+| Cobertura | `plot_coverage` (color según cumple, cerca del déficit, déficit o sobreventilada), `plot_station_velocities` (franja de la norma), `plot_balance_by_year` |
+| Ventilador y ducto | `plot_fan_operating_point` (curva a la densidad del sitio, sistema, zona de inestabilidad, límite y margen de stall), `plot_fan_altitude`, `plot_duct_options` (con `max_velocity_mps`, el límite de velocidad) |
+| Red | `plot_system_curves`, `plot_pressure_losses` (Pareto por ramal o fricción y choque por labor), `plot_network` (esquema con ancho según el caudal y color según velocidad, caudal o presión), `plot_pressure_profile` |
+
+- `savefig` acepta `fig`, `width_cm` y `dpi` (300 por defecto): con
+  `width_cm=16` la figura sale con 16 cm exactos, el ancho útil de una página A4.
+- Un barrido donde la librería rechaza todos los puntos deja el gráfico con
+  «Sin datos» y un aviso, no un eje vacío.
+- Nuevo ejemplo [`examples/06-graficos`](examples/06-graficos/) con los 21
+  gráficos armados sobre los casos de los ejemplos 1 a 5.
+- `visualization` pasa de un archivo a un paquete. Las importaciones de antes
+  siguen funcionando.
+
+### Correcciones en los gráficos que ya existían
+
+- El caudal por consumo de madera (`Q_Ma`) y por temperatura (`Q_Te`) del
+  Anexo 38 no aparecían en las barras, la torta ni la tabla del reporte HTML.
+  Ahora aparecen cuando son mayores que cero.
+- `plot_altitude_corrections` usaba una atmósfera propia, tomaba la densidad
+  igual a la presión y una pérdida diésel inventada. Ahora cada curva sale de
+  `calculate_pressure_kpa`, `calculate_density_ratio`,
+  `calculate_volume_correction_factor`, `calculate_diesel_derate_factor` (con
+  turbo y sin turbo) y `calculate_o2_partial_pressure_kpa`.
+- `create_dashboard` y `generate_html_report` escribían siempre «DS 024-2016-EM
+  (Peru)». Ahora nombran la norma del resultado, y con un dict no nombran
+  ninguna.
+- Los textos de las figuras, del dashboard y del reporte HTML van con tildes
+  («Comparación», «Diésel», «Térmico», «Métricas clave», «Reporte de
+  ventilación») y el caudal en m³/min.
+
+### El caudal diésel es la cifra de la norma (cambia resultados)
+
+Hasta la 0.3.1 `DieselFlowCalculator.calculate_full`, y con él el Governor,
+tomaba el mayor entre el factor por HP de la norma y el aire para diluir el
+CO y el NOx del escape a su límite de 8 h, con **todo** el NOx tomado como
+NO2. Esa dilución mandaba en las cuatro normas: para 300 HP a nivel del mar
+daba 3963 m³/min con el DS 024 (la norma pide 900) y 59 440 con el Decreto
+1886 o la NOM-023 (límite de NO2 de 0,2 ppm).
+
+- `q_diesel` es ahora siempre la cifra del factor por HP de la norma
+  (Anexo 38 del DS 024, Art. 132 del DS 132, Art. 54 del Decreto 1886,
+  numeral 8.4.4 de la NOM-023), con su corrección por altitud.
+- La dilución del CO y del NO2 se sigue calculando (`q_for_co_dilution`,
+  `q_for_nox_dilution`) como verificación de ingeniería. Si supera la cifra
+  de la norma, queda un aviso en `DieselFlowResult.warnings` y, con el prefijo
+  `Q_Eq:`, en los avisos del Governor.
+- Del NOx solo se diluye la parte emitida como NO2: 15 % por defecto, el
+  valor que recomienda el inventario de emisiones del Reino Unido para motores
+  diésel fuera de carretera sin postratamiento avanzado (NAEI, *Primary NO2
+  Emission Factors for Aviation and Other Transport Sources*, marzo de 2012).
+  Un catalizador de oxidación con platino sube esa fracción (NIOSH RI 9687):
+  el valor medido se indica en el campo nuevo
+  `DieselEquipment.no2_fraction_of_nox`.
+- Campos nuevos en `DieselFlowResult`: `no2_emission_total_g_min` y
+  `warnings`. `regulation_ref` siempre marca «Gobernante: factor HP».
+- Los ejemplos cambian: el 1 (Perú) pasa de 1923 a 520 m³/min y el 2 (Chile)
+  de 2219 a 492.
+
+La voladura no cambia: sus gases se siguen diluyendo con todo el NOx tomado
+como NO2.
+
+### Temperaturas fuera de lo físico
+
+El cálculo térmico aceptaba −300 °C o 200 °C y devolvía caudales sin sentido.
+Ahora `calculate_thermal_flow` rechaza con `ValueError` una temperatura del
+aire fuera de −60 a 60 °C, una temperatura virgen de roca fuera de −30 a
+100 °C y un objetivo mayor que 50 °C. El cálculo de densidad, que comparten la
+resistencia de Atkinson y el ventilador, valida el mismo rango del aire. Son
+rangos físicos para atrapar errores de unidades, no límites de ninguna norma.
+
+### Ejemplos de validación y de una mina completa
+
+- [`examples/07-validacion`](examples/07-validacion/): 20 resultados de VentPy
+  comparados con referencias independientes (redes en serie, en paralelo y en
+  puente resueltas con scipy sobre las leyes de Kirchhoff, ventilador de curva
+  cuadrática, atmósfera ISO 2533 y caudal diésel por HP de las cuatro normas).
+  El mayor error relativo es 1.8e-4, en la presión atmosférica a 4500 m. scipy
+  entra al extra `test`.
+- [`examples/08-mina-sintetica`](examples/08-mina-sintetica/): una mina
+  inventada a 4200 msnm, de la demanda a la cobertura por labor, con la red,
+  el ventilador principal y la comparación de las cuatro normas.
+
 ## [0.3.1] — 2026-12-15
 
 ### Los avisos de velocidad de ramal siguen la norma configurada

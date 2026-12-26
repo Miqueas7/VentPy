@@ -1,0 +1,5 @@
+scenario,name,horsepower,availability,utilization
+Ramp 4200,Truck 20 t,300,0.85,0.60
+Face N-02,Scoop 4 yd3,150,0.85,0.70
+Stope 310,Scoop 6 yd3,250,0.80,0.70
+Stope 310,Jumbo,80,0.90,0.40

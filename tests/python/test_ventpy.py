@@ -117,6 +117,30 @@ class TestDieselFlow:
         result = ventpy.calculate_diesel_flow(fleet, default_config)
         assert result.q_diesel == 0.0
 
+    def test_governor_usa_la_norma_y_avisa_no2(self):
+        # México, 300 HP a nivel del mar: norma 300 × 2,13 = 639 m³/min;
+        # diluir el NO2 (15 % del NOx) a 0,2 ppm pide ≈ 8916 m³/min.
+        entrada = ventpy.VentilationInput()
+        entrada.zone_type = ventpy.ZoneType.GeneralMine
+        entrada.num_workers = 1
+        flota = ventpy.DieselFleet()
+        flota.add_equipment("EQ", 300.0, 1.0, 1.0)
+        entrada.diesel_fleet = flota
+        cfg = ventpy.RegulatoryConfig.for_standard(ventpy.RegulatoryStandard.NOM023_Mexico)
+        r = ventpy.VentilationGovernor(cfg).calculate_total_demand(entrada)
+        assert r.diesel.q_diesel == 639.0
+        assert r.diesel.q_for_nox_dilution == pytest.approx(8916.0, abs=0.5)
+        assert any(w.startswith("Q_Eq: Diluting exhaust NO2") for w in r.warnings)
+        assert r.diesel.warnings and "0.2 ppm" in r.diesel.warnings[0]
+
+    def test_fraccion_no2_por_equipo(self):
+        eq = ventpy.DieselEquipment()
+        eq.name = "EQ"
+        eq.horsepower = 300.0
+        eq.no2_fraction_of_nox = 1.5
+        with pytest.raises(ValueError):
+            ventpy.DieselFleet().add_equipment(eq)
+
     def test_invalid_hp_raises(self):
         fleet = ventpy.DieselFleet()
         with pytest.raises(ValueError):
@@ -163,7 +187,7 @@ class TestBlastingFlow:
         # 50 kg * 10 L/kg / (3e-6 * 30 min) / 1000 * 1.2 = 6666.67 -> 6667
         assert result.target_nox_ppm == 3.0
         assert result.q_blasting == 6667.0
-        assert result.governing_criterion == "dilucion NOx"
+        assert result.governing_criterion == "NOx dilution"
         # gas_volume_per_kg only sets the reported gas volume: 50 * 0.04
         assert result.total_gas_volume_m3 == 2.0
 
@@ -176,13 +200,13 @@ class TestBlastingFlow:
         result = ventpy.calculate_blasting_flow(params, default_config)
 
         assert result.q_blasting == 8000.0
-        assert result.governing_criterion == "dilucion NOx"
+        assert result.governing_criterion == "NOx dilution"
 
-    def test_zero_dilution_time_raises(self, default_config):
+    def test_negative_dilution_time_raises(self, default_config):
         params = ventpy.BlastingParams()
         params.explosive_kg = 50.0
         params.gas_volume_per_kg = 0.04
-        params.dilution_time_min = 0.0
+        params.dilution_time_min = -1.0
         params.face_area_m2 = 12.0
         params.face_length_m = 200.0
 
@@ -325,7 +349,7 @@ class TestGovernor:
         inp.altitude_masl = 4200.0
 
         fleet = ventpy.DieselFleet()
-        fleet.add_equipment("Scoop ST7", 150.0, 0.85, 0.70)
+        fleet.add_equipment("Scoop LHD", 150.0, 0.85, 0.70)
         inp.diesel_fleet = fleet
 
         params = ventpy.BlastingParams()
@@ -339,9 +363,11 @@ class TestGovernor:
         result = governor.calculate_total_demand(inp)
 
         # Blasting governs: NOx dilution of a 50 kg ANFO round at 4200 masl to
-        # 3 ppm (11251 m3/min) exceeds the diesel requirement (1672 m3/min,
-        # NOx to 3 ppm with simultaneity 1.0). See test_governor.cpp.
-        assert result.q_diesel_m3min == 1672.0
+        # 3 ppm (11251 m3/min) exceeds personnel + diesel (15 x 6 = 90, plus
+        # 150 HP x 0.85 x 0.70 x 3 = 267.75 -> 268, the Anexo 38 HP factor
+        # with no altitude correction). See test_governor.cpp.
+        assert result.q_personnel_m3min == 90.0
+        assert result.q_diesel_m3min == 268.0
         assert result.q_blasting_m3min == 11251.0
         assert result.governing_factor == "blasting (Q_Exp)"
         assert result.q_total_m3min > 0
@@ -555,10 +581,15 @@ class TestVisualization:
         """Test getting display labels."""
         from ventpy import visualization as viz
 
-        labels = viz.get_flow_labels()
+        labels = viz.get_flow_labels(lang='es')
         assert 'Personal' in labels['personnel']
-        assert 'Diesel' in labels['diesel']
+        assert 'Diésel' in labels['diesel']
         assert 'Voladura' in labels['blasting']
+
+        english = viz.get_flow_labels()
+        assert 'Personnel' in english['personnel']
+        assert 'Diesel' in english['diesel']
+        assert 'Blasting' in english['blasting']
 
     def test_style_class(self):
         """Test VentPyStyle configuration."""
@@ -641,4 +672,24 @@ class TestVisualization:
         assert '<!DOCTYPE html>' in html
         assert 'VentPy' in html
         assert '45.0' in html or '45' in html  # Personnel flow
-        assert 'DS 024' in html
+        assert 'Normativa' not in html  # un dict no trae norma: no se inventa una
+
+
+def test_html_report_escapes_the_title_and_has_no_fake_percentages():
+    from ventpy import visualization as viz
+
+    html = viz.generate_html_report({'q_personnel_m3min': 60.0, 'q_governing_m3min': 0.0,
+                                     'q_total_m3min': 60.0},
+                                    title="<script>x</script>", include_charts=False)
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "6000.0%" not in html
+
+
+def test_python_m_ventpy_runs_the_cli():
+    import subprocess
+    import sys
+    import os
+
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+    r = subprocess.run([sys.executable, "-m", "ventpy", "--help"], capture_output=True, env=env)
+    assert r.returncode == 0 and b"gas-limits" in r.stdout
