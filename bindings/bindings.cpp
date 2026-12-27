@@ -919,7 +919,17 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("hours_day", &DustMeasurement::hours_day)
         .def_rw("hours_week", &DustMeasurement::hours_week)
         .def_rw("altitude_masl", &DustMeasurement::altitude_masl,
-                "Chile only: Fa above 1000 masl (DS 594, Art. 63)");
+                "Chile only: Fa above 1000 masl (DS 594, Art. 63)")
+        .def_rw("anthracite", &DustMeasurement::anthracite,
+                "Coal standards: anthracite (0.4 mg/m3) instead of bituminous (0.9 mg/m3)")
+        .def_rw("silica_type", &DustMeasurement::silica_type,
+                "Form of the crystalline silica (SilicaType, default Quartz)");
+
+    nb::enum_<SilicaType>(m, "SilicaType", "Form of the respirable crystalline silica.")
+        .value("Quartz", SilicaType::Quartz)
+        .value("Cristobalite", SilicaType::Cristobalite)
+        .value("Tridymite", SilicaType::Tridymite)
+        .value("Tripoli", SilicaType::Tripoli);
 
     nb::class_<HeatInput>(m, "HeatInput", "Heat stress measurement.")
         .def(nb::init<>())
@@ -969,7 +979,8 @@ NB_MODULE(_ventpy_core, m) {
                 "Emergency pipe to the face [m] (Mexico)");
 
     m.def("altitude_factor_chile", &altitude_factor_chile, nb::arg("pressure_mmhg"),
-          "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760.");
+          "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760,\n"
+          "rounded to two decimals.");
 
     m.def("gas_limits", &gas_limits, nb::arg("standard"),
           nb::rv_policy::reference,
@@ -1130,9 +1141,9 @@ NB_MODULE(_ventpy_core, m) {
                 "the zone is gassy and the airflow per person doubles (Art. 259 a);\n"
                 "with colombia-coal and mexico-coal, above 1.0% it only warns")
         .def_rw("diesel_exhaust_co_ppm", &VentilationInput::diesel_exhaust_co_ppm,
-                "CO in the diesel exhaust [ppm]: with colombia-coal it sets the factor\n"
-                "per HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 if <= 800 ppm, 6 if\n"
-                "<= 1200 ppm)")
+                "CO in the diesel exhaust [ppm]: with colombia and colombia-coal it\n"
+                "sets the factor per HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 if\n"
+                "<= 800 ppm, 6 if <= 1200 ppm); ignored with other standards")
         .def_rw("coal_airway", &VentilationInput::coal_airway,
                 "Coal airway for the minimum velocity of Decreto 1886 de 2015, Art. 56")
         .def_rw("simultaneity_factor", &VentilationInput::simultaneity_factor,

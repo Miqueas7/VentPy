@@ -201,6 +201,7 @@ from ventpy._ventpy_core import (
     WorkingKind,
     AuxVentilationInput,
     DustMeasurement,
+    SilicaType,
     HeatInput,
 )
 from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
@@ -362,6 +363,7 @@ __all__ = [
     "WorkingKind",
     "AuxVentilationInput",
     "DustMeasurement",
+    "SilicaType",
     "HeatInput",
     "dilution_target_ppm",
 

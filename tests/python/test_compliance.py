@@ -186,10 +186,11 @@ def test_polvo():
 
 
 def test_metano():
-    assert st(C.methane(M.Face, 1.0, False, cfg("colombia-coal"))) == {"ch4": S.Compliant}
+    assert st(C.methane(M.Face, 0.99, False, cfg("colombia-coal"))) == {"ch4": S.Compliant}
+    assert st(C.methane(M.Face, 1.0, False, cfg("colombia-coal"))) == {"ch4": S.NonCompliant}   # «a partir de»
     assert st(C.methane(M.StopeReturn, 1.6, False, cfg("colombia-coal"))) == {"ch4": S.NonCompliant}
     assert st(C.methane(M.Face, 0.5, True, cfg("colombia-coal"))) == {"ch4": S.NonCompliant}  # Art. 162
-    assert st(C.methane(M.MainReturn, 1.5, False, cfg("mexico-coal"))) == {"ch4": S.Compliant}
+    assert st(C.methane(M.MainReturn, 1.5, False, cfg("mexico-coal"))) == {"ch4": S.NonCompliant}   # «se alcance»
     assert st(C.methane(M.Face, 0.5, True, cfg("mexico-coal"))) == {"ch4": S.Compliant}
     g = C.methane(M.Face, 0.6, False, cfg("peru-coal"))[0]
     assert g.status == S.NotRegulated and "gassy" in g.notes
@@ -231,3 +232,41 @@ def test_calor():
                   cfg("colombia"))[0].status == S.NonCompliant            # te 29.6 -> 4 h
     assert C.heat(H(wet_bulb_c=25, globe_c=35), cfg("chile"))[0].status == S.InsufficientData
     assert C.heat(H(workload=WL.Light), cfg("mexico"))[0].status == S.InsufficientData
+
+
+# ---------------------------------------------------------------- auditoría normativa
+def test_polvo_de_carbon():
+    pe = {c.check: c for c in C.dust(D(respirable_mgm3=1.0), cfg("peru-coal"))}
+    assert pe["respirable"].limit == 0.9 and pe["respirable"].status == S.NonCompliant
+    assert "bituminous" in pe["respirable"].notes
+    assert "fraction not stated" in pe["respirable"].citation
+    an = {c.check: c for c in C.dust(D(respirable_mgm3=0.5, anthracite=True), cfg("mexico-coal"))}
+    assert an["respirable"].limit == 0.4 and "143" in an["respirable"].citation
+
+
+def test_silice_por_tipo():
+    ST = ventpy.SilicaType
+    c = C.dust(D(silica_mgm3=0.05, silica_type=ST.Cristobalite), cfg("chile"))[0]
+    assert c.limit == pytest.approx(0.04) and c.status == S.NonCompliant
+    t = C.dust(D(silica_mgm3=0.08, silica_type=ST.Tripoli), cfg("peru"))[0]
+    assert t.limit == 0.1 and t.status == S.Compliant and "row 50" in t.citation
+    assert C.dust(D(silica_mgm3=0.02, silica_type=ST.Tripoli), cfg("mexico"))[0].limit == 0.025
+
+
+def test_metano_chile_antes_de_tronar():
+    c = C.methane(M.Face, 1.6, True, cfg("chile"))[0]
+    assert c.limit == 1.5 and c.status == S.NonCompliant and "285" in c.citation
+
+
+def test_aforo_semanal_nom032():
+    c = C.survey_interval(ventpy.SurveyKind.General, None, 8.0, None, cfg("mexico-coal"))[0]
+    assert c.status == S.NonCompliant and "8.1.11.1" in c.citation
+
+
+def test_citas_corregidas():
+    aux = mk(ventpy.AuxVentilationInput, single_access=True, advance_m=12.0,
+             has_auxiliary_fan=False)
+    assert "Art. 55" in C.auxiliary_ventilation(aux, cfg("colombia"))[0].citation
+    r = C.reentry(10.0, True, ventpy.Initiation.Other, True, None, cfg("colombia"))[0]
+    assert "944" in r.citation
+    assert "7.10" in C.methane(M.Face, 0.4, True, cfg("mexico-coal"))[0].citation

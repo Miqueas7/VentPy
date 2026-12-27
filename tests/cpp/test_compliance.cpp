@@ -60,7 +60,7 @@ TEST(Compliance, PolvoMetanoVelocidadCalor) {
     const auto cc = RegulatoryConfig::colombia_coal();
     EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::Face, 0.5, true, cc)[0].status,
               S::NonCompliant);   // Art. 162: «menos de 0,5 %»
-    EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::StopeReturn, 1.5, false, cc)[0].status,
+    EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::StopeReturn, 1.4, false, cc)[0].status,
               S::Compliant);
     EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::Face, 0.6, false,
                                             RegulatoryConfig::peru())[0].status,
@@ -77,4 +77,23 @@ TEST(Compliance, PolvoMetanoVelocidadCalor) {
     const auto ch = ComplianceCalculator::heat(h, RegulatoryConfig::chile());
     EXPECT_NEAR(ch[0].measured, 28.0, 1e-9);
     EXPECT_EQ(ch[0].status, S::NonCompliant);   // 26,7 C
+}
+
+TEST(Compliance, AuditoriaNormativa) {
+    DustMeasurement d;
+    d.respirable_mgm3 = 1.0;
+    const auto pe = ComplianceCalculator::dust(d, RegulatoryConfig::peru_coal());
+    EXPECT_DOUBLE_EQ(pe[0].limit, 0.9);          // polvo de carbón bituminoso
+    EXPECT_EQ(pe[0].status, S::NonCompliant);
+    d.respirable_mgm3.reset();
+    d.silica_mgm3 = 0.08;
+    d.silica_type = SilicaType::Tripoli;
+    EXPECT_DOUBLE_EQ(ComplianceCalculator::dust(d, RegulatoryConfig::peru())[0].limit, 0.1);
+    const auto cl = ComplianceCalculator::methane(MethaneSite::Face, 1.6, true,
+                                                  RegulatoryConfig::chile());
+    EXPECT_DOUBLE_EQ(cl[0].limit, 1.5);          // DS 132, Art. 285
+    EXPECT_EQ(cl[0].status, S::NonCompliant);
+    EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::Face, 1.0, false,
+                                            RegulatoryConfig::colombia_coal())[0].status,
+              S::NonCompliant);                  // «a partir de» 1,0 %
 }

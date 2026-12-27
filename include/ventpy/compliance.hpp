@@ -71,6 +71,9 @@ struct AuxVentilationInput {
     std::optional<double> emergency_pipe_to_face_m;  ///< Tubería de emergencia (México)
 };
 
+/// Forma de la sílice cristalina respirable (cambia el límite).
+enum class SilicaType { Quartz, Cristobalite, Tridymite, Tripoli };
+
 /// Medición de polvo [mg/m³] con su jornada. NaN o vacío = no se midió.
 struct DustMeasurement {
     std::optional<double> inhalable_mgm3;
@@ -79,6 +82,8 @@ struct DustMeasurement {
     double hours_day = 8.0;
     std::optional<double> hours_week;
     double altitude_masl = 0.0;   ///< Solo Chile: Fa sobre 1.000 msnm (DS 594, Art. 63)
+    bool anthracite = false;      ///< Carbón: antracita (0,4) en vez de bituminoso (0,9)
+    SilicaType silica_type = SilicaType::Quartz;
 };
 
 /// Medición de carga térmica.
@@ -281,6 +286,11 @@ public:
             return {detail::check_max(topic, check, days_elapsed, 7.0, "days", false,
                 "Decreto 1886 de 2015, Art. 57 (weekly airflow measurement)")};
         }
+        if (s == RegulatoryStandard::NOM032_Mexico) {
+            return {detail::check_max(topic, check, days_elapsed, 7.0, "days", false,
+                "NOM-032-STPS-2008, numeral 8.1.11.1 (airflow measured at least once a "
+                "week)")};
+        }
         return {detail::not_regulated(topic, check, months_elapsed, "months",
             regulation_name(config) + " sets no survey interval")};
     }
@@ -334,7 +344,8 @@ public:
             case RegulatoryStandard::DS024_Peru:
                 out.push_back(misfire
                     ? detail::check_min(topic, "wait_time", minutes_since_blast, 30.0, "min",
-                        "DS 024-2016-EM, Art. 237 lit. h (30 min after a misfire)")
+                        "DS 024-2016-EM, Art. 237 lit. h (30 min after a misfire in "
+                        "non-electric blasting)")
                     : detail::not_regulated(topic, "wait_time", minutes_since_blast, "min",
                         "DS 024-2016-EM, Art. 240 fixes no waiting time: re-entry only "
                         "with gases and dust below Anexo 15"));
@@ -357,7 +368,8 @@ public:
             case RegulatoryStandard::D1886_Colombia:
                 out.push_back(misfire
                     ? detail::check_min(topic, "wait_time", minutes_since_blast, 30.0, "min",
-                        "Decreto 1886 de 2015, Art. 158 (30 min after a misfire)")
+                        "Decreto 1886 de 2015, Art. 158, as amended by Decreto 944 de 2022, "
+                        "Art. 17 (30 min after a misfire)")
                     : detail::check_min(topic, "wait_time", minutes_since_blast, 15.0, "min",
                         "Decreto 1886 de 2015, Art. 157 (re-entry no earlier than 15 min)"));
                 out.push_back(detail::check_required(topic, "gases", gases_below_limits,
@@ -530,8 +542,9 @@ public:
                       "single-access workings advanced more than 60 m)";
             } else if (s == RegulatoryStandard::D1886_Colombia) {
                 threshold = 10.0;
-                ref = "Decreto 1886 de 2015, Art. 61 num. 4 (auxiliary ventilation in "
-                      "blind faces of more than 10 m)";
+                ref = "Decreto 1886 de 2015, Art. 55 (ventilation by diffusion is "
+                      "prohibited beyond 10 m: auxiliary ventilation in longer blind faces; "
+                      "Art. 61 num. 4 for Category III)";
             }
             if (!threshold) {
                 out.push_back(detail::not_regulated(topic, req, in.advance_m, "m",
@@ -542,7 +555,10 @@ public:
                     "give single_access and advance_m"));
             } else if (!*in.single_access || *in.advance_m <= *threshold) {
                 ComplianceCheck c = detail::check_required(topic, req, true, ref,
-                    "not required by the standard at this advance");
+                    s == RegulatoryStandard::DS024_Peru
+                        ? "not required at this advance unless environmental conditions "
+                          "require it (Art. 246 lit. f)"
+                        : "not required by the standard at this advance");
                 c.measured = *in.advance_m;
                 c.limit = *threshold;
                 c.unit = "m";
@@ -572,7 +588,7 @@ public:
                           "development and preparation, not in stopes"
                     : s == RegulatoryStandard::D1886_Colombia
                         ? "Decreto 1886 de 2015 fixes no duct distance to the face (Art. "
-                          "55 asks for diffusion within 10 m)"
+                          "55 tolerates diffusion only up to 10 m)"
                         : "NOM-032-STPS-2008, numeral 8.1.10.18, fixes no duct distance "
                           "to the face"));
             }
@@ -647,10 +663,15 @@ public:
                     note));
             }
             if (in.silica_mgm3) {
+                // DS 594, Art. 66: cuarzo y tierra de trípoli 0,08; cristobalita y tridimita 0,04.
+                const bool half = in.silica_type == SilicaType::Cristobalite ||
+                                  in.silica_type == SilicaType::Tridymite;
                 out.push_back(detail::check_max(topic, "silica", in.silica_mgm3,
-                    0.08 * f * fa, "mg/m3", false,
-                    "DS 594, Art. 66 (respirable crystalline silica 0.08 mg/m3, corrected "
-                    "by Fj and Fa)", note));
+                    (half ? 0.04 : 0.08) * f * fa, "mg/m3", false,
+                    half ? "DS 594, Art. 66 (respirable cristobalite or tridymite 0.04 mg/m3, "
+                           "corrected by Fj and Fa)"
+                         : "DS 594, Art. 66 (respirable quartz or tripoli earth 0.08 mg/m3, "
+                           "corrected by Fj and Fa)", note));
             }
             return out;
         }
@@ -662,21 +683,40 @@ public:
         const std::string resp_ref = mx
             ? "NOM-010-STPS-2014, Tabla I.1, fila 609 (respirable dust 3 mg/m3)"
             : "DS 024-2016-EM, Art. 111 (respirable dust 3 mg/m3)";
+        const bool tripoli = in.silica_type == SilicaType::Tripoli;
         const std::string sil_ref = mx
-            ? "NOM-010-STPS-2014, Tabla I.1, fila 668 (respirable crystalline silica "
-              "0.025 mg/m3)"
-            : "DS 024-2016-EM, Anexo 15 (respirable crystalline silica 0.05 mg/m3)";
+            ? "NOM-010-STPS-2014, Tabla I.1, filas 668 to 670 (respirable crystalline "
+              "silica: quartz, cristobalite and tripoli 0.025 mg/m3)"
+            : tripoli
+                ? "DS 024-2016-EM, Anexo 15, row 50 (respirable crystalline silica, tripoli, "
+                  "0.1 mg/m3 TWA)"
+                : "DS 024-2016-EM, Anexo 15, rows 47 to 49 (respirable cristobalite, quartz "
+                  "and tridymite 0.05 mg/m3)";
         if (in.inhalable_mgm3 || !any) {
             out.push_back(detail::check_max(topic, "inhalable", in.inhalable_mgm3, 10.0 * f,
                 "mg/m3", false, inh_ref, shift_note));
         }
-        if (in.respirable_mgm3) {
+        if (in.respirable_mgm3 && config.coal()) {
+            // Polvo de carbón: el límite propio de la tabla, no el de polvo respirable general.
+            const double lim = in.anthracite ? 0.4 : 0.9;
+            const std::string ref = mx
+                ? "NOM-010-STPS-2014, Tabla I.1, filas 143 and 144 (respirable coal dust: "
+                  "anthracite 0.4 mg/m3, bituminous or lignite 0.9 mg/m3)"
+                : "DS 024-2016-EM, Anexo 15, rows 42 and 43 (coal dust: anthracite 0.4 mg/m3, "
+                  "bituminous 0.9 mg/m3 TWA; fraction not stated, evaluated as respirable)";
+            std::string note = in.anthracite ? shift_note
+                : "bituminous coal assumed: set anthracite for 0.4 mg/m3";
+            if (!in.anthracite && !shift_note.empty()) note += "; " + shift_note;
+            out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3, lim * f,
+                "mg/m3", false, ref, note));
+        } else if (in.respirable_mgm3) {
             out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3, 3.0 * f,
                 "mg/m3", false, resp_ref, shift_note));
         }
         if (in.silica_mgm3) {
             out.push_back(detail::check_max(topic, "silica", in.silica_mgm3,
-                *silica_limit_mg_m3(s) * f, "mg/m3", false, sil_ref, shift_note));
+                (tripoli && !mx ? 0.1 : *silica_limit_mg_m3(s)) * f, "mg/m3", false, sil_ref,
+                shift_note));
         }
         return out;
     }
@@ -707,17 +747,26 @@ public:
                 "DS 024-2016-EM, Art. 259 (more than 0.5% classifies the zone as gassy; "
                 "no stop limit)", note)};
         }
+        if (before_blasting && s == RegulatoryStandard::DS132_Chile) {
+            return {detail::check_max(topic, "ch4", ch4_percent, 1.5, "%", false,
+                "DS 132, Art. 285 (blasting only if methane does not exceed 1.5%)")};
+        }
         if (before_blasting && (s == RegulatoryStandard::D1886_Colombia ||
                                 s == RegulatoryStandard::NOM032_Mexico)) {
             const bool co = s == RegulatoryStandard::D1886_Colombia;
             return {detail::check_max(topic, "ch4", ch4_percent, 0.5, "%", co,
                 co ? "Decreto 1886 de 2015, Art. 162 (blasting only with less than 0.5% "
                      "methane)"
-                   : "NOM-032-STPS-2008, numeral 8.1.4 (blasting with up to 0.5% "
-                     "methane)")};
+                   : "NOM-032-STPS-2008, numeral 7.10 a) (blasting with up to 0.5% "
+                     "methane at the faces)")};
         }
         const auto [lim, ref] = MethaneCalculator::limit(site, config);
-        return {detail::check_max(topic, "ch4", ch4_percent, lim, "%", false, ref)};
+        // Colombia («a partir de las cuales») y México («se alcance»): el límite mismo ya
+        // obliga a parar, así que se compara con «<». Chile («no supere»): «<=».
+        const bool strict = s != RegulatoryStandard::DS132_Chile;
+        return {detail::check_max(topic, "ch4", ch4_percent, lim, "%", strict, ref,
+            strict ? "reaching the limit already requires stopping work: compared with <"
+                   : "")};
     }
 
     /// Velocidad del aire [m/s → m/min] contra la mínima y la máxima de la

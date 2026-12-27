@@ -22,7 +22,7 @@ the CLI (`--standard peru-coal|colombia-coal|mexico-coal`):
   methane of the return every hour (Art. 259 b).
 - `RegulatoryConfig.colombia_coal()`: with `diesel_exhaust_co_ppm` at or below
   800 ppm the diesel factor is 4 m3/min per HP (Decreto 1886 de 2015, Art. 54
-  par. 2 num. 2); above 1200 ppm the decree fixes no factor, 6 is used and a
+  par. 2 num. 2), also under `colombia()`; above 1200 ppm the decree fixes no factor, 6 is used and a
   warning says so. The new `coal_airway` (`CoalAirway`: `Trolley`, `Production`,
   `AuxCoal`, `AuxUp`, `AuxDown`, `AuxRock`) sets the minimum velocity of
   Art. 56, in the demand and in the coverage; without it a warning says no
@@ -70,6 +70,13 @@ the `ComplianceStatus`, the margin, the citation and notes: `air_balance`,
 and `heat`. Where the standard fixes no value the status is `not_regulated`
 and the citation says so; an empty cell is `insufficient_data`, never a pass.
 
+- Each limit comes from the standard's own table: respirable coal dust
+  0.9 mg/m3, or 0.4 mg/m3 with `anthracite=True` (`peru-coal`, `mexico-coal`);
+  crystalline silica by `SilicaType` (`Quartz`, `Cristobalite`, `Tridymite`,
+  `Tripoli`); methane before blasting 1.5 % in Chile (DS 132, Art. 285); under
+  `colombia-coal` and `mexico-coal` the methane limit is the value at which
+  work stops, so reaching it is `non_compliant`; NOM-032-STPS-2008 surveys
+  every 7 days (8.1.11.1).
 - `tables.compliance_table(rows, standard="peru", as_of=None)`: one row per
   measurement in, one row per check out (`id`, `topic`, `check`, `measured`,
   `limit`, `unit`, `comparison`, `status`, `margin`, `citation`, `notes`). A
