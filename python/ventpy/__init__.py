@@ -184,10 +184,14 @@ from ventpy._ventpy_core import (
     # Constants submodule
     constants,
 
-    # Exposure limits by shift
+    # Exposure limits by shift and heat stress
     ShiftFactor,
+    Workload,
+    HeatIndexResult,
+    HeatLimitResult,
 )
-from ventpy._norms import shift_factor, altitude_factor_chile
+from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
+                           heat_limit, workload_from_metabolic_chile)
 
 # Submodules loaded on first use (visualization needs matplotlib)
 def __getattr__(name):
@@ -329,6 +333,12 @@ __all__ = [
     "ShiftFactor",
     "shift_factor",
     "altitude_factor_chile",
+    "Workload",
+    "HeatIndexResult",
+    "HeatLimitResult",
+    "heat_index",
+    "heat_limit",
+    "workload_from_metabolic_chile",
     "dilution_target_ppm",
 
     # Utility functions

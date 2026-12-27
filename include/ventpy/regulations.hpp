@@ -507,7 +507,8 @@ enum class RegulatoryTopic {
                    "available DT)";
         case RegulatoryTopic::ThermalStressReferral:
             return "NOM-032-STPS-2008, numeral 5.32 -> NOM-015-STPS-2001, "
-                   "wet-bulb globe temperature (WBGT) index";
+                   "wet-bulb globe temperature (WBGT) index (evaluate with "
+                   "heat_index and heat_limit)";
         case RegulatoryTopic::AirVelocityLimits:
             return "NOM-032-STPS-2008, numeral 8.1.10.2 (minimum 0.5 m/s = 30 "
                    "m/min and maximum 8.0 m/s = 480 m/min, except in vertical "
@@ -743,11 +744,16 @@ enum class RegulatoryTopic {
 
         case RegulatoryTopic::ThermalStressReferral:
             return cita(
-                "DS 024-2016-EM, Art. 104 + Anexo 13",
-                "DS 132, Art. 143 -> DS 594, Arts. 96 to 98 (WBGT index)",
+                "DS 024-2016-EM, Art. 104 + Anexo 13 and Guía N.º 2 (WBGT limit "
+                  "value and action level; evaluate with heat_index and "
+                  "heat_limit)",
+                "DS 132, Art. 143 -> DS 594, Arts. 96 to 98 (WBGT index; evaluate "
+                  "with heat_index and heat_limit)",
                 "Decreto 1886 de 2015, Arts. 217 and 218: effective temperature"
-                  " and permitted exposure times",
-                "NOM-015-STPS-2001, wet-bulb globe temperature (WBGT) index");
+                  " and permitted exposure times (evaluate with heat_index and "
+                  "heat_limit)",
+                "NOM-015-STPS-2001, wet-bulb globe temperature (WBGT) index "
+                  "(evaluate with heat_index and heat_limit)");
 
         case RegulatoryTopic::AirVelocityLimits:
             return cita(

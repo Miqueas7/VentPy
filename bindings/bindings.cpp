@@ -28,6 +28,7 @@
 #include "ventpy/trend.hpp"
 #include "ventpy/methane.hpp"
 #include "ventpy/exposure.hpp"
+#include "ventpy/heat_stress.hpp"
 #include "ventpy/energy.hpp"
 #include "ventpy/gas_forecast.hpp"
 
@@ -798,6 +799,39 @@ NB_MODULE(_ventpy_core, m) {
           nb::arg("brief_scala") = false,
           "Factor that corrects an 8 h TWA limit for the real shift.\n"
           "Raises ValueError outside the hours the standard covers.");
+
+    nb::enum_<Workload>(m, "Workload", "Workload (metabolic regime) of a heat stress table.")
+        .value("Light", Workload::Light).value("Moderate", Workload::Moderate)
+        .value("Heavy", Workload::Heavy).value("VeryHeavy", Workload::VeryHeavy);
+
+    nb::class_<HeatIndexResult>(m, "HeatIndexResult", "Heat stress index of a measurement.")
+        .def_ro("index_c", &HeatIndexResult::index_c, "WBGT or effective temperature [C]")
+        .def_ro("index_name", &HeatIndexResult::index_name, "wbgt or effective_temperature")
+        .def_ro("citation", &HeatIndexResult::citation, "Regulatory citation");
+
+    nb::class_<HeatLimitResult>(m, "HeatLimitResult",
+        "Heat stress limit; NaN where the standard does not give it.")
+        .def_ro("limit_c", &HeatLimitResult::limit_c, "Limit value [C]")
+        .def_ro("action_level_c", &HeatLimitResult::action_level_c, "Action level [C] (Peru)")
+        .def_ro("max_hours", &HeatLimitResult::max_hours, "Stay time [h] (Colombia)")
+        .def_ro("allowed", &HeatLimitResult::allowed,
+                "False if the table does not allow this workload in this regime")
+        .def_ro("citation", &HeatLimitResult::citation, "Regulatory citation")
+        .def_ro("notes", &HeatLimitResult::notes, "Engineering criteria applied");
+
+    m.def("heat_index", &heat_index, nb::arg("standard"), nb::arg("wet_bulb_c"),
+          nb::arg("globe_c") = nb::none(), nb::arg("dry_bulb_c") = nb::none(),
+          nb::arg("air_velocity_ms") = nb::none(), nb::arg("solar") = false,
+          "Heat stress index: WBGT (Chile, Mexico, Peru) or effective temperature (Colombia).");
+
+    m.def("heat_limit", &heat_limit, nb::arg("standard"), nb::arg("workload"),
+          nb::arg("work_fraction") = 1.0, nb::arg("index_c") = nb::none(),
+          "Heat stress limit for a workload and a work fraction of the cycle.");
+
+    m.def("workload_from_metabolic_chile", &workload_from_metabolic_chile,
+          nb::arg("kcal_h"),
+          "Chilean workload by metabolic rate (DS 594, Art. 96): < 375 light, 375 to 450\n"
+          "moderate, > 450 kcal/h heavy.");
 
     m.def("altitude_factor_chile", &altitude_factor_chile, nb::arg("pressure_mmhg"),
           "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760.");
