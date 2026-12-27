@@ -49,3 +49,4 @@ Thumbs.db
 
 # Salida del ejemplo de graficos (las figuras del README van en img/)
 examples/06-charts/output/
+examples/11-compliance/output/

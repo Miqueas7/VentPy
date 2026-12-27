@@ -1,0 +1,14 @@
+id,topic,q_in_m3min,q_out_m3min,survey,last_survey,months_elapsed,days_elapsed,production_tpm,fan_q_m3min,has_control_panel,minutes_since_blast,gases_below_limits,initiation,misfire,no_smoke,co_ppm,no2_ppm,nox_ppm,so2_ppm,aldehydes_ppm,formaldehyde_ppm,single_access,advance_m,has_auxiliary_fan,duct_to_face_m,working,emergency_pipe_to_face_m,inhalable_mgm3,respirable_mgm3,silica_mgm3,hours_day,hours_week,altitude_masl,site,ch4_percent,before_blasting,velocity_ms,coal_airway,zone_type,diesel,blasting_agents,wet_bulb_c,globe_c,dry_bulb_c,air_velocity_ms,metabolic_kcalh,exposure_hours,solar,workload,work_fraction
+B-01,air_balance,5200,5000,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+S-01,survey_interval,,,general,03/16/2026,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+S-02,survey_interval,,,inlet_outlet,10/01/2026,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+F-01,main_fan_panel,,,,,,,,4200,true,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+R-01,reentry,,,,,,,,,,45,true,other,false,true,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+R-02,reentry,,,,,,,,,,20,,other,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+E-01,diesel_exhaust,,,,,,,,,,,,,,,650,45,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+A-01,diesel_ambient,,,,,,,,,,,,,,,18,2.5,,,,0.2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+X-01,auxiliary_ventilation,,,,,,,,,,,,,,,,,,,,,true,85,true,25,development,,,,,,,,,,,,,,,,,,,,,,,,
+D-01,dust,,,,,,,,,,,,,,,,,,,,,,,,,,,8.0,2.4,,8,48,4200,,,,,,,,,,,,,,,,,
+M-01,methane,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,face,0.4,false,,,,,,,,,,,,,,
+V-01,air_velocity,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,0.18,,DevelopmentFace,true,,,,,,,,,,
+H-01,heat,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,24.0,27.5,29.0,1.0,,,false,moderate,0.75

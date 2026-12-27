@@ -4,8 +4,8 @@
 
 ## Qué hace
 
-Arma los 27 gráficos de `ventpy.visualization` con los casos de los ejemplos
-1 a 5, 9 y 10 (frente con 15 trabajadores a 4200 msnm, levantamiento de
+Arma los 28 gráficos de `ventpy.visualization` con los casos de los ejemplos
+1 a 5, 9, 10 y 11 (frente con 15 trabajadores a 4200 msnm, levantamiento de
 cobertura, red con el ventilador AX-001, selección de ducto y diseño de
 ventilador) y otros casos sintéticos (disparo de 100 kg, polvo con 5 % de
 sílice, labor caliente a 400 m de profundidad). Cada figura mide 16 cm de
@@ -52,6 +52,7 @@ operación del ejemplo 4 (2797 m³/min) y el diámetro del ejemplo 5 (1.22 m).
 | 25 | `plot_methane_by_year` | Caudal para diluir el metano por año y zona, frente al caudal suministrado |
 | 26 | `plot_energy_by_year` | Energía de ventilación por año, apilada por ventilador, con el total con variador de frecuencia donde aplica |
 | 27 | `plot_gas_forecast` | Pronóstico a corto plazo de lecturas de gas, en % del límite, con su banda de predicción (no es un sistema de alarma) |
+| 28 | `plot_compliance` | Margen de cada comprobación normativa frente a su límite, con las no reguladas y las que no tienen dato |
 
 ![Red de ventilación](img/18_network.png)
 ![Punto de operación del ventilador](img/15_fan.png)

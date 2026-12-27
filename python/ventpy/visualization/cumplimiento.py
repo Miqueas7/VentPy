@@ -20,11 +20,16 @@ def _rotulo_sin_barra(fila, lang: str) -> str:
               "non_compliant": "compliance.not_met"}[fila["status"]], lang)
 
 
+def _margen_rotulos(largo: int, k: float, ancho: float) -> float:
+    """Room on the left for the row labels [in]: about 0.05 in per character at 6.2 pt."""
+    return min(max(1.2, 0.25 + 0.052 * k * largo), 0.5 * ancho)
+
+
 def plot_compliance(
     table: Any,
     title: Optional[str] = None,
     style: VentPyStyle = DEFAULT_STYLE,
-    figsize: Tuple[float, float] = (12, 8),
+    figsize: Optional[Tuple[float, float]] = None,
     *,
     lang: str = "en",
     cite: Optional[str] = None,
@@ -37,6 +42,8 @@ def plot_compliance(
     A check the standard does not regulate, one with no data and a yes/no requirement
     have no bar: their state is written at zero. The citation of each check is in the
     table, not in the chart.
+
+    ``figsize`` defaults to 12 in wide and tall enough for one row per check.
 
     The report theme adds a side panel with the count of each state; the editorial
     theme puts the count of non-compliant checks in the lead.
@@ -58,6 +65,10 @@ def plot_compliance(
               t("compliance.no_data_line", lang, n=cuenta["insufficient_data"])]
     reporte = style.theme == 'report'
     ejes: list = []
+    if figsize is None:
+        figsize = (12.0, max(8.0, 3.6 + 0.3 * len(filas)))
+    rotulos = [f"{f['id']} · {f['topic']} · {f['check']}".replace('_', ' ') for f in filas]
+    largo = max(len(r) for r in rotulos)
 
     def pintar(m):
         st, k = m.style, m.k
@@ -67,10 +78,10 @@ def plot_compliance(
                     (t("compliance.non_compliant", lang), mal, 'bar')]
         arriba = _top(m, m.body, muestras, reporte, rotulo, cifra[0] + cifra[1])
         if reporte:
-            izq, der, pie = x + 1.9, x + w - 0.3, 0.42
+            izq, der, pie = x + _margen_rotulos(largo, k, w), x + w - 0.3, 0.42
             arriba -= 0.04
         else:
-            izq, der, pie = x + 1.7, x + w - 0.2, 0.4
+            izq, der, pie = x + _margen_rotulos(largo, k, w), x + w - 0.2, 0.4
             arriba -= 0.16
         eje = m.axes(izq, y + pie, der - izq, arriba - y - pie, 'main')
         ejes.append(eje)
@@ -79,8 +90,7 @@ def plot_compliance(
         tope = max([10.0] + [abs(v) for v in margenes]) * 1.25
         m.style_axes(eje, t("compliance.axis", lang), "")
         eje.set_yticks(range(n))
-        eje.set_yticklabels([f"{f['id']} · {f['topic'].replace('_', ' ')} · {f['check']}"
-                             for f in reversed(filas)])
+        eje.set_yticklabels(list(reversed(rotulos)))
         eje.tick_params(axis='y', labelsize=6.2 * k)
         eje.yaxis.grid(False)
         eje.axvline(0.0, color=st.text, linewidth=0.8 * k, zorder=3)

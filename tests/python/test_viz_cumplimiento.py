@@ -44,3 +44,21 @@ def test_plot_compliance_rechaza_otra_tabla():
     from ventpy import visualization as viz
     with pytest.raises(ValueError, match="compliance_table"):
         viz.plot_compliance([{"year": 2027}])
+
+
+def test_plot_compliance_crece_con_las_filas_y_rotulos_legibles():
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    from ventpy import visualization as viz
+    filas = [{"id": f"E{i}", "topic": "diesel_exhaust", "co_ppm": 100 + 10 * i}
+             for i in range(20)] + [{"id": "X1", "topic": "auxiliary_ventilation",
+                                     "single_access": True, "advance_m": 80,
+                                     "has_auxiliary_fan": True}]
+    fig, ax = viz.plot_compliance(tables.compliance_table(filas))
+    assert fig.get_size_inches()[1] > 8                  # 21 filas no caben en 8 in
+    rotulos = [x.get_text() for x in ax.get_yticklabels()]
+    assert all("_" not in r for r in rotulos)
+    fig.canvas.draw()
+    caja = ax.get_tightbbox(fig.canvas.get_renderer())
+    assert caja.x0 >= 0                                  # el rótulo más largo no se sale
+    plt.close(fig)
