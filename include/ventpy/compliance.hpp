@@ -16,6 +16,10 @@
 #include <string>
 #include <vector>
 
+#include "ventpy/dust_flow.hpp"
+#include "ventpy/exposure.hpp"
+#include "ventpy/heat_stress.hpp"
+#include "ventpy/methane.hpp"
 #include "ventpy/regulations.hpp"
 #include "ventpy/types.hpp"
 
@@ -65,6 +69,29 @@ struct AuxVentilationInput {
     std::optional<double> duct_to_face_m;       ///< Extremo del ducto al frente [m]
     WorkingKind working = WorkingKind::Development;
     std::optional<double> emergency_pipe_to_face_m;  ///< Tubería de emergencia (México)
+};
+
+/// Medición de polvo [mg/m³] con su jornada. NaN o vacío = no se midió.
+struct DustMeasurement {
+    std::optional<double> inhalable_mgm3;
+    std::optional<double> respirable_mgm3;
+    std::optional<double> silica_mgm3;
+    double hours_day = 8.0;
+    std::optional<double> hours_week;
+    double altitude_masl = 0.0;   ///< Solo Chile: Fa sobre 1.000 msnm (DS 594, Art. 63)
+};
+
+/// Medición de carga térmica.
+struct HeatInput {
+    std::optional<double> wet_bulb_c;
+    std::optional<double> globe_c;
+    std::optional<double> dry_bulb_c;
+    std::optional<double> air_velocity_ms;
+    std::optional<double> metabolic_kcalh;   ///< Solo Chile: fija la carga si no se da workload
+    std::optional<double> exposure_hours;    ///< Solo Colombia: tiempo de permanencia
+    bool solar = false;
+    std::optional<Workload> workload;
+    double work_fraction = 1.0;
 };
 
 namespace detail {
@@ -554,6 +581,216 @@ public:
             out.push_back(c);
         }
         return out;
+    }
+
+    /// Polvo inhalable, respirable y sílice con el límite corregido por jornada
+    /// (México NOM-010, 10.4.1; Chile Fj y Fa del DS 594). Perú no da método:
+    /// el límite queda sin corregir y la nota lo dice. Colombia remite a la ACGIH.
+    [[nodiscard]] static std::vector<ComplianceCheck> dust(
+        const DustMeasurement& in, const RegulatoryConfig& config) {
+        const std::string topic = "dust";
+        const auto s = config.standard();
+        std::vector<ComplianceCheck> out;
+        const bool any = in.inhalable_mgm3 || in.respirable_mgm3 || in.silica_mgm3;
+        if (s == RegulatoryStandard::D1886_Colombia) {
+            out.push_back(detail::not_regulated(topic, "respirable", in.respirable_mgm3,
+                "mg/m3", "Decreto 1886 de 2015, Art. 74 (refers to the ACGIH TLVs and "
+                "fixes no value)"));
+            return out;
+        }
+        const ShiftFactor sf = shift_factor(s, in.hours_day, in.hours_week);
+        std::string shift_note;
+        if (sf.factor != 1.0) {
+            shift_note = "limit x " + std::to_string(sf.factor).substr(0, 4) +
+                         " for the shift (" + sf.citation + ")";
+        }
+        for (const auto& n : sf.notes) shift_note += (shift_note.empty() ? "" : "; ") + n;
+        const double f = sf.factor;
+
+        if (s == RegulatoryStandard::DS132_Chile) {
+            AtmosphericParams atm;
+            atm.altitude_masl = in.altitude_masl;
+            const double fa = DustFlowCalculator::respirable_limit_mg_m3(config, atm) / 2.4;
+            std::string note = shift_note;
+            if (fa != 1.0) {
+                note += std::string(note.empty() ? "" : "; ") + "limit x Fa " +
+                        std::to_string(fa).substr(0, 4) + " (DS 594, Art. 63)";
+            }
+            if (in.inhalable_mgm3) {
+                out.push_back(detail::not_regulated(topic, "inhalable", in.inhalable_mgm3,
+                    "mg/m3", "DS 594, Art. 66", "VentPy implements the respirable fraction "
+                    "and silica of DS 594, Art. 66"));
+            }
+            if (in.respirable_mgm3 || !any) {
+                out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3,
+                    2.4 * f * fa, "mg/m3", false,
+                    "DS 594, Art. 66 (respirable dust 2.4 mg/m3, corrected by Fj and Fa)",
+                    note));
+            }
+            if (in.silica_mgm3) {
+                out.push_back(detail::check_max(topic, "silica", in.silica_mgm3,
+                    0.08 * f * fa, "mg/m3", false,
+                    "DS 594, Art. 66 (respirable crystalline silica 0.08 mg/m3, corrected "
+                    "by Fj and Fa)", note));
+            }
+            return out;
+        }
+
+        const bool mx = detail::is_mexico(s);
+        const std::string inh_ref = mx
+            ? "NOM-010-STPS-2014, Tabla I.1, fila 609 (inhalable dust 10 mg/m3)"
+            : "DS 024-2016-EM, Anexo 15 (inhalable dust 10 mg/m3)";
+        const std::string resp_ref = mx
+            ? "NOM-010-STPS-2014, Tabla I.1, fila 609 (respirable dust 3 mg/m3)"
+            : "DS 024-2016-EM, Art. 111 (respirable dust 3 mg/m3)";
+        const std::string sil_ref = mx
+            ? "NOM-010-STPS-2014, Tabla I.1, fila 668 (respirable crystalline silica "
+              "0.025 mg/m3)"
+            : "DS 024-2016-EM, Anexo 15 (respirable crystalline silica 0.05 mg/m3)";
+        if (in.inhalable_mgm3 || !any) {
+            out.push_back(detail::check_max(topic, "inhalable", in.inhalable_mgm3, 10.0 * f,
+                "mg/m3", false, inh_ref, shift_note));
+        }
+        if (in.respirable_mgm3) {
+            out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3, 3.0 * f,
+                "mg/m3", false, resp_ref, shift_note));
+        }
+        if (in.silica_mgm3) {
+            out.push_back(detail::check_max(topic, "silica", in.silica_mgm3,
+                *silica_limit_mg_m3(s) * f, "mg/m3", false, sil_ref, shift_note));
+        }
+        return out;
+    }
+
+    /// Metano [% vol] en un sitio. Colombia y México carbón: límites de
+    /// `MethaneCalculator::limit`; antes de disparar, < 0,5 % (Decreto 1886,
+    /// Art. 162) o ≤ 0,5 % (NOM-032). Perú carbón: sobre 0,5 % la zona es
+    /// grisutosa (Art. 259), sin límite de paralización. Chile: Art. 274.
+    [[nodiscard]] static std::vector<ComplianceCheck> methane(
+        MethaneSite site, std::optional<double> ch4_percent, bool before_blasting,
+        const RegulatoryConfig& config) {
+        const std::string topic = "methane";
+        const auto s = config.standard();
+        if (!config.coal() && s != RegulatoryStandard::DS132_Chile) {
+            const char* name = s == RegulatoryStandard::DS024_Peru ? "peru-coal"
+                             : s == RegulatoryStandard::D1886_Colombia ? "colombia-coal"
+                             : "mexico-coal";
+            return {detail::not_regulated(topic, "ch4", ch4_percent, "%",
+                regulation_name(config) + " sets methane limits only for coal mines",
+                std::string("applies to coal mines: use ") + name)};
+        }
+        if (s == RegulatoryStandard::DS024_Peru) {
+            std::string note;
+            if (ch4_percent && *ch4_percent > 0.5) {
+                note = "gassy zone: the airflow per person doubles (Art. 259 a)";
+            }
+            return {detail::not_regulated(topic, "ch4", ch4_percent, "%",
+                "DS 024-2016-EM, Art. 259 (more than 0.5% classifies the zone as gassy; "
+                "no stop limit)", note)};
+        }
+        if (before_blasting && (s == RegulatoryStandard::D1886_Colombia ||
+                                s == RegulatoryStandard::NOM032_Mexico)) {
+            const bool co = s == RegulatoryStandard::D1886_Colombia;
+            return {detail::check_max(topic, "ch4", ch4_percent, 0.5, "%", co,
+                co ? "Decreto 1886 de 2015, Art. 162 (blasting only with less than 0.5% "
+                     "methane)"
+                   : "NOM-032-STPS-2008, numeral 8.1.4 (blasting with up to 0.5% "
+                     "methane)")};
+        }
+        const auto [lim, ref] = MethaneCalculator::limit(site, config);
+        return {detail::check_max(topic, "ch4", ch4_percent, lim, "%", false, ref)};
+    }
+
+    /// Velocidad del aire [m/s → m/min] contra la mínima y la máxima de la
+    /// norma; donde la norma no fija una, la fila queda `NotRegulated`.
+    [[nodiscard]] static std::vector<ComplianceCheck> air_velocity(
+        std::optional<double> velocity_ms, std::optional<CoalAirway> coal_airway,
+        ZoneType zone, bool diesel, const RegulatoryConfig& config,
+        bool blasting_agents = false) {
+        const std::string topic = "air_velocity";
+        const auto s = config.standard();
+        std::optional<double> v;
+        if (velocity_ms && !std::isnan(*velocity_ms)) v = *velocity_ms * 60.0;
+        const auto ref = regulation_reference(RegulatoryTopic::AirVelocityLimits, config);
+        std::vector<ComplianceCheck> out;
+        if (const auto vmin = min_air_velocity_mpm(s, diesel, blasting_agents, coal_airway)) {
+            out.push_back(detail::check_min(topic, "min", v, *vmin, "m/min", ref));
+        } else {
+            out.push_back(detail::not_regulated(topic, "min", v, "m/min", ref,
+                regulation_name(config) + " fixes no minimum velocity here"));
+        }
+        const bool coal_stope = config.coal() && zone == ZoneType::Stope;
+        if (const auto vmax = max_air_velocity_mpm(s, coal_stope)) {
+            out.push_back(detail::check_max(topic, "max", v, *vmax, "m/min", false, ref));
+        } else {
+            out.push_back(detail::not_regulated(topic, "max", v, "m/min", ref,
+                regulation_name(config) + " fixes no maximum velocity"));
+        }
+        return out;
+    }
+
+    /// Carga térmica. Colombia: tiempo de permanencia por temperatura efectiva
+    /// (Art. 218). Los demás: TGBH contra el límite de la carga y el régimen.
+    [[nodiscard]] static std::vector<ComplianceCheck> heat(
+        const HeatInput& in, const RegulatoryConfig& config) {
+        const std::string topic = "heat";
+        const auto s = config.standard();
+        const bool co = s == RegulatoryStandard::D1886_Colombia;
+        ComplianceCheck missing;
+        missing.topic = topic;
+        missing.check = co ? "exposure_time" : "wbgt";
+        missing.unit = co ? "h" : "C";
+        const bool idx_ok = in.wet_bulb_c && (co ? (in.dry_bulb_c && in.air_velocity_ms)
+                                                 : in.globe_c.has_value());
+        if (!idx_ok) {
+            missing.notes = co ? "give wet_bulb_c, dry_bulb_c and air_velocity_ms"
+                               : "give wet_bulb_c and globe_c";
+            return {missing};
+        }
+        const auto idx = heat_index(s, *in.wet_bulb_c, in.globe_c, in.dry_bulb_c,
+                                    in.air_velocity_ms, in.solar);
+        if (co) {
+            const auto lim = heat_limit(s, Workload::Light, 1.0, idx.index_c);
+            std::string note = "effective temperature " +
+                std::to_string(std::round(idx.index_c * 10.0) / 10.0).substr(0, 4) + " C";
+            for (const auto& n : lim.notes) note += "; " + n;
+            ComplianceCheck c = detail::check_max(topic, "exposure_time", in.exposure_hours,
+                lim.max_hours, "h", false, lim.citation, note);
+            if (!in.exposure_hours) c.notes = note + "; give exposure_hours";
+            if (lim.max_hours == 0.0 && in.exposure_hours) {
+                c.margin = -1.0;
+                c.status = *in.exposure_hours > 0.0 ? ComplianceStatus::NonCompliant
+                                                    : ComplianceStatus::Compliant;
+            }
+            return {c};
+        }
+        std::optional<Workload> wl = in.workload;
+        if (!wl && in.metabolic_kcalh && s == RegulatoryStandard::DS132_Chile) {
+            wl = workload_from_metabolic_chile(*in.metabolic_kcalh);
+        }
+        if (!wl) {
+            missing.measured = idx.index_c;
+            missing.notes = s == RegulatoryStandard::DS132_Chile
+                ? "give workload or metabolic_kcalh" : "give workload";
+            return {missing};
+        }
+        const auto lim = heat_limit(s, *wl, in.work_fraction);
+        std::string note;
+        for (const auto& n : lim.notes) note += (note.empty() ? "" : "; ") + n;
+        if (!lim.allowed) {
+            ComplianceCheck c = detail::not_regulated(topic, "wbgt", idx.index_c, "C",
+                lim.citation, note);
+            c.status = ComplianceStatus::NonCompliant;
+            c.comparison = "<=";
+            return {c};
+        }
+        if (!std::isnan(lim.action_level_c) && idx.index_c > lim.action_level_c &&
+            idx.index_c <= lim.limit_c) {
+            note += std::string(note.empty() ? "" : "; ") + "above the action level (" +
+                    std::to_string(lim.action_level_c).substr(0, 4) + " C)";
+        }
+        return {detail::check_max(topic, "wbgt", idx.index_c, lim.limit_c, "C", false,
+                                  lim.citation, note)};
     }
 
 private:

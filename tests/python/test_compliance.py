@@ -152,3 +152,82 @@ def test_auxiliar():
     assert st(C.auxiliary_ventilation(X(duct_to_face_m=10, working=W.Development),
                                       cfg("mexico-coal")))["duct_to_face"] == S.NotRegulated
     assert C.auxiliary_ventilation(X(), cfg("peru"))[0].status == S.InsufficientData
+
+
+# ---------------------------------------------------------------- Tarea 7
+M = ventpy.MethaneSite
+CW = ventpy.CoalAirway
+Z = ventpy.ZoneType
+WL = ventpy.Workload
+
+
+def D(**k):
+    return mk(ventpy.DustMeasurement, **k)
+
+
+def H(**k):
+    return mk(ventpy.HeatInput, **k)
+
+
+def test_polvo():
+    assert st(C.dust(D(inhalable_mgm3=10, respirable_mgm3=3.1), cfg("peru"))) == {
+        "inhalable": S.Compliant, "respirable": S.NonCompliant}
+    m = {c.check: c for c in C.dust(D(inhalable_mgm3=6, hours_day=12), cfg("mexico"))}
+    assert m["inhalable"].limit == pytest.approx(5.0)                       # 10 x Fc 0.5
+    assert "10.4.1" in m["inhalable"].notes
+    p = {c.check: c for c in C.dust(D(inhalable_mgm3=6, hours_day=12), cfg("peru"))}
+    assert p["inhalable"].limit == 10 and "no method" in p["inhalable"].notes
+    assert C.dust(D(respirable_mgm3=1), cfg("colombia"))[0].status == S.NotRegulated
+    ch = {c.check: c for c in C.dust(D(respirable_mgm3=1.0, hours_day=12, altitude_masl=3000),
+                                     cfg("chile"))}
+    assert ch["respirable"].limit == pytest.approx(2.4 * 0.5 * 0.69, abs=0.02)   # Fj x Fa
+    assert st(C.dust(D(silica_mgm3=0.06), cfg("peru"))) == {"silica": S.NonCompliant}
+    assert C.dust(D(), cfg("peru"))[0].status == S.InsufficientData
+
+
+def test_metano():
+    assert st(C.methane(M.Face, 1.0, False, cfg("colombia-coal"))) == {"ch4": S.Compliant}
+    assert st(C.methane(M.StopeReturn, 1.6, False, cfg("colombia-coal"))) == {"ch4": S.NonCompliant}
+    assert st(C.methane(M.Face, 0.5, True, cfg("colombia-coal"))) == {"ch4": S.NonCompliant}  # Art. 162
+    assert st(C.methane(M.MainReturn, 1.5, False, cfg("mexico-coal"))) == {"ch4": S.Compliant}
+    assert st(C.methane(M.Face, 0.5, True, cfg("mexico-coal"))) == {"ch4": S.Compliant}
+    g = C.methane(M.Face, 0.6, False, cfg("peru-coal"))[0]
+    assert g.status == S.NotRegulated and "gassy" in g.notes
+    n = C.methane(M.Face, 0.6, False, cfg("colombia"))[0]
+    assert n.status == S.NotRegulated and "colombia-coal" in n.notes
+    assert st(C.methane(M.Face, 2.1, False, cfg("chile"))) == {"ch4": S.NonCompliant}   # Art. 274
+    assert C.methane(M.Face, None, False, cfg("colombia-coal"))[0].status == S.InsufficientData
+
+
+def test_velocidad_carbon():
+    assert st(C.air_velocity(0.29, CW.AuxCoal, Z.DevelopmentFace, True,
+                             cfg("colombia-coal")))["min"] == S.NonCompliant
+    assert st(C.air_velocity(4.6, CW.Production, Z.Stope, True,
+                             cfg("colombia-coal")))["max"] == S.NonCompliant
+    assert st(C.air_velocity(0.5, None, Z.DevelopmentFace, True, cfg("mexico-coal"))) == {
+        "min": S.Compliant, "max": S.Compliant}
+    assert st(C.air_velocity(0.3, None, Z.DevelopmentFace, True, cfg("peru"))) == {
+        "min": S.NonCompliant, "max": S.Compliant}                    # 18 < 20 m/min
+    assert st(C.air_velocity(1.0, None, Z.DevelopmentFace, True, cfg("mexico")))["max"] == S.NotRegulated
+
+
+def test_calor():
+    c = {x.check: x for x in C.heat(H(wet_bulb_c=25, globe_c=35, workload=WL.Moderate), cfg("chile"))}
+    assert c["wbgt"].measured == pytest.approx(28.0) and c["wbgt"].status == S.NonCompliant
+    assert C.heat(H(wet_bulb_c=25, globe_c=35, metabolic_kcalh=300.0),
+                  cfg("chile"))[0].status == S.Compliant                  # liviana: 30.0
+    assert C.heat(H(wet_bulb_c=20, globe_c=25, workload=WL.Light, work_fraction=0.8),
+                  cfg("peru"))[0].status == S.Compliant
+    accion = C.heat(H(wet_bulb_c=26, globe_c=32, workload=WL.Light, work_fraction=0.8),
+                    cfg("peru"))[0]                                       # 27.8: bajo el nivel de 28.0
+    assert accion.status == S.Compliant
+    sobre = C.heat(H(wet_bulb_c=27, globe_c=32, workload=WL.Light, work_fraction=0.8),
+                   cfg("peru"))[0]                                        # 28.5: sobre la acción
+    assert sobre.status == S.Compliant and "action level" in sobre.notes
+    k = {x.check: x for x in C.heat(H(wet_bulb_c=26, dry_bulb_c=32, air_velocity_ms=1.0,
+                                      exposure_hours=7), cfg("colombia"))}
+    assert k["exposure_time"].status == S.Compliant                       # te 26.8: sin límite
+    assert C.heat(H(wet_bulb_c=28, dry_bulb_c=34, air_velocity_ms=0.2, exposure_hours=5),
+                  cfg("colombia"))[0].status == S.NonCompliant            # te 29.6 -> 4 h
+    assert C.heat(H(wet_bulb_c=25, globe_c=35), cfg("chile"))[0].status == S.InsufficientData
+    assert C.heat(H(workload=WL.Light), cfg("mexico"))[0].status == S.InsufficientData

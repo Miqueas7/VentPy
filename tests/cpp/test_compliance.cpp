@@ -47,3 +47,34 @@ TEST(Compliance, EscapeAmbienteAuxiliar) {
     EXPECT_EQ(ComplianceCalculator::auxiliary_ventilation(x, RegulatoryConfig::chile())[0].status,
               S::Compliant);
 }
+
+TEST(Compliance, PolvoMetanoVelocidadCalor) {
+    DustMeasurement d;
+    d.inhalable_mgm3 = 6.0;
+    d.hours_day = 12.0;   // Brief y Scala 0,5: el límite baja a 5
+    const auto mx = ComplianceCalculator::dust(d, RegulatoryConfig::mexico());
+    EXPECT_NEAR(mx[0].limit, 5.0, 1e-9);
+    EXPECT_EQ(mx[0].status, S::NonCompliant);
+    EXPECT_EQ(ComplianceCalculator::dust(d, RegulatoryConfig::peru())[0].status, S::Compliant);
+
+    const auto cc = RegulatoryConfig::colombia_coal();
+    EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::Face, 0.5, true, cc)[0].status,
+              S::NonCompliant);   // Art. 162: «menos de 0,5 %»
+    EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::StopeReturn, 1.5, false, cc)[0].status,
+              S::Compliant);
+    EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::Face, 0.6, false,
+                                            RegulatoryConfig::peru())[0].status,
+              S::NotRegulated);
+
+    const auto v = ComplianceCalculator::air_velocity(4.6, CoalAirway::Production,
+                                                      ZoneType::Stope, true, cc);
+    EXPECT_EQ(v[1].status, S::NonCompliant);   // tajo de carbón: 4,5 m/s
+
+    HeatInput h;
+    h.wet_bulb_c = 25.0;
+    h.globe_c = 35.0;
+    h.workload = Workload::Moderate;
+    const auto ch = ComplianceCalculator::heat(h, RegulatoryConfig::chile());
+    EXPECT_NEAR(ch[0].measured, 28.0, 1e-9);
+    EXPECT_EQ(ch[0].status, S::NonCompliant);   // 26,7 C
+}

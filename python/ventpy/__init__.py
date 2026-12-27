@@ -200,6 +200,8 @@ from ventpy._ventpy_core import (
     AmbientDieselMeasurement,
     WorkingKind,
     AuxVentilationInput,
+    DustMeasurement,
+    HeatInput,
 )
 from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
                            heat_limit, workload_from_metabolic_chile)
@@ -359,6 +361,8 @@ __all__ = [
     "AmbientDieselMeasurement",
     "WorkingKind",
     "AuxVentilationInput",
+    "DustMeasurement",
+    "HeatInput",
     "dilution_target_ppm",
 
     # Utility functions

@@ -895,7 +895,45 @@ NB_MODULE(_ventpy_core, m) {
              "Diesel gases in the workplace against the stop limits of the standard.")
         .def_static("auxiliary_ventilation", &ComplianceCalculator::auxiliary_ventilation,
              nb::arg("input"), nb::arg("config"),
-             "Auxiliary ventilation: when it is required and the duct distance to the face.");
+             "Auxiliary ventilation: when it is required and the duct distance to the face.")
+        .def_static("dust", &ComplianceCalculator::dust,
+             nb::arg("measurement"), nb::arg("config"),
+             "Inhalable, respirable and silica dust with the limit corrected for the shift.")
+        .def_static("methane", &ComplianceCalculator::methane,
+             nb::arg("site"), nb::arg("ch4_percent").none(), nb::arg("before_blasting"),
+             nb::arg("config"),
+             "Methane [% vol] at a site against the coal limits of the standard.")
+        .def_static("air_velocity", &ComplianceCalculator::air_velocity,
+             nb::arg("velocity_ms").none(), nb::arg("coal_airway").none(), nb::arg("zone"),
+             nb::arg("diesel"), nb::arg("config"), nb::arg("blasting_agents") = false,
+             "Air velocity [m/s] against the minimum and maximum of the standard [m/min].")
+        .def_static("heat", &ComplianceCalculator::heat,
+             nb::arg("input"), nb::arg("config"),
+             "Heat stress: WBGT limit, or stay time by effective temperature (Colombia).");
+
+    nb::class_<DustMeasurement>(m, "DustMeasurement", "Dust measured [mg/m3] and its shift.")
+        .def(nb::init<>())
+        .def_rw("inhalable_mgm3", &DustMeasurement::inhalable_mgm3)
+        .def_rw("respirable_mgm3", &DustMeasurement::respirable_mgm3)
+        .def_rw("silica_mgm3", &DustMeasurement::silica_mgm3)
+        .def_rw("hours_day", &DustMeasurement::hours_day)
+        .def_rw("hours_week", &DustMeasurement::hours_week)
+        .def_rw("altitude_masl", &DustMeasurement::altitude_masl,
+                "Chile only: Fa above 1000 masl (DS 594, Art. 63)");
+
+    nb::class_<HeatInput>(m, "HeatInput", "Heat stress measurement.")
+        .def(nb::init<>())
+        .def_rw("wet_bulb_c", &HeatInput::wet_bulb_c)
+        .def_rw("globe_c", &HeatInput::globe_c)
+        .def_rw("dry_bulb_c", &HeatInput::dry_bulb_c)
+        .def_rw("air_velocity_ms", &HeatInput::air_velocity_ms)
+        .def_rw("metabolic_kcalh", &HeatInput::metabolic_kcalh,
+                "Chile only: sets the workload when workload is not given")
+        .def_rw("exposure_hours", &HeatInput::exposure_hours,
+                "Colombia only: stay time [h]")
+        .def_rw("solar", &HeatInput::solar)
+        .def_rw("workload", &HeatInput::workload)
+        .def_rw("work_fraction", &HeatInput::work_fraction);
 
     nb::class_<ExhaustMeasurement>(m, "ExhaustMeasurement", "Gases in the diesel exhaust [ppm].")
         .def(nb::init<>())
