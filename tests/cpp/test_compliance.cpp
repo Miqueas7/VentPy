@@ -393,7 +393,11 @@ TEST(ComplianceGases, OxigenoYMetano) {
     m.twa = 0.3;
     for (const auto& cfg : las_ocho()) {
         const auto r = ComplianceCalculator::gas_exposure(m, cfg);
-        ASSERT_EQ(r.size(), 1u);
+        if (lmp_for(cfg.standard(), GasType::CH4).unit == ConcentrationUnit::PPM) {
+            EXPECT_GT(r.size(), 1u);   // límite higiénico (Anexo 15, NOM-010)
+            continue;
+        }
+        ASSERT_EQ(r.size(), 1u);   // % de explosividad: tema methane
         EXPECT_EQ(r[0].status, S::NotRegulated);
         EXPECT_NE(r[0].notes.find("methane"), std::string::npos);
     }

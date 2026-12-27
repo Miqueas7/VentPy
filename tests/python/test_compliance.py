@@ -349,3 +349,14 @@ def test_polvo_total_chile():
     assert "Art. 66" in r.citation
     assert C.dust(D(total_mgm3=6.0), cfg("peru"))[0].status == S.NotRegulated
     assert "total" not in st(C.dust(D(respirable_mgm3=1.0), cfg("chile")))
+
+
+def test_gas_metano_higienico_en_ppm():
+    # Anexo 15 (techo 5000 ppm) y NOM-010 (VLE-PPT 1000 ppm) son límites de
+    # exposición: se evalúan aquí; los % de explosividad van al tema methane.
+    filas = {c.check: c for c in C.gas_exposure(GE(gas=G.CH4, peak=6000.0), cfg("peru"))}
+    assert filas["ceiling"].status == S.NonCompliant and filas["ceiling"].limit == 5000.0
+    filas = {c.check: c for c in C.gas_exposure(GE(gas=G.CH4, twa=1200.0), cfg("mexico"))}
+    assert filas["twa"].status == S.NonCompliant and filas["twa"].limit == 1000.0
+    m, = C.gas_exposure(GE(gas=G.CH4, twa=0.3), cfg("chile"))
+    assert m.status == S.NotRegulated and "methane" in m.notes

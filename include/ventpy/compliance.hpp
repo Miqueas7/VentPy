@@ -959,7 +959,8 @@ public:
      * Excesos (solo si se da peak, excursions_per_day o min_gap_min): Chile,
      * DS 594, Art. 60 (hasta 5 veces el LPP, o el LPT si lo hay; 4 por jornada;
      * una por hora); Perú, Colombia y México fijan 4 por jornada y 1 h entre
-     * exposiciones solo para gases con STEL. O2: mínimo y máximo. CH4: el tema
+     * exposiciones solo para gases con STEL. O2: mínimo y máximo. CH4 en ppm
+     * (Anexo 15, NOM-010): como cualquier gas; CH4 en %: el tema
      * `methane`.
      */
     [[nodiscard]] static std::vector<ComplianceCheck> gas_exposure(
@@ -975,7 +976,9 @@ public:
                 "Domain error [VentPy]: gas_exposure excursions_per_day must be >= 0.");
         }
         const auto s = config.standard();
-        if (in.gas == GasType::CH4) {
+        // CH4 en % es límite de explosividad (tema methane); en ppm (Anexo 15,
+        // NOM-010) es un límite higiénico y se evalúa como cualquier gas.
+        if (in.gas == GasType::CH4 && lmp_for(s, GasType::CH4).unit != ConcentrationUnit::PPM) {
             return {detail::not_regulated(topic, "ch4", in.peak ? in.peak : in.twa, "%",
                 regulation_name(config) + " methane limits are checked by site and blasting, "
                 "not as an exposure",
