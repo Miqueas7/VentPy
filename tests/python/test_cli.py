@@ -605,3 +605,14 @@ def test_cli_compliance_coma_decimal_y_miles(tmp_path, capsys):
     assert code == 2, err
     assert "4200" in out and "1200" in out
     assert " re " not in out and "req" in out
+
+
+
+def test_cli_compliance_gases_con_punto_y_coma(tmp_path, capsys):
+    path = tmp_path / "g.csv"
+    path.write_text("id;topic;gas;twa;hours_day;min_gap_min;total_mgm3\n"
+                    "G1;gas_exposure;CO;32,5;10;;\n"
+                    "P1;dust;;;;;9,5\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "chile"])
+    assert code == 2, err
+    assert "32.5" in out and "9.5" in out

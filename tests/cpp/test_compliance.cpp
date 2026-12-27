@@ -194,6 +194,24 @@ TEST(Compliance, BarridoDeTemasPorNorma) {
                     n += revisar(C::air_velocity(vel, std::nullopt, zona, diesel, cfg));
                     n += revisar(C::air_velocity(vel, CoalAirway::Production, zona, diesel, cfg, true));
                 }
+            for (auto gas : {GasType::CO, GasType::CO2, GasType::NO2, GasType::SO2, GasType::H2S,
+                             GasType::CH4, GasType::NO, GasType::O2})
+                for (const std::optional<int> veces : {std::optional<int>{}, std::optional<int>{5}}) {
+                    GasExposureMeasurement g;
+                    g.gas = gas;
+                    g.twa = v;
+                    g.stel = v;
+                    g.peak = v;
+                    g.lowest = v;
+                    g.hours_day = 10.0;
+                    g.excursions_per_day = veces;
+                    g.min_gap_min = v;
+                    n += revisar(C::gas_exposure(g, cfg));
+                }
+            DustMeasurement total;
+            total.total_mgm3 = v;
+            total.altitude_masl = 3500.0;
+            n += revisar(C::dust(total, cfg));
             const std::optional<double> temp = v ? std::optional<double>(10.0 + *v / 250.0)
                                                  : std::nullopt;
             for (const auto& wl : std::vector<std::optional<Workload>>{
@@ -226,5 +244,184 @@ TEST(Compliance, MedidasNegativasSeRechazan) {
         d.respirable_mgm3 = -0.1;
         d.inhalable_mgm3 = -0.1;
         EXPECT_ANY_THROW((void)C::dust(d, cfg));
+        DustMeasurement t;
+        t.total_mgm3 = -1.0;
+        EXPECT_ANY_THROW((void)C::dust(t, cfg));
+        for (auto gas : {GasType::CO, GasType::O2, GasType::CH4}) {
+            GasExposureMeasurement g;
+            g.gas = gas;
+            g.twa = -1.0;
+            EXPECT_ANY_THROW((void)C::gas_exposure(g, cfg));
+            g.twa.reset();
+            g.excursions_per_day = -1;
+            EXPECT_ANY_THROW((void)C::gas_exposure(g, cfg));
+        }
     }
+}
+
+namespace {
+
+const ComplianceCheck& fila(const std::vector<ComplianceCheck>& checks, const std::string& name) {
+    for (const auto& c : checks)
+        if (c.check == name) return c;
+    ADD_FAILURE() << "falta la fila " << name;
+    static const ComplianceCheck vacia;
+    return vacia;
+}
+
+}  // namespace
+
+TEST(ComplianceGases, ChileFjCorrigeElLpp) {
+    GasExposureMeasurement g;
+    g.gas = GasType::CO;
+    g.twa = 32.0;
+    g.hours_day = 10.0;   // Fj = 8/10 x 14/16 = 0,70 -> 44 x 0,70 = 30,8 ppm
+    const auto r = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::chile());
+    const auto& twa = fila(r, "twa");
+    EXPECT_NEAR(twa.limit, 30.8, 1e-9);
+    EXPECT_EQ(twa.unit, "ppm");
+    EXPECT_EQ(twa.status, S::NonCompliant);
+    EXPECT_NE(twa.citation.find("Art. 66"), std::string::npos);
+    EXPECT_NE(twa.citation.find("Art. 62"), std::string::npos);
+    EXPECT_EQ(fila(r, "stel").status, S::NotRegulated);      // el CO no tiene LPT
+    EXPECT_EQ(fila(r, "ceiling").status, S::NotRegulated);   // ni límite absoluto (Art. 61)
+    // pequeña minería usa la misma tabla
+    EXPECT_NEAR(fila(ComplianceCalculator::gas_exposure(g, RegulatoryConfig::chile_small_mining()),
+                     "twa").limit, 30.8, 1e-9);
+}
+
+TEST(ComplianceGases, ColombiaBriefScala) {
+    GasExposureMeasurement g;
+    g.gas = GasType::H2S;
+    g.twa = 0.6;
+    g.stel = 4.0;
+    g.hours_day = 12.0;   // (8/12)(12/16) = 0,5 -> 1 ppm x 0,5
+    const auto r = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::colombia());
+    EXPECT_NEAR(fila(r, "twa").limit, 0.5, 1e-9);
+    EXPECT_EQ(fila(r, "twa").status, S::NonCompliant);
+    EXPECT_NE(fila(r, "twa").citation.find("par. 2"), std::string::npos);
+    EXPECT_DOUBLE_EQ(fila(r, "stel").limit, 5.0);            // el STEL no se corrige
+    EXPECT_EQ(fila(r, "stel").status, S::Compliant);
+    g.gas = GasType::SO2;                                   // solo STEL
+    EXPECT_EQ(fila(ComplianceCalculator::gas_exposure(g, RegulatoryConfig::colombia()), "twa")
+                  .status, S::NotRegulated);
+}
+
+TEST(ComplianceGases, PeruSinMetodoYMexicoNom010) {
+    GasExposureMeasurement g;
+    g.gas = GasType::NO2;
+    g.twa = 2.9;
+    g.hours_day = 12.0;
+    const auto pe = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::peru());
+    EXPECT_DOUBLE_EQ(fila(pe, "twa").limit, 3.0);            // Perú: factor 1,0 con nota
+    EXPECT_EQ(fila(pe, "twa").status, S::Compliant);
+    EXPECT_NE(fila(pe, "twa").notes.find("no method"), std::string::npos);
+    g.gas = GasType::CO;
+    g.twa = 18.0;
+    g.hours_day = 10.0;   // NOM-010 10.4.1: 0,7 -> 17,5 ppm
+    const auto mx = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::mexico());
+    EXPECT_NEAR(fila(mx, "twa").limit, 17.5, 1e-9);
+    EXPECT_EQ(fila(mx, "twa").status, S::NonCompliant);
+    g.peak = 60.0;        // NOM-032, 8.1.12.13: nadie expuesto sobre 50 ppm
+    const auto mc = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::mexico_coal());
+    EXPECT_DOUBLE_EQ(fila(mc, "ceiling").limit, 50.0);
+    EXPECT_EQ(fila(mc, "ceiling").status, S::NonCompliant);
+}
+
+TEST(ComplianceGases, ExcursionesChileYStel) {
+    GasExposureMeasurement g;
+    g.gas = GasType::CO;
+    g.peak = 230.0;       // sin LPT: 5 x 44 = 220
+    g.excursions_per_day = 5;
+    g.min_gap_min = 45.0;
+    const auto cl = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::chile());
+    EXPECT_DOUBLE_EQ(fila(cl, "excursion_peak").limit, 220.0);
+    EXPECT_EQ(fila(cl, "excursion_peak").status, S::NonCompliant);
+    EXPECT_NE(fila(cl, "excursion_peak").citation.find("Art. 60"), std::string::npos);
+    EXPECT_DOUBLE_EQ(fila(cl, "excursions_per_day").limit, 4.0);
+    EXPECT_EQ(fila(cl, "excursions_per_day").status, S::NonCompliant);
+    EXPECT_DOUBLE_EQ(fila(cl, "excursion_gap").limit, 60.0);
+    EXPECT_EQ(fila(cl, "excursion_gap").status, S::NonCompliant);
+    g.gas = GasType::NO2; // con LPT: el exceso no pasa el LPT (5 ppm)
+    g.peak = 6.0;
+    EXPECT_DOUBLE_EQ(fila(ComplianceCalculator::gas_exposure(g, RegulatoryConfig::chile()),
+                          "excursion_peak").limit, 5.0);
+    // Perú, Colombia y México: 4 por jornada y 60 min solo para gases con STEL.
+    g.excursions_per_day = 4;
+    g.min_gap_min = 60.0;
+    for (const auto& cfg : {RegulatoryConfig::peru(), RegulatoryConfig::colombia(),
+                            RegulatoryConfig::mexico()}) {
+        g.gas = GasType::CO2;
+        const auto r = ComplianceCalculator::gas_exposure(g, cfg);
+        EXPECT_EQ(fila(r, "excursions_per_day").status, S::Compliant);
+        EXPECT_EQ(fila(r, "excursion_gap").status, S::Compliant);
+        EXPECT_EQ(fila(r, "excursion_peak").status, S::NotRegulated);
+        g.gas = GasType::CO;   // sin STEL
+        EXPECT_EQ(fila(ComplianceCalculator::gas_exposure(g, cfg), "excursions_per_day").status,
+                  S::NotRegulated);
+    }
+    // sin datos de excursión no salen filas de excursión
+    GasExposureMeasurement solo;
+    solo.twa = 10.0;
+    EXPECT_EQ(ComplianceCalculator::gas_exposure(solo, RegulatoryConfig::chile()).size(), 3u);
+}
+
+TEST(ComplianceGases, OxigenoYMetano) {
+    GasExposureMeasurement g;
+    g.gas = GasType::O2;
+    g.lowest = 19.0;
+    g.peak = 23.0;
+    const auto pe = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::peru());
+    ASSERT_EQ(pe.size(), 2u);
+    EXPECT_DOUBLE_EQ(fila(pe, "min").limit, 19.5);
+    EXPECT_EQ(fila(pe, "min").status, S::NonCompliant);
+    EXPECT_DOUBLE_EQ(fila(pe, "ceiling").limit, 22.5);
+    EXPECT_EQ(fila(pe, "ceiling").status, S::NonCompliant);
+    EXPECT_EQ(fila(pe, "min").unit, "%");
+    EXPECT_EQ(fila(ComplianceCalculator::gas_exposure(g, RegulatoryConfig::chile()), "ceiling")
+                  .status, S::NotRegulated);
+    // NOM-023: el texto fija 18 % (NOM-010, Tabla I.1, nota D), no 19,5 %
+    const auto mx = ComplianceCalculator::gas_exposure(g, RegulatoryConfig::mexico());
+    EXPECT_DOUBLE_EQ(fila(mx, "min").limit, 18.0);
+    EXPECT_EQ(fila(mx, "min").status, S::Compliant);
+    g.lowest.reset();
+    EXPECT_EQ(fila(ComplianceCalculator::gas_exposure(g, RegulatoryConfig::colombia()), "min")
+                  .status, S::InsufficientData);
+
+    GasExposureMeasurement m;
+    m.gas = GasType::CH4;
+    m.twa = 0.3;
+    for (const auto& cfg : las_ocho()) {
+        const auto r = ComplianceCalculator::gas_exposure(m, cfg);
+        ASSERT_EQ(r.size(), 1u);
+        EXPECT_EQ(r[0].status, S::NotRegulated);
+        EXPECT_NE(r[0].notes.find("methane"), std::string::npos);
+    }
+}
+
+TEST(ComplianceGases, PolvoTotalChile) {
+    DustMeasurement d;
+    d.total_mgm3 = 6.0;
+    d.hours_day = 10.0;   // Fj 0,70 -> 8 x 0,70 = 5,6
+    const auto cl = ComplianceCalculator::dust(d, RegulatoryConfig::chile());
+    ASSERT_EQ(cl.size(), 1u);   // sin respirable: no agrega una fila vacía
+    EXPECT_EQ(cl[0].check, "total");
+    EXPECT_NEAR(cl[0].limit, 5.6, 1e-9);
+    EXPECT_EQ(cl[0].status, S::NonCompliant);
+    EXPECT_NE(cl[0].citation.find("Art. 66"), std::string::npos);
+    d.hours_day = 8.0;
+    d.altitude_masl = 3000.0;   // Fa < 1
+    EXPECT_LT(ComplianceCalculator::dust(d, RegulatoryConfig::chile())[0].limit, 8.0);
+    for (const auto& cfg : {RegulatoryConfig::peru(), RegulatoryConfig::colombia(),
+                            RegulatoryConfig::mexico()}) {
+        const auto r = ComplianceCalculator::dust(d, cfg);
+        ASSERT_EQ(r.size(), 1u);
+        EXPECT_EQ(r[0].check, "total");
+        EXPECT_EQ(r[0].status, S::NotRegulated);
+    }
+    // sin total_mgm3 no aparece la fila
+    DustMeasurement resp;
+    resp.respirable_mgm3 = 1.0;
+    for (const auto& c : ComplianceCalculator::dust(resp, RegulatoryConfig::chile()))
+        EXPECT_NE(c.check, "total");
 }

@@ -128,3 +128,25 @@ def test_celdas_de_texto_vacias_son_vacias():
     out = tables.compliance_table([{"id": "D", "topic": "dust", "respirable_mgm3": "1.0",
                                     "q_in_m3min": "", "misfire": " "}], standard="peru")
     assert {r["check"] for r in out} == {"respirable"}
+
+
+def test_exposicion_a_gases_y_polvo_total():
+    out = tables.compliance_table([
+        {"id": "G1", "topic": "gas_exposure", "gas": "co", "twa": 32, "hours_day": 10},
+        {"id": "G2", "topic": "gas_exposure", "gas": "O2", "lowest": 19.0},
+        {"id": "G3", "topic": "gas_exposure", "gas": "no2", "peak": 6, "excursions_per_day": 2,
+         "min_gap_min": 90},
+        {"id": "P1", "topic": "dust", "total_mgm3": 9}], standard="chile")
+    filas = {(r["id"], r["check"]): r for r in out}
+    assert filas[("G1", "twa")]["limit"] == pytest.approx(30.8)
+    assert filas[("G1", "twa")]["status"] == "non_compliant"
+    assert filas[("G2", "min")]["status"] == "non_compliant"
+    assert filas[("G3", "excursions_per_day")]["status"] == "compliant"
+    assert filas[("P1", "total")]["limit"] == 8.0
+    with pytest.raises(ValueError, match="gas"):
+        tables.compliance_table([{"id": "X", "topic": "gas_exposure", "gas": "xx", "twa": 1}])
+    with pytest.raises(ValueError, match="gas"):
+        tables.compliance_table([{"id": "X", "topic": "gas_exposure", "twa": 1}])
+    with pytest.raises(ValueError, match="excursions_per_day"):
+        tables.compliance_table([{"id": "X", "topic": "gas_exposure", "gas": "co",
+                                  "excursions_per_day": 2.5}])

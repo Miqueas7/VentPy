@@ -1186,7 +1186,8 @@ def _aux(row, config):
 
 def _dust(row, config):
     d = ventpy.DustMeasurement()
-    for column in ("inhalable_mgm3", "respirable_mgm3", "silica_mgm3", "hours_week"):
+    for column in ("inhalable_mgm3", "respirable_mgm3", "silica_mgm3", "total_mgm3",
+                   "hours_week"):
         setattr(d, column, _number(row, column, False))
     d.hours_day = _number(row, "hours_day", False, 8.0)
     d.altitude_masl = _number(row, "altitude_masl", False, 0.0)
@@ -1204,6 +1205,22 @@ def _heat(row, config):
     h.workload = _choice(row, "workload", ventpy.Workload, None)
     h.work_fraction = _number(row, "work_fraction", False, 1.0)
     return ventpy.ComplianceCalculator.heat(h, config)
+
+
+def _gas_exposure(row, config):
+    g = ventpy.GasExposureMeasurement()
+    gas = _value(row.get("gas"))
+    if gas is None:
+        raise ValueError("'gas' is required: " + ", ".join(sorted(ventpy.GasType.__members__)))
+    g.gas = _s._enum(ventpy.GasType, str(gas).strip(), "gas")
+    for column in ("twa", "stel", "peak", "lowest", "hours_week", "min_gap_min"):
+        setattr(g, column, _number(row, column, False))
+    g.hours_day = _number(row, "hours_day", False, 8.0)
+    times = _number(row, "excursions_per_day", False)
+    if times is not None and not float(times).is_integer():
+        raise ValueError(f"'excursions_per_day' must be a whole number (got {times!r})")
+    g.excursions_per_day = None if times is None else int(times)
+    return ventpy.ComplianceCalculator.gas_exposure(g, config)
 
 
 _CC = ventpy.ComplianceCalculator
@@ -1231,8 +1248,8 @@ _COMPLIANCE_TOPICS = {
     "auxiliary_ventilation": ({"single_access", "advance_m", "has_auxiliary_fan",
                                "duct_to_face_m", "working", "emergency_pipe_to_face_m"},
                               lambda r, c, _: _aux(r, c)),
-    "dust": ({"inhalable_mgm3", "respirable_mgm3", "silica_mgm3", "hours_day", "hours_week",
-              "altitude_masl", "anthracite", "silica_type"},
+    "dust": ({"inhalable_mgm3", "respirable_mgm3", "silica_mgm3", "total_mgm3", "hours_day",
+              "hours_week", "altitude_masl", "anthracite", "silica_type"},
              lambda r, c, _: _dust(r, c)),
     "methane": ({"site", "ch4_percent", "before_blasting"}, lambda r, c, _: _CC.methane(
         _choice(r, "site", ventpy.MethaneSite, ventpy.MethaneSite.Face),
@@ -1245,6 +1262,9 @@ _COMPLIANCE_TOPICS = {
     "heat": ({"wet_bulb_c", "globe_c", "dry_bulb_c", "air_velocity_ms", "metabolic_kcalh",
               "exposure_hours", "solar", "workload", "work_fraction"},
              lambda r, c, _: _heat(r, c)),
+    "gas_exposure": ({"gas", "twa", "stel", "peak", "lowest", "hours_day", "hours_week",
+                      "excursions_per_day", "min_gap_min"},
+                     lambda r, c, _: _gas_exposure(r, c)),
 }
 
 # Tipos de las columnas para quien lee el CSV (la CLI): la coma decimal y el punto de
@@ -1253,7 +1273,7 @@ _COMPLIANCE_FLAGS = {"has_control_panel", "gases_below_limits", "misfire", "no_s
                      "single_access", "has_auxiliary_fan", "before_blasting", "diesel",
                      "blasting_agents", "solar", "anthracite"}
 _COMPLIANCE_TEXT = {"id", "topic", "survey", "last_survey", "initiation", "working", "site",
-                    "coal_airway", "zone_type", "workload", "silica_type"}
+                    "coal_airway", "zone_type", "workload", "silica_type", "gas"}
 _COMPLIANCE_NUMERIC = {c for cols, _ in _COMPLIANCE_TOPICS.values() for c in cols} \
     - _COMPLIANCE_FLAGS - _COMPLIANCE_TEXT
 
@@ -1279,15 +1299,18 @@ def compliance_table(rows, standard="peru", as_of=None):
     - `auxiliary_ventilation`: `single_access`, `advance_m`, `has_auxiliary_fan`,
       `duct_to_face_m`, `working` (development, preparation or stope),
       `emergency_pipe_to_face_m`.
-    - `dust`: `inhalable_mgm3`, `respirable_mgm3`, `silica_mgm3`, `hours_day`
-      (default 8), `hours_week`, `altitude_masl` (Chile), `anthracite` (coal
-      standards: 0.4 instead of 0.9 mg/m3), `silica_type` (quartz, cristobalite,
-      tridymite or tripoli; default quartz).
+    - `dust`: `inhalable_mgm3`, `respirable_mgm3`, `silica_mgm3`, `total_mgm3`
+      (Chile), `hours_day` (default 8), `hours_week`, `altitude_masl` (Chile),
+      `anthracite` (coal standards: 0.4 instead of 0.9 mg/m3), `silica_type`
+      (quartz, cristobalite, tridymite or tripoli; default quartz).
     - `methane`: `site` (default face), `ch4_percent`, `before_blasting`.
     - `air_velocity`: `velocity_ms`, `coal_airway`, `zone_type`, `diesel`
       (default true), `blasting_agents`.
     - `heat`: `wet_bulb_c`, `globe_c`, `dry_bulb_c`, `air_velocity_ms`,
       `metabolic_kcalh`, `exposure_hours`, `solar`, `workload`, `work_fraction`.
+    - `gas_exposure`: `gas` (co, co2, no2, so2, h2s, no, o2 or ch4; any case),
+      `twa`, `stel`, `peak`, `lowest` (O2), in ppm or % as in the gas table;
+      `hours_day` (default 8), `hours_week`, `excursions_per_day`, `min_gap_min`.
 
     An empty cell is "not measured": that check gives `insufficient_data`,
     never a pass. A cell of another topic is an error. `as_of` (a date or

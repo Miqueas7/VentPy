@@ -285,3 +285,67 @@ def test_citas_corregidas():
     r = C.reentry(10.0, True, ventpy.Initiation.Other, True, None, cfg("colombia"))[0]
     assert "944" in r.citation
     assert "7.10" in C.methane(M.Face, 0.4, True, cfg("mexico-coal"))[0].citation
+
+
+# ---------------------------------------------------------------- gases y polvo total (0.5.1)
+G = ventpy.GasType
+
+
+def GE(**k):
+    return mk(ventpy.GasExposureMeasurement, **k)
+
+
+def gx(medida, norma):
+    return {c.check: c for c in C.gas_exposure(medida, cfg(norma))}
+
+
+def test_gas_chile_fj_y_cita_doble():
+    r = gx(GE(gas=G.CO, twa=32.0, hours_day=10), "chile")
+    assert r["twa"].limit == pytest.approx(30.8) and r["twa"].status == S.NonCompliant
+    assert "Art. 66" in r["twa"].citation and "Art. 62" in r["twa"].citation
+    assert r["stel"].status == S.NotRegulated and r["ceiling"].status == S.NotRegulated
+    assert gx(GE(gas=G.CO, twa=32.0), "chile")["twa"].limit == 44.0   # el LPP del CO es 44
+
+
+def test_gas_colombia_brief_scala_y_peru_sin_metodo():
+    r = gx(GE(gas=G.H2S, twa=0.6, stel=4.0, hours_day=12), "colombia")
+    assert r["twa"].limit == pytest.approx(0.5) and r["twa"].status == S.NonCompliant
+    assert r["stel"].limit == 5.0 and r["stel"].status == S.Compliant
+    p = gx(GE(gas=G.NO2, twa=2.9, hours_day=12), "peru")
+    assert p["twa"].limit == 3.0 and "no method" in p["twa"].notes
+    m = gx(GE(gas=G.CO, twa=18.0, peak=60.0, hours_day=10), "mexico-coal")
+    assert m["twa"].limit == pytest.approx(17.5) and m["ceiling"].limit == 50.0
+    assert m["ceiling"].status == S.NonCompliant
+
+
+def test_gas_excursiones():
+    r = gx(GE(gas=G.CO, peak=230.0, excursions_per_day=5, min_gap_min=45.0), "chile")
+    assert (r["excursion_peak"].limit, r["excursion_peak"].status) == (220.0, S.NonCompliant)
+    assert "Art. 60" in r["excursion_peak"].citation
+    assert r["excursions_per_day"].status == S.NonCompliant
+    assert r["excursion_gap"].status == S.NonCompliant
+    assert gx(GE(gas=G.NO2, peak=6.0), "chile")["excursion_peak"].limit == 5.0   # el LPT
+    c = gx(GE(gas=G.CO2, excursions_per_day=4, min_gap_min=60.0), "colombia")
+    assert c["excursions_per_day"].status == S.Compliant and "par. 3" in c["excursion_gap"].citation
+    assert gx(GE(gas=G.CO, excursions_per_day=4), "colombia")["excursions_per_day"].status \
+        == S.NotRegulated
+    assert "excursion_peak" not in gx(GE(gas=G.CO, twa=10.0), "chile")
+
+
+def test_gas_oxigeno_y_metano():
+    p = gx(GE(gas=G.O2, lowest=19.0, peak=23.0), "peru")
+    assert set(p) == {"min", "ceiling"} and p["min"].status == S.NonCompliant
+    assert p["ceiling"].limit == 22.5 and p["min"].unit == "%"
+    assert gx(GE(gas=G.O2, lowest=18.5), "mexico")["min"].limit == 18.0
+    m, = C.gas_exposure(GE(gas=G.CH4, twa=0.3), cfg("colombia-coal"))
+    assert m.status == S.NotRegulated and "methane" in m.notes
+    with pytest.raises(ValueError):
+        C.gas_exposure(GE(gas=G.CO, twa=-1.0), cfg("peru"))
+
+
+def test_polvo_total_chile():
+    r, = C.dust(D(total_mgm3=6.0, hours_day=10), cfg("chile"))
+    assert r.check == "total" and r.limit == pytest.approx(5.6) and r.status == S.NonCompliant
+    assert "Art. 66" in r.citation
+    assert C.dust(D(total_mgm3=6.0), cfg("peru"))[0].status == S.NotRegulated
+    assert "total" not in st(C.dust(D(respirable_mgm3=1.0), cfg("chile")))

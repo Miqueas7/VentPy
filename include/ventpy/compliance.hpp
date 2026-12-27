@@ -18,6 +18,7 @@
 
 #include "ventpy/dust_flow.hpp"
 #include "ventpy/exposure.hpp"
+#include "ventpy/gas_limits.hpp"
 #include "ventpy/heat_stress.hpp"
 #include "ventpy/methane.hpp"
 #include "ventpy/regulations.hpp"
@@ -79,6 +80,7 @@ struct DustMeasurement {
     std::optional<double> inhalable_mgm3;
     std::optional<double> respirable_mgm3;
     std::optional<double> silica_mgm3;
+    std::optional<double> total_mgm3;   ///< Solo Chile: polvo total no especificado (DS 594, Art. 66)
     double hours_day = 8.0;
     std::optional<double> hours_week;
     double altitude_masl = 0.0;   ///< Solo Chile: Fa sobre 1.000 msnm (DS 594, Art. 63)
@@ -97,6 +99,20 @@ struct HeatInput {
     bool solar = false;
     std::optional<Workload> workload;
     double work_fraction = 1.0;
+};
+
+/// Exposición a un gas, en la unidad de su tabla (ppm, o % para O2 y CH4).
+/// Vacío = no se midió.
+struct GasExposureMeasurement {
+    GasType gas = GasType::CO;
+    std::optional<double> twa;      ///< Promedio ponderado de la jornada
+    std::optional<double> stel;     ///< Promedio de 15 min
+    std::optional<double> peak;     ///< Lectura más alta (techo, excesos; máximo de O2)
+    std::optional<double> lowest;   ///< Lectura más baja (solo O2)
+    double hours_day = 8.0;
+    std::optional<double> hours_week;
+    std::optional<int> excursions_per_day;   ///< Excesos sobre el TWA en la jornada
+    std::optional<double> min_gap_min;       ///< Menor intervalo entre excesos [min]
 };
 
 namespace detail {
@@ -633,13 +649,21 @@ public:
         detail::require_non_negative(in.inhalable_mgm3, "dust inhalable_mgm3");
         detail::require_non_negative(in.respirable_mgm3, "dust respirable_mgm3");
         detail::require_non_negative(in.silica_mgm3, "dust silica_mgm3");
+        detail::require_non_negative(in.total_mgm3, "dust total_mgm3");
         const auto s = config.standard();
         std::vector<ComplianceCheck> out;
-        const bool any = in.inhalable_mgm3 || in.respirable_mgm3 || in.silica_mgm3;
+        const bool any = in.inhalable_mgm3 || in.respirable_mgm3 || in.silica_mgm3 ||
+                         in.total_mgm3;
         if (s == RegulatoryStandard::D1886_Colombia) {
-            out.push_back(detail::not_regulated(topic, "respirable", in.respirable_mgm3,
-                "mg/m3", "Decreto 1886 de 2015, Art. 74 (refers to the ACGIH TLVs and "
-                "fixes no value)"));
+            const std::string ref = "Decreto 1886 de 2015, Art. 74 (refers to the ACGIH TLVs "
+                                    "and fixes no value)";
+            if (in.respirable_mgm3 || !in.total_mgm3) {
+                out.push_back(detail::not_regulated(topic, "respirable", in.respirable_mgm3,
+                    "mg/m3", ref));
+            }
+            if (in.total_mgm3) {
+                out.push_back(detail::not_regulated(topic, "total", in.total_mgm3, "mg/m3", ref));
+            }
             return out;
         }
         const ShiftFactor sf = shift_factor(s, in.hours_day, in.hours_week);
@@ -662,8 +686,8 @@ public:
             }
             if (in.inhalable_mgm3) {
                 out.push_back(detail::not_regulated(topic, "inhalable", in.inhalable_mgm3,
-                    "mg/m3", "DS 594, Art. 66", "VentPy implements the respirable fraction "
-                    "and silica of DS 594, Art. 66"));
+                    "mg/m3", "DS 594, Art. 66", "VentPy implements the total and respirable "
+                    "fractions and silica of DS 594, Art. 66"));
             }
             if (in.respirable_mgm3 || !any) {
                 out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3,
@@ -681,6 +705,14 @@ public:
                            "corrected by Fj and Fa)"
                          : "DS 594, Art. 66 (respirable quartz or tripoli earth 0.08 mg/m3, "
                            "corrected by Fj and Fa)", note));
+            }
+            if (in.total_mgm3) {
+                // DS 594, Art. 66: «Polvos no Especificados (Total)» 8 mg/m3, nota (3).
+                out.push_back(detail::check_max(topic, "total", in.total_mgm3, 8.0 * f * fa,
+                    "mg/m3", false,
+                    "DS 594, Art. 66 (non-specified dust, total, 8 mg/m3, corrected by Fj and "
+                    "Fa; note 3: free of asbestos and with less than 1% free crystalline "
+                    "silica)", note));
             }
             return out;
         }
@@ -726,6 +758,15 @@ public:
             out.push_back(detail::check_max(topic, "silica", in.silica_mgm3,
                 (tripoli && !mx ? 0.1 : *silica_limit_mg_m3(s)) * f, "mg/m3", false, sil_ref,
                 shift_note));
+        }
+        if (in.total_mgm3) {
+            // Perú y México ya tienen la fila inhalable: no se duplica.
+            out.push_back(detail::not_regulated(topic, "total", in.total_mgm3, "mg/m3",
+                mx ? "NOM-010-STPS-2014, Tabla I.1, fila 609 fixes inhalable and respirable "
+                     "fractions, not total dust"
+                   : "DS 024-2016-EM, Anexo 15, note (1): the 10 mg/m3 inhalable (total) "
+                     "limit is the inhalable check",
+                "give the value as inhalable_mgm3"));
         }
         return out;
     }
@@ -907,6 +948,139 @@ public:
         }
         return {detail::check_max(topic, "wbgt", idx.index_c, lim.limit_c, "C", false,
                                   lim.citation, note)};
+    }
+
+    /**
+     * @brief Exposición a un gas contra la tabla de la norma (`gas_limits`).
+     *
+     * TWA: límite de la tabla x factor de jornada (`shift_factor`, nunca mayor
+     * que 1). STEL y techo sin corregir (DS 594, Art. 64; NOM-010, 10.4.1). El
+     * Fa del DS 594, Art. 63 rige solo en mg/m³ y fibras/cc: no toca los ppm.
+     * Excesos (solo si se da peak, excursions_per_day o min_gap_min): Chile,
+     * DS 594, Art. 60 (hasta 5 veces el LPP, o el LPT si lo hay; 4 por jornada;
+     * una por hora); Perú, Colombia y México fijan 4 por jornada y 1 h entre
+     * exposiciones solo para gases con STEL. O2: mínimo y máximo. CH4: el tema
+     * `methane`.
+     */
+    [[nodiscard]] static std::vector<ComplianceCheck> gas_exposure(
+        const GasExposureMeasurement& in, const RegulatoryConfig& config) {
+        const std::string topic = "gas_exposure";
+        detail::require_non_negative(in.twa, "gas_exposure twa");
+        detail::require_non_negative(in.stel, "gas_exposure stel");
+        detail::require_non_negative(in.peak, "gas_exposure peak");
+        detail::require_non_negative(in.lowest, "gas_exposure lowest");
+        detail::require_non_negative(in.min_gap_min, "gas_exposure min_gap_min");
+        if (in.excursions_per_day && *in.excursions_per_day < 0) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: gas_exposure excursions_per_day must be >= 0.");
+        }
+        const auto s = config.standard();
+        if (in.gas == GasType::CH4) {
+            return {detail::not_regulated(topic, "ch4", in.peak ? in.peak : in.twa, "%",
+                regulation_name(config) + " methane limits are checked by site and blasting, "
+                "not as an exposure",
+                "use the methane topic")};
+        }
+        const GasLimit& g = lmp_for(s, in.gas);
+        const std::string unit = g.unit == ConcentrationUnit::PPM ? "ppm" : "%";
+        const std::string table = s == RegulatoryStandard::DS024_Peru ? "DS 024-2016-EM, Anexo 15"
+            : s == RegulatoryStandard::DS132_Chile ? "DS 594, Arts. 61 and 66"
+            : s == RegulatoryStandard::D1886_Colombia ? "Decreto 1886 de 2015, Arts. 38 and 39"
+            : "NOM-010-STPS-2014, Tabla I.1";
+        const auto none = [&](const char* check, std::optional<double> v, const char* what) {
+            return detail::not_regulated(topic, check, v, unit,
+                table + ": no " + what + " for this gas");
+        };
+        std::vector<ComplianceCheck> out;
+
+        if (in.gas == GasType::O2) {
+            if (s == RegulatoryStandard::NOM023_Mexico) {
+                // NOM-023 no fija el mínimo; la NOM-010, Tabla I.1, nota (D), sí: 18 %.
+                out.push_back(detail::check_min(topic, "min", in.lowest, 18.0, unit,
+                    "NOM-010-STPS-2014, Tabla I.1, note (D) (minimum oxygen 18% by volume)",
+                    "the 19.5% of gas_limits for NOM-023-STPS-2012 is an engineering criterion"));
+            } else {
+                out.push_back(detail::check_min(topic, "min", in.lowest, *g.floor_min, unit,
+                                                g.regulation_ref));
+            }
+            if (!in.lowest) out.back().notes = "give lowest (the lowest oxygen reading)";
+            out.push_back(g.ceiling
+                ? detail::check_max(topic, "ceiling", in.peak, *g.ceiling, unit, false,
+                                    g.regulation_ref)
+                : detail::not_regulated(topic, "ceiling", in.peak, unit,
+                      regulation_name(config) + " fixes no maximum oxygen"));
+            return out;
+        }
+
+        double factor = 1.0;
+        if (g.twa_8h) {
+            const ShiftFactor sf = shift_factor(s, in.hours_day, in.hours_week);
+            factor = sf.factor;
+            std::string note;
+            if (sf.factor != 1.0) {
+                note = "limit x " + std::to_string(sf.factor).substr(0, 4) + " for the shift";
+            }
+            for (const auto& n : sf.notes) note += (note.empty() ? "" : "; ") + n;
+            out.push_back(detail::check_max(topic, "twa", in.twa, *g.twa_8h * factor, unit,
+                false, g.regulation_ref + "; " + sf.citation, note));
+        } else {
+            out.push_back(none("twa", in.twa, "8 h limit (TWA)"));
+        }
+        out.push_back(g.stel ? detail::check_max(topic, "stel", in.stel, *g.stel, unit, false,
+                                                 g.regulation_ref)
+                             : none("stel", in.stel, "short-term limit (STEL)"));
+        out.push_back(g.ceiling ? detail::check_max(topic, "ceiling", in.peak, *g.ceiling, unit,
+                                                    false, g.regulation_ref)
+                                : none("ceiling", in.peak, "ceiling or absolute limit"));
+
+        if (!in.peak && !in.excursions_per_day && !in.min_gap_min) return out;
+        std::optional<double> times;
+        if (in.excursions_per_day) times = static_cast<double>(*in.excursions_per_day);
+        if (s == RegulatoryStandard::DS132_Chile) {
+            const std::string ref = "DS 594, Art. 60";
+            // Art. 60: «en ningún caso superar cinco veces su valor»; con LPT, el LPT.
+            out.push_back(g.stel
+                ? detail::check_max(topic, "excursion_peak", in.peak, *g.stel, unit, false,
+                      ref + " (momentary excesses may not exceed the LPT of the substance)")
+                : !g.twa_8h ? none("excursion_peak", in.peak, "LPP or LPT")
+                : detail::check_max(topic, "excursion_peak", in.peak, 5.0 * *g.twa_8h * factor,
+                      unit, false, ref + " (momentary excesses never above five times the LPP)",
+                      factor != 1.0 ? "five times the LPP corrected for the shift (the "
+                                      "stricter reading)" : ""));
+            out.push_back(detail::check_max(topic, "excursions_per_day", times, 4.0, "per day",
+                false, ref + " (excesses not repeated more than four times a day)"));
+            out.push_back(detail::check_min(topic, "excursion_gap", in.min_gap_min, 60.0, "min",
+                ref + " (excesses not more than once an hour)",
+                "read as at least 60 min between excesses"));
+            return out;
+        }
+        const std::string ref = s == RegulatoryStandard::DS024_Peru
+            ? "DS 024-2016-EM, Anexo 15, limit types (STEL: up to 4 times per shift with at "
+              "least 1 h between exposures)"
+            : s == RegulatoryStandard::D1886_Colombia
+            ? "Decreto 1886 de 2015, Art. 39 par. 3 (STEL: at least 60 min between successive "
+              "exposures and no more than 4 per shift)"
+            : "NOM-010-STPS-2014, numeral 4.40 (VLE-CT: at least one hour between exposures "
+              "and at most four a day)";
+        if (g.stel) {
+            out.push_back(detail::not_regulated(topic, "excursion_peak", in.peak, unit,
+                ref + "; no peak multiple: the stel check bounds the exposures"));
+            out.push_back(detail::check_max(topic, "excursions_per_day", times, 4.0, "per day",
+                                            false, ref));
+            out.push_back(detail::check_min(topic, "excursion_gap", in.min_gap_min, 60.0, "min",
+                                            ref));
+        } else {
+            const std::string why = s == RegulatoryStandard::D1886_Colombia
+                ? "Decreto 1886 de 2015, Art. 39 par. 3 refers gases without STEL to the ACGIH "
+                  "excursion limits and fixes no value"
+                : table + " sets excursion rules only for gases with a short-term limit";
+            out.push_back(detail::not_regulated(topic, "excursion_peak", in.peak, unit, why));
+            out.push_back(detail::not_regulated(topic, "excursions_per_day", times, "per day",
+                                                why));
+            out.push_back(detail::not_regulated(topic, "excursion_gap", in.min_gap_min, "min",
+                                                why));
+        }
+        return out;
     }
 
 private:

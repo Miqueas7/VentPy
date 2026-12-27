@@ -201,6 +201,7 @@ from ventpy._ventpy_core import (
     WorkingKind,
     AuxVentilationInput,
     DustMeasurement,
+    GasExposureMeasurement,
     SilicaType,
     HeatInput,
 )
@@ -363,6 +364,7 @@ __all__ = [
     "WorkingKind",
     "AuxVentilationInput",
     "DustMeasurement",
+    "GasExposureMeasurement",
     "SilicaType",
     "HeatInput",
     "dilution_target_ppm",

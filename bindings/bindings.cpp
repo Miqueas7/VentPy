@@ -909,13 +909,35 @@ NB_MODULE(_ventpy_core, m) {
              "Air velocity [m/s] against the minimum and maximum of the standard [m/min].")
         .def_static("heat", &ComplianceCalculator::heat,
              nb::arg("input"), nb::arg("config"),
-             "Heat stress: WBGT limit, or stay time by effective temperature (Colombia).");
+             "Heat stress: WBGT limit, or stay time by effective temperature (Colombia).")
+        .def_static("gas_exposure", &ComplianceCalculator::gas_exposure,
+             nb::arg("measurement"), nb::arg("config"),
+             "Gas exposure against the table of the standard: TWA corrected for the shift, "
+             "STEL, ceiling, excursions and the oxygen range.");
+
+    nb::class_<GasExposureMeasurement>(m, "GasExposureMeasurement",
+        "Exposure to one gas, in the unit of its table (ppm, or % for O2 and CH4).")
+        .def(nb::init<>())
+        .def_rw("gas", &GasExposureMeasurement::gas)
+        .def_rw("twa", &GasExposureMeasurement::twa, "Time-weighted average of the shift")
+        .def_rw("stel", &GasExposureMeasurement::stel, "15 min average")
+        .def_rw("peak", &GasExposureMeasurement::peak,
+                "Highest reading (ceiling, excursions; maximum oxygen)")
+        .def_rw("lowest", &GasExposureMeasurement::lowest, "Lowest reading (O2 only)")
+        .def_rw("hours_day", &GasExposureMeasurement::hours_day)
+        .def_rw("hours_week", &GasExposureMeasurement::hours_week)
+        .def_rw("excursions_per_day", &GasExposureMeasurement::excursions_per_day,
+                "Excursions above the TWA in the shift")
+        .def_rw("min_gap_min", &GasExposureMeasurement::min_gap_min,
+                "Shortest interval between excursions [min]");
 
     nb::class_<DustMeasurement>(m, "DustMeasurement", "Dust measured [mg/m3] and its shift.")
         .def(nb::init<>())
         .def_rw("inhalable_mgm3", &DustMeasurement::inhalable_mgm3)
         .def_rw("respirable_mgm3", &DustMeasurement::respirable_mgm3)
         .def_rw("silica_mgm3", &DustMeasurement::silica_mgm3)
+        .def_rw("total_mgm3", &DustMeasurement::total_mgm3,
+                "Chile only: total non-specified dust (DS 594, Art. 66)")
         .def_rw("hours_day", &DustMeasurement::hours_day)
         .def_rw("hours_week", &DustMeasurement::hours_week)
         .def_rw("altitude_masl", &DustMeasurement::altitude_masl,
