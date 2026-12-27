@@ -210,6 +210,8 @@ public:
         std::optional<double> q_in_m3min, std::optional<double> q_out_m3min,
         const RegulatoryConfig& config) {
         const std::string topic = "air_balance", check = "balance";
+        detail::require_non_negative(q_in_m3min, "air_balance q_in_m3min");
+        detail::require_non_negative(q_out_m3min, "air_balance q_out_m3min");
         const std::string basis = "percentage of the intake airflow (engineering "
                                   "criterion: the standard does not fix the basis)";
         std::optional<double> diff;
@@ -624,6 +626,9 @@ public:
     [[nodiscard]] static std::vector<ComplianceCheck> dust(
         const DustMeasurement& in, const RegulatoryConfig& config) {
         const std::string topic = "dust";
+        detail::require_non_negative(in.inhalable_mgm3, "dust inhalable_mgm3");
+        detail::require_non_negative(in.respirable_mgm3, "dust respirable_mgm3");
+        detail::require_non_negative(in.silica_mgm3, "dust silica_mgm3");
         const auto s = config.standard();
         std::vector<ComplianceCheck> out;
         const bool any = in.inhalable_mgm3 || in.respirable_mgm3 || in.silica_mgm3;

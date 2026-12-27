@@ -88,6 +88,13 @@ def test_mediciones_negativas_son_error():
     with pytest.raises(ValueError, match="row 1"):
         tables.compliance_table([{"id": "M", "topic": "methane", "ch4_percent": -2}],
                                 standard="colombia-coal")
+    # El signo no se pierde en |entrada - salida| ni detrás de un «no regulado».
+    with pytest.raises(ValueError, match="row 1"):
+        tables.compliance_table([{"id": "B", "topic": "air_balance", "q_in_m3min": -1000,
+                                  "q_out_m3min": 900}], standard="peru")
+    with pytest.raises(ValueError, match="row 1"):
+        tables.compliance_table([{"id": "D", "topic": "dust", "respirable_mgm3": -1}],
+                                standard="colombia")
 
 
 def test_colombia_calor_sin_limite_hasta_28():

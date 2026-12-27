@@ -97,3 +97,122 @@ TEST(Compliance, AuditoriaNormativa) {
                                             RegulatoryConfig::colombia_coal())[0].status,
               S::NonCompliant);                  // «a partir de» 1,0 %
 }
+
+namespace {
+
+// Invariantes de toda comprobación: identificada, citada y con el margen del
+// lado de su estado (cumple => margen >= 0; no cumple => margen <= 0).
+int revisar(const std::vector<ComplianceCheck>& checks) {
+    for (const auto& c : checks) {
+        EXPECT_FALSE(c.topic.empty());
+        EXPECT_FALSE(c.check.empty()) << c.topic;
+        if (c.status != S::InsufficientData)
+            EXPECT_FALSE(c.citation.empty()) << c.topic << " " << c.check;
+        if (!std::isnan(c.margin)) {
+            if (c.status == S::Compliant) EXPECT_GE(c.margin, 0.0) << c.topic << " " << c.check;
+            if (c.status == S::NonCompliant) EXPECT_LE(c.margin, 0.0) << c.topic << " " << c.check;
+        }
+        if (c.status == S::Compliant || c.status == S::NonCompliant)
+            EXPECT_FALSE(c.comparison.empty()) << c.topic << " " << c.check;
+    }
+    return static_cast<int>(checks.size());
+}
+
+std::vector<RegulatoryConfig> las_ocho() {
+    return {RegulatoryConfig::peru(),        RegulatoryConfig::chile(),
+            RegulatoryConfig::colombia(),    RegulatoryConfig::mexico(),
+            RegulatoryConfig::chile_small_mining(), RegulatoryConfig::peru_coal(),
+            RegulatoryConfig::colombia_coal(), RegulatoryConfig::mexico_coal()};
+}
+
+}  // namespace
+
+TEST(Compliance, BarridoDeTemasPorNorma) {
+    using C = ComplianceCalculator;
+    const std::vector<std::optional<double>> valores = {std::nullopt, 0.1, 5.0, 5000.0};
+    const std::vector<std::optional<bool>> banderas = {std::nullopt, true, false};
+    int n = 0;
+    for (const auto& cfg : las_ocho()) {
+        n += revisar(C::air_balance(1000.0, 950.0, cfg));
+        n += revisar(C::air_balance(1000.0, 700.0, cfg));
+        for (auto kind : {SurveyKind::InletOutlet, SurveyKind::General})
+            for (const auto& v : valores) {
+                n += revisar(C::survey_interval(kind, v, v, 4000.0, cfg));
+                n += revisar(C::survey_interval(kind, v, std::nullopt, std::nullopt, cfg));
+            }
+        for (const auto& q : valores)
+            for (const auto& b : banderas) n += revisar(C::main_fan_panel(q, b, cfg));
+        for (const auto& m : valores)
+            for (const auto& g : banderas)
+                for (auto ini : {Initiation::Fuse, Initiation::Other})
+                    for (bool misfire : {false, true})
+                        n += revisar(C::reentry(m, g, ini, misfire, g, cfg));
+        for (const auto& v : valores) {
+            n += revisar(C::diesel_exhaust({v, v, v, v, v}, cfg));
+            n += revisar(C::diesel_ambient({v, v, v, v}, cfg));
+            for (auto w : {WorkingKind::Development, WorkingKind::Preparation, WorkingKind::Stope})
+                for (const auto& b : banderas) {
+                    AuxVentilationInput a;
+                    a.single_access = b;
+                    a.advance_m = v;
+                    a.has_auxiliary_fan = b;
+                    a.duct_to_face_m = v;
+                    a.working = w;
+                    a.emergency_pipe_to_face_m = v;
+                    n += revisar(C::auxiliary_ventilation(a, cfg));
+                }
+            for (auto st : {SilicaType::Quartz, SilicaType::Cristobalite, SilicaType::Tridymite,
+                            SilicaType::Tripoli})
+                for (bool antracita : {false, true}) {
+                    DustMeasurement d;
+                    d.inhalable_mgm3 = v;
+                    d.respirable_mgm3 = v;
+                    d.silica_mgm3 = v;
+                    d.silica_type = st;
+                    d.anthracite = antracita;
+                    d.altitude_masl = 3500.0;
+                    n += revisar(C::dust(d, cfg));
+                }
+            const std::optional<double> ch4 = v ? std::optional<double>(*v / 2.0) : std::nullopt;
+            for (auto site : {MethaneSite::Face, MethaneSite::StopeReturn, MethaneSite::MainReturn})
+                for (bool antes : {false, true}) n += revisar(C::methane(site, ch4, antes, cfg));
+            const std::optional<double> vel = v ? std::optional<double>(*v / 10.0) : std::nullopt;
+            for (auto zona : {ZoneType::DevelopmentFace, ZoneType::Stope})
+                for (bool diesel : {false, true}) {
+                    n += revisar(C::air_velocity(vel, std::nullopt, zona, diesel, cfg));
+                    n += revisar(C::air_velocity(vel, CoalAirway::Production, zona, diesel, cfg, true));
+                }
+            const std::optional<double> temp = v ? std::optional<double>(10.0 + *v / 250.0)
+                                                 : std::nullopt;
+            for (const auto& wl : std::vector<std::optional<Workload>>{
+                     std::nullopt, Workload::Light, Workload::Heavy}) {
+                HeatInput h;
+                h.wet_bulb_c = temp;
+                h.globe_c = temp;
+                h.dry_bulb_c = temp;
+                h.air_velocity_ms = 1.0;
+                h.metabolic_kcalh = 250.0;
+                h.exposure_hours = 6.0;
+                h.workload = wl;
+                n += revisar(C::heat(h, cfg));
+            }
+        }
+    }
+    EXPECT_GT(n, 1000);
+}
+
+TEST(Compliance, MedidasNegativasSeRechazan) {
+    using C = ComplianceCalculator;
+    for (const auto& cfg : las_ocho()) {
+        EXPECT_ANY_THROW((void)C::air_balance(-1.0, 900.0, cfg));
+        EXPECT_ANY_THROW((void)C::main_fan_panel(-1.0, true, cfg));
+        AuxVentilationInput a;
+        a.single_access = true;
+        a.advance_m = -5.0;
+        EXPECT_ANY_THROW((void)C::auxiliary_ventilation(a, cfg));
+        DustMeasurement d;
+        d.respirable_mgm3 = -0.1;
+        d.inhalable_mgm3 = -0.1;
+        EXPECT_ANY_THROW((void)C::dust(d, cfg));
+    }
+}
