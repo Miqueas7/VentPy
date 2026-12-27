@@ -68,7 +68,7 @@ Mexico:   23.0 m3/min (1.5 m3/min/person)
 - `RegulatoryConfig.mexico()`: `NOM-023-STPS-2012`, for underground mines other than coal. No altitude scale; gas limits come by reference from `NOM-010-STPS-2014`. Coal mines fall under `NOM-032-STPS-2008`: use `mexico_coal()`.
 - `RegulatoryConfig.chile_small_mining()`: `DS 132`, Título XV, for operations of up to 5,000 t/month (3 m³/min per HP, Art. 627, and the surveys of Art. 628).
 - `RegulatoryConfig.peru_coal()`: `DS 024-2016-EM`, Arts. 258 and 259. 4.5 m³/min per person up to 1,500 masl, raised by the percentages of Art. 247 (6.3 / 7.65 / 9.0), and doubled in a gassy zone (`ch4_percent` above 0.5%).
-- `RegulatoryConfig.colombia_coal()`: `Decreto 1886 de 2015` for coal mines. 4 m³/min per HP when `diesel_exhaust_co_ppm` does not exceed 800 ppm (Art. 54 par. 2), and the minimum velocity of Art. 56 by `coal_airway`.
+- `RegulatoryConfig.colombia_coal()`: `Decreto 1886 de 2015` for coal mines. 4 m³/min per HP when `diesel_exhaust_co_ppm` does not exceed 800 ppm (Art. 54 par. 2, also under `colombia()`), and the minimum velocity of Art. 56 by `coal_airway`.
 - `RegulatoryConfig.mexico_coal()`: `NOM-032-STPS-2008`, its own standard (`RegulatoryStandard.NOM032_Mexico`). 3 m³/min per worker, 6 m³/min per HP and 0.5 to 8.0 m/s; no value is taken from `NOM-023-STPS-2012`.
 - `RegulatoryConfig.for_standard(standard)` builds a preset from a `RegulatoryStandard` enum member. The tables and the `--standard` flag of the CLI take the names `peru`, `chile`, `colombia`, `mexico`, `chile-small-mining`, `peru-coal`, `colombia-coal` and `mexico-coal`.
 

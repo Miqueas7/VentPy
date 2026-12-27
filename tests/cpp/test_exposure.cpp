@@ -19,6 +19,13 @@ TEST(Exposure, ChileFj) {
                  std::invalid_argument);
 }
 
+TEST(Exposure, ChileFaConDosDecimales) {
+    // DS 594, Art. 63: «El factor "Fa" deberá expresarse con dos decimales»
+    EXPECT_DOUBLE_EQ(altitude_factor_chile(600.0), 0.79);   // 0.7895 sin redondear
+    EXPECT_DOUBLE_EQ(altitude_factor_chile(456.0), 0.6);
+    EXPECT_THROW((void)altitude_factor_chile(0.0), std::invalid_argument);
+}
+
 TEST(Exposure, BriefScalaYNom010) {
     EXPECT_DOUBLE_EQ(shift_factor(RegulatoryStandard::D1886_Colombia, 12.0, 48.0).factor, 0.5);
     EXPECT_NEAR(shift_factor(RegulatoryStandard::NOM023_Mexico, 10.0).factor, 0.7, 1e-12);

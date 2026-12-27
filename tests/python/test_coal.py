@@ -64,6 +64,29 @@ def test_metano_mexico_carbon_cita_la_nom032():
     assert r.limit_pct == 1.0 and "NOM-032" in r.regulation_ref
 
 
+def test_metano_nom032_una_sola_cita_en_frentes():
+    cita = "NOM-032-STPS-2008, numerales 8.1.4 and 8.1.10.1 c) (1.0% at the faces)"
+    p = ventpy.MethaneParams()
+    p.production_t_day, p.specific_emission_m3_t = 1000.0, 5.0
+    for cfg in (ventpy.RegulatoryConfig.mexico(), ventpy.RegulatoryConfig.mexico_coal()):
+        assert ventpy.project_methane(p, cfg).regulation_ref == cita
+    ch4 = next(g for g in ventpy.gas_limits(ventpy.RegulatoryStandard.NOM032_Mexico)
+               if g.gas == ventpy.GasType.CH4)
+    assert "numerales 8.1.4 and 8.1.10.1 c)" in ch4.regulation_ref
+    assert "8.1.10.3" not in ch4.regulation_ref
+
+
+def test_chile_pequena_mineria_cita_el_art_627_en_velocidad():
+    T = ventpy.RegulatoryTopic.AirVelocityLimits
+    cita = ventpy.regulation_reference(T, ventpy.RegulatoryConfig.chile_small_mining())
+    assert "Art. 627" in cita and "Título XV" in cita and "Art. 138" not in cita
+    assert "15 and 150 m/min" in cita
+    assert "Art. 138 inc. 3" in ventpy.regulation_reference(T, ventpy.RegulatoryConfig.chile())
+    # la demanda la toma de la configuración: 12 m2 x 15 m/min
+    r = _demanda("chile-small-mining", workers=1, area=12.0)
+    assert r.q_velocity_m3min == pytest.approx(180.0)
+
+
 # ---------------------------------------------------------------------------
 # Reglas de carbón en la demanda (Tarea 2)
 # ---------------------------------------------------------------------------
@@ -104,9 +127,25 @@ def test_colombia_carbon_factor_diesel_por_co_del_escape():
     r = _demanda("colombia-coal", workers=0, fleet_hp=100.0, diesel_exhaust_co_ppm=1500.0)
     assert r.q_diesel_m3min == 600.0
     assert any("0.12%" in w for w in r.warnings)
-    # la norma general no cambia con el dato del escape
-    assert _demanda("colombia", workers=0, fleet_hp=100.0,
-                    diesel_exhaust_co_ppm=800.0).q_diesel_m3min == 600.0
+    assert not any("ignored" in w for w in r.warnings)
+
+
+def test_colombia_general_tambien_usa_el_co_del_escape():
+    # el Art. 54 es del capítulo general: rige en toda mina subterránea con diésel
+    r = _demanda("colombia", workers=0, fleet_hp=100.0, diesel_exhaust_co_ppm=800.0)
+    assert r.q_diesel_m3min == 400.0
+    assert any("Art. 54" in w for w in r.warnings)
+    assert not any("ignored" in w for w in r.warnings)
+    r = _demanda("colombia", workers=0, fleet_hp=100.0, diesel_exhaust_co_ppm=1500.0)
+    assert r.q_diesel_m3min == 600.0 and any("0.12%" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("norma", ["peru", "peru-coal", "chile", "chile-small-mining",
+                                   "mexico", "mexico-coal"])
+def test_co_del_escape_fuera_de_colombia_se_ignora_con_aviso(norma):
+    r = _demanda(norma, workers=0, fleet_hp=100.0, diesel_exhaust_co_ppm=800.0)
+    assert any("diesel_exhaust_co_ppm" in w and "ignored" in w for w in r.warnings)
+    assert r.q_diesel_m3min == _demanda(norma, workers=0, fleet_hp=100.0).q_diesel_m3min
 
 
 @pytest.mark.parametrize("via,v_mpm", [

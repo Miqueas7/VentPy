@@ -241,8 +241,9 @@ inline const std::vector<GasLimit>& gas_limits_mexico_coal() {
                 g.regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 500 (VLE-PPT, "
                                    "hygiene limit = 0.1%), referenced by "
                                    "NOM-032-STPS-2008, numeral 3; the explosibility "
-                                   "limits of NOM-032-STPS-2008 (1.0% at faces, 1.5% "
-                                   "in returns, numeral 8.1.10.1) are a separate check";
+                                   "limits of NOM-032-STPS-2008 (numerales 8.1.4 and "
+                                   "8.1.10.1 c): 1.0% at the faces; numeral 8.1.4 c): "
+                                   "1.5% in returns) are a separate check";
             } else if (g.gas == GasType::O2) {
                 g.regulation_ref = "NOM-032-STPS-2008, numeral 8.1.11.3 (minimum "
                                    "19.5% oxygen wherever personnel are located)";

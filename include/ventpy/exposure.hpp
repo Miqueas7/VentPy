@@ -3,7 +3,8 @@
  * @file exposure.hpp
  * @brief Corrección de los límites de exposición (TWA de 8 h) por jornada.
  *
- * - Chile: Fj del DS 594, Art. 62, y Fa = P/760 sobre 1.000 msnm (Art. 63).
+ * - Chile: Fj del DS 594, Art. 62, y Fa = P/760 sobre 1.000 msnm, con dos
+ *   decimales (Art. 63).
  * - Colombia: Brief y Scala, Decreto 1886 de 2015, Art. 39 par. 2.
  * - México: NOM-010-STPS-2014, numeral 10.4.1 b) y c) (misma forma de Brief
  *   y Scala, con rangos de 6 a 12 h al día y 30 a 60 h a la semana).
@@ -154,14 +155,16 @@ inline ShiftFactor brief_scala(double hours_day, std::optional<double> hours_wee
     throw std::invalid_argument("[VentPy] shift_factor: unsupported standard");
 }
 
-/// Fa del DS 594, Art. 63: presión barométrica local [mm Hg] / 760. Rige sobre
-/// 1.000 msnm y solo para límites en mg/m³.
+/// Fa del DS 594, Art. 63: presión barométrica local [mm Hg] / 760, con dos
+/// decimales («El factor "Fa" deberá expresarse con dos decimales»). Rige
+/// sobre 1.000 msnm y solo para límites en mg/m³.
 [[nodiscard]] inline double altitude_factor_chile(double pressure_mmhg) {
     if (!(pressure_mmhg > 0.0 && pressure_mmhg <= 800.0)) {
         throw std::invalid_argument(
             "Domain error [VentPy]: pressure_mmhg must be in (0, 800].");
     }
-    return pressure_mmhg / 760.0;
+    // Mismo redondeo que dust_flow.hpp: sube el segundo decimal si el tercero es 5 o más.
+    return std::floor(pressure_mmhg / 760.0 * 100.0 + 0.5) / 100.0;
 }
 
 }  // namespace ventpy

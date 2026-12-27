@@ -116,8 +116,10 @@ struct VentilationInput {
     /// es gaseada y el caudal por persona se dobla (Art. 259 a); con
     /// colombia-coal y mexico-coal, sobre 1,0 % solo avisa.
     std::optional<double> ch4_percent;
-    /// CO en el escape diésel [ppm]. Con colombia-coal fija el factor por HP
-    /// (Decreto 1886 de 2015, Art. 54 par. 2: 4 si ≤ 800 ppm, 6 si ≤ 1.200).
+    /// CO en el escape diésel [ppm]. Con colombia y colombia-coal fija el factor
+    /// por HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 si ≤ 800 ppm, 6 si
+    /// ≤ 1.200); el Art. 54 es del capítulo general y rige en toda mina
+    /// subterránea con maquinaria diésel.
     std::optional<double> diesel_exhaust_co_ppm;
     /// Vía de carbón para la velocidad mínima del Decreto 1886, Art. 56.
     std::optional<CoalAirway> coal_airway;
@@ -489,11 +491,12 @@ private:
                input.ch4_percent && *input.ch4_percent > 0.5;
     }
 
-    /// Configuración del caudal diésel: con colombia-coal el factor por HP
-    /// sale del CO del escape (Decreto 1886 de 2015, Art. 54 par. 2).
+    /// Configuración del caudal diésel: con cualquier preset de Colombia el
+    /// factor por HP sale del CO del escape (Decreto 1886 de 2015, Art. 54
+    /// par. 2, del capítulo general: no es solo para carbón).
     [[nodiscard]] RegulatoryConfig diesel_config(
         const VentilationInput& input, VentilationDemandResult& result) const {
-        if (!(config_.coal() && config_.standard() == RegulatoryStandard::D1886_Colombia &&
+        if (!(config_.standard() == RegulatoryStandard::D1886_Colombia &&
               input.diesel_exhaust_co_ppm)) {
             return config_;
         }
@@ -537,10 +540,11 @@ private:
                     "Methane " + oss.str() + "% > 1.0% at the face (" + ref + ")");
             }
         }
-        if (input.diesel_exhaust_co_ppm && !(config_.coal() && colombia)) {
+        if (input.diesel_exhaust_co_ppm && !colombia) {
             result.warnings.push_back(
                 "diesel_exhaust_co_ppm sets the diesel factor only with "
-                "colombia-coal (Decreto 1886 de 2015, Art. 54 par. 2): ignored");
+                "Decreto 1886 de 2015 (colombia, colombia-coal; Art. 54 par. 2): "
+                "ignored");
         }
         if (input.coal_airway && !colombia) {
             result.warnings.push_back(

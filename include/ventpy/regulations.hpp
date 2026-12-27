@@ -815,6 +815,12 @@ enum class RegulatoryTopic {
         return "DS 132, Art. 627 (Título XV, operations of up to 5000 t/month: "
                "3 m3/min per person and per HP)";
     }
+    // Pequeña minería: el Título XV fija la velocidad en el mismo Art. 627
+    // (los valores son los del Art. 138 inc. 3).
+    if (config.small_mining() && topic == RegulatoryTopic::AirVelocityLimits) {
+        return "DS 132, Art. 627 (Título XV, operations of up to 5000 t/month: "
+               "average velocity between 15 and 150 m/min)";
+    }
     if (config.coal() && config.standard() == RegulatoryStandard::DS024_Peru) {
         if (topic == RegulatoryTopic::PersonnelFlow)
             return "DS 024-2016-EM, Art. 258 a) (coal mines: 4.5 m3/min per "

@@ -17,6 +17,13 @@ def test_chile_fj():
     assert ventpy.altitude_factor_chile(456.0) == pytest.approx(0.60)
 
 
+def test_chile_fa_con_dos_decimales():
+    # DS 594, Art. 63: «El factor "Fa" deberá expresarse con dos decimales»
+    assert ventpy.altitude_factor_chile(600.0) == 0.79      # 0.7895 sin redondear
+    assert ventpy.altitude_factor_chile(500.0) == 0.66      # 0.6579
+    assert ventpy.altitude_factor_chile(760.0) == 1.0
+
+
 def test_chile_mas_de_48_horas_con_jornada_de_8_no_tiene_factor():
     with pytest.raises(ValueError):
         ventpy.shift_factor("chile", 8, 50)

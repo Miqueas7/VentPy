@@ -6,7 +6,12 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
+#include "ventpy/gas_limits.hpp"
 #include "ventpy/governor.hpp"
+#include "ventpy/methane.hpp"
+#include "ventpy/regulations.hpp"
 
 using namespace ventpy;
 
@@ -17,6 +22,21 @@ VentilationInput entrada(int workers, double altitud, double area = 0.0) {
     in.atmospheric.altitude_masl = altitud;
     in.face_area_m2 = area;
     return in;
+}
+
+VentilationInput con_flota_y_co(double co_ppm) {
+    auto in = entrada(0, 1000.0);
+    DieselFleet f;
+    f.add_equipment("LHD", 100.0, 1.0, 1.0);
+    in.diesel_fleet = f;
+    in.diesel_exhaust_co_ppm = co_ppm;
+    return in;
+}
+
+bool avisa(const VentilationDemandResult& r, const std::string& texto) {
+    for (const auto& w : r.warnings)
+        if (w.find(texto) != std::string::npos) return true;
+    return false;
 }
 }  // namespace
 
@@ -40,6 +60,44 @@ TEST(Carbon, ColombiaFactorDieselPorCoDelEscape) {
     EXPECT_DOUBLE_EQ(g.calculateTotalDemand(in).q_diesel_m3min, 400.0);
     in.diesel_exhaust_co_ppm = 1200.0;
     EXPECT_DOUBLE_EQ(g.calculateTotalDemand(in).q_diesel_m3min, 600.0);
+}
+
+// El Art. 54 es del capítulo general: rige también con el preset colombia.
+TEST(Carbon, ColombiaGeneralTambienUsaElCoDelEscape) {
+    const VentilationGovernor g(RegulatoryConfig::colombia());
+    const auto r = g.calculateTotalDemand(con_flota_y_co(800.0));
+    EXPECT_DOUBLE_EQ(r.q_diesel_m3min, 400.0);
+    EXPECT_FALSE(avisa(r, "ignored"));
+    EXPECT_DOUBLE_EQ(g.calculateTotalDemand(con_flota_y_co(1500.0)).q_diesel_m3min, 600.0);
+}
+
+TEST(Carbon, CoDelEscapeFueraDeColombiaSeIgnora) {
+    const VentilationGovernor g(RegulatoryConfig::peru());
+    const auto r = g.calculateTotalDemand(con_flota_y_co(800.0));
+    EXPECT_TRUE(avisa(r, "ignored"));
+    auto sin_co = con_flota_y_co(0.0);
+    sin_co.diesel_exhaust_co_ppm.reset();
+    EXPECT_DOUBLE_EQ(r.q_diesel_m3min, g.calculateTotalDemand(sin_co).q_diesel_m3min);
+}
+
+TEST(Carbon, MetanoNom032UnaSolaCitaEnFrentes) {
+    const std::string cita =
+        "NOM-032-STPS-2008, numerales 8.1.4 and 8.1.10.1 c) (1.0% at the faces)";
+    EXPECT_EQ(MethaneCalculator::limit(MethaneSite::Face, RegulatoryConfig::mexico_coal()).second,
+              cita);
+    EXPECT_EQ(MethaneCalculator::limit(MethaneSite::Face, RegulatoryConfig::mexico()).second,
+              cita);
+    const auto& ch4 = lmp_for(RegulatoryStandard::NOM032_Mexico, GasType::CH4);
+    EXPECT_NE(ch4.regulation_ref.find("numerales 8.1.4 and 8.1.10.1 c)"), std::string::npos);
+    EXPECT_EQ(ch4.regulation_ref.find("8.1.10.3"), std::string::npos);
+}
+
+TEST(Carbon, ChilePequenaMineriaCitaElArt627EnVelocidad) {
+    const auto cita = regulation_reference(RegulatoryTopic::AirVelocityLimits,
+                                           RegulatoryConfig::chile_small_mining());
+    EXPECT_NE(cita.find("DS 132, Art. 627"), std::string::npos);
+    EXPECT_EQ(cita.find("Art. 138"), std::string::npos);
+    EXPECT_NE(cita.find("15 and 150 m/min"), std::string::npos);
 }
 
 TEST(Carbon, ColombiaVelocidadMinimaPorVia) {
