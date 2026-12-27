@@ -320,6 +320,12 @@ class TestFanOperatingPoint:
         assert r.q_m3min == pytest.approx(2637.29, abs=0.01)
         assert r.stall_ok is True
 
+    def test_sin_punto_de_operacion_no_hay_stall_ok(self):
+        # Curva monótona y sin cruce: antes daba stall_ok=True con Q = 0.
+        r = ventpy.FanCalculator.operating_point(curva_lineal(), 1e4, ventpy.AtmosphericParams())
+        assert r.converged is False
+        assert r.stall_ok is False
+
     def test_zona_de_stall_detectada(self):
         atm = ventpy.AtmosphericParams()
         r = ventpy.FanCalculator.operating_point(

@@ -8,9 +8,18 @@ Todas las versiones publicadas de VentPy. El formato sigue
 
 ### Fixed
 
+- `FanCalculator.operating_point`: without an operating point (the system curve
+  does not cross the fan curve) `stall_ok` is now `False` for every curve. A
+  monotonically decreasing curve gave `True` with Q = 0, while a curve with a peak
+  gave `False`; the CSV of `ventpy fan --out` carried the same value.
 - `ventpy fan`: when the system curve does not cross the fan curve there is no
   operating point, and the `STALL MARGIN` line now says `no verdict (no operating
   point)` instead of `OK` with a 0.0 % margin. The exit code was already 2.
+
+### Added
+
+- The ten examples have their README in Spanish too (`README.es.md`), with a
+  language selector at the top of each one.
 
 ## [0.5.0] — 2026-12-26
 
