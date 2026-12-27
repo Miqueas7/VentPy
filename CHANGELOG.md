@@ -4,6 +4,14 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Fixed
+
+- `ventpy fan`: when the system curve does not cross the fan curve there is no
+  operating point, and the `STALL MARGIN` line now says `no verdict (no operating
+  point)` instead of `OK` with a 0.0 % margin. The exit code was already 2.
+
 ## [0.5.0] — 2026-12-26
 
 From this version the changelog is written in English, like the rest of the

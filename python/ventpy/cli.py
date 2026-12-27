@@ -369,12 +369,16 @@ def _print_fan_table(report):
         f"CATALOG PEAK:    Q_peak = {report['q_peak_m3min']:.2f} m3/min  "
         f"P_peak = {report['pressure_peak_pa']:.2f} Pa"
     )
-    veredicto = "OK (outside the stall zone)" if report["stall_ok"] \
-        else "STALL RISK (insufficient margin)"
-    print(
-        f"STALL MARGIN: actual = {report['stall_margin_actual'] * 100.0:.1f} %  "
-        f"required >= {report['stall_margin_required'] * 100.0:.1f} %  -> {veredicto}"
-    )
+    if not report["converged"]:   # sin cruce con la curva no hay margen que juzgar
+        print(f"STALL MARGIN: no verdict (no operating point)  "
+              f"required >= {report['stall_margin_required'] * 100.0:.1f} %")
+    else:
+        veredicto = "OK (outside the stall zone)" if report["stall_ok"] \
+            else "STALL RISK (insufficient margin)"
+        print(
+            f"STALL MARGIN: actual = {report['stall_margin_actual'] * 100.0:.1f} %  "
+            f"required >= {report['stall_margin_required'] * 100.0:.1f} %  -> {veredicto}"
+        )
     print(
         f"converged={report['converged']}  "
         f"in_curve_range={report['in_curve_range']}  "

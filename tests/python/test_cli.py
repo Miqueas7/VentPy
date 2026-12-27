@@ -250,6 +250,15 @@ def test_fan_against_a_system_resistance(tmp_path, capsys):
     assert float(_read(salida)[0]["q_m3min"]) == pytest.approx(esperado.q_m3min)
 
 
+def test_fan_without_an_operating_point_gives_no_stall_verdict(tmp_path, capsys):
+    # Sin cruce con la curva no hay punto de operación: no se puede decir "OK".
+    code, out, _ = _run(capsys, ["fan", _csv(tmp_path, "curva.csv", _CURVA),
+                                 "--resistance", "50"])
+    linea = next(l for l in out.splitlines() if l.startswith("STALL MARGIN"))
+    assert code == 2
+    assert "OK" not in linea and "no operating point" in linea
+
+
 def test_fan_inside_a_network(tmp_path, capsys):
     ramales = [{k: v for k, v in r.items() if k != "fan_pressure_pa"} for r in _RAMALES]
     code, out, _ = _run(capsys, ["fan", _csv(tmp_path, "curva.csv", _CURVA),
