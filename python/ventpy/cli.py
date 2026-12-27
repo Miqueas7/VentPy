@@ -1063,7 +1063,8 @@ def build_parser():
     compliance.add_argument(
         "file", help="Measurements table: 'id', 'topic' (air_balance, survey_interval, "
                      "main_fan_panel, reentry, diesel_exhaust, diesel_ambient, "
-                     "auxiliary_ventilation, dust, methane, air_velocity or heat) and the "
+                     "auxiliary_ventilation, dust, methane, methane_monitoring, air_velocity "
+                     "or heat) and the "
                      "columns of each topic")
     _add_standard(compliance, "Regulatory standard to check against (default: peru)")
     compliance.add_argument("--as-of", default=None, metavar="MM/DD/YYYY",

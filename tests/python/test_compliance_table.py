@@ -150,3 +150,19 @@ def test_exposicion_a_gases_y_polvo_total():
     with pytest.raises(ValueError, match="excursions_per_day"):
         tables.compliance_table([{"id": "X", "topic": "gas_exposure", "gas": "co",
                                   "excursions_per_day": 2.5}])
+
+
+def test_lecturas_de_metano_en_la_tabla():
+    out = tables.compliance_table([
+        {"id": "M1", "topic": "methane_monitoring", "interval_min": "150", "coal_category": "ii",
+         "at_shift_start": "yes", "before_blasting": "true"},
+        {"id": "M2", "topic": "methane_monitoring", "coal_category": "III", "continuous": "no",
+         "at_shift_start": True},
+    ], standard="colombia-coal")
+    estado = {(r["id"], r["check"]): r["status"] for r in out}
+    assert estado[("M1", "interval")] == "non_compliant"
+    assert estado[("M1", "at_shift_start")] == "compliant"
+    assert estado[("M2", "continuous")] == "non_compliant"
+    with pytest.raises(ValueError, match="coal_category"):
+        tables.compliance_table([{"id": "M", "topic": "methane_monitoring",
+                                  "coal_category": "IV"}], standard="colombia-coal")

@@ -19,6 +19,7 @@ _STANDARDS = {
     "peru-coal": ventpy.RegulatoryConfig.peru_coal,
     "colombia-coal": ventpy.RegulatoryConfig.colombia_coal,
     "mexico-coal": ventpy.RegulatoryConfig.mexico_coal,
+    "chile-coal": ventpy.RegulatoryConfig.chile_coal,
 }
 
 _ALLOWED_ATMOSPHERIC = frozenset({

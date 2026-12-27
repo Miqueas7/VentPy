@@ -203,6 +203,7 @@ from ventpy._ventpy_core import (
     DustMeasurement,
     GasExposureMeasurement,
     SilicaType,
+    CoalCategory,
     HeatInput,
 )
 from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
@@ -366,6 +367,7 @@ __all__ = [
     "DustMeasurement",
     "GasExposureMeasurement",
     "SilicaType",
+    "CoalCategory",
     "HeatInput",
     "dilution_target_ppm",
 

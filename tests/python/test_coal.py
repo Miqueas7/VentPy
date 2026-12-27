@@ -30,7 +30,7 @@ def test_presets_de_carbon():
     ("peru", False, False), ("chile", False, False), ("colombia", False, False),
     ("mexico", False, False), ("chile-small-mining", False, True),
     ("peru-coal", True, False), ("colombia-coal", True, False),
-    ("mexico-coal", True, False)])
+    ("mexico-coal", True, False), ("chile-coal", True, False)])
 def test_nombres_de_norma(name, coal, small):
     cfg = _schema._standard(name)
     assert cfg.coal == coal and cfg.small_mining == small
@@ -143,7 +143,7 @@ def test_colombia_general_tambien_usa_el_co_del_escape():
 
 
 @pytest.mark.parametrize("norma", ["peru", "peru-coal", "chile", "chile-small-mining",
-                                   "mexico", "mexico-coal"])
+                                   "chile-coal", "mexico", "mexico-coal"])
 def test_co_del_escape_fuera_de_colombia_se_ignora_con_aviso(norma):
     r = _demanda(norma, workers=0, fleet_hp=100.0, diesel_exhaust_co_ppm=800.0)
     assert any("diesel_exhaust_co_ppm" in w and "ignored" in w for w in r.warnings)
@@ -201,3 +201,27 @@ def test_tabla_de_demanda_con_columnas_de_carbon():
          "coal_airway": "trolley", "ch4_percent": 0.2, "diesel_exhaust_co_ppm": 700.0}],
         standard="colombia-coal")
     assert out[0]["q_velocity_m3min"] == pytest.approx(600.0)
+
+
+# ---------------------------------------------------------------------------
+# chile-coal: DS 132, Título V (sin caudales propios, Art. 266)
+# ---------------------------------------------------------------------------
+def test_chile_carbon_preset_igual_a_chile_salvo_el_carbon():
+    c, g = ventpy.RegulatoryConfig.chile_coal(), ventpy.RegulatoryConfig.chile()
+    assert c.coal and not c.small_mining and c.standard == ventpy.RegulatoryStandard.DS132_Chile
+    assert (c.min_flow_per_person, c.flow_above_threshold_3, c.diesel_hp_factor) == (
+        g.min_flow_per_person, g.flow_above_threshold_3, g.diesel_hp_factor)
+    cita = ventpy.regulation_reference(ventpy.RegulatoryTopic.PersonnelFlow, c)
+    assert "Art. 138" in cita and "Art. 266" in cita
+    assert _demanda("chile-coal").q_personnel_m3min == _demanda("chile").q_personnel_m3min
+
+
+def test_chile_mina_de_carbon_con_norma_general_apunta_a_chile_coal():
+    assert any("chile-coal" in w for w in _demanda("chile", coal_mine=True).warnings)
+
+
+def test_chile_carbon_metano_avisa_sobre_dos_por_ciento():
+    assert not any("Methane" in w for w in _demanda("chile-coal", ch4_percent=1.5).warnings)
+    assert any("> 2.0%" in w and "Art. 274" in w
+               for w in _demanda("chile-coal", ch4_percent=2.1).warnings)
+    assert any("chile-coal" in w for w in _demanda("chile", ch4_percent=1.5).warnings)
