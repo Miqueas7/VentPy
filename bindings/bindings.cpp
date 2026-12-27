@@ -555,6 +555,15 @@ NB_MODULE(_ventpy_core, m) {
                 "Regulatory reference of the band")
         .def_ro("warnings", &ThermalProjection::warnings, "Calculation warnings");
 
+    nb::enum_<CoalAirway>(m, "CoalAirway",
+        "Coal mine airway by its minimum velocity (Decreto 1886 de 2015, Art. 56).")
+        .value("Trolley", CoalAirway::Trolley, "Main ventilation, trolley airways: 1.0 m/s")
+        .value("Production", CoalAirway::Production, "Main ventilation, production faces: 0.5 m/s")
+        .value("AuxCoal", CoalAirway::AuxCoal, "Auxiliary, airways in coal: 0.3 m/s")
+        .value("AuxUp", CoalAirway::AuxUp, "Auxiliary, advance upward: 0.5 m/s")
+        .value("AuxDown", CoalAirway::AuxDown, "Auxiliary, advance downward: 0.2 m/s")
+        .value("AuxRock", CoalAirway::AuxRock, "Auxiliary, airways in rock: 0.2 m/s");
+
     nb::enum_<MethaneSite>(m, "MethaneSite",
         "Site of a coal mine where methane is limited.")
         .value("Face", MethaneSite::Face, "Production or advance face")
@@ -926,9 +935,19 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("diesel_fleet", &VentilationInput::diesel_fleet,
                 "Diesel equipment fleet (DieselFleet)")
         .def_rw("coal_mine", &VentilationInput::coal_mine,
-                "Coal mine: only changes the maximum in stopes under Decreto 1886\n"
-                "(Art. 56 par. 2: 4.5 m/s); the other coal rules are not\n"
-                "implemented and the result warns about it")
+                "Coal mine under a general standard: only changes the maximum in\n"
+                "stopes under Decreto 1886 (Art. 56 par. 2: 4.5 m/s) and the result\n"
+                "says which coal standard to use (peru-coal, colombia-coal, mexico-coal)")
+        .def_rw("ch4_percent", &VentilationInput::ch4_percent,
+                "Methane measured in the working [% vol]: with peru-coal, above 0.5%\n"
+                "the zone is gassy and the airflow per person doubles (Art. 259 a);\n"
+                "with colombia-coal and mexico-coal, above 1.0% it only warns")
+        .def_rw("diesel_exhaust_co_ppm", &VentilationInput::diesel_exhaust_co_ppm,
+                "CO in the diesel exhaust [ppm]: with colombia-coal it sets the factor\n"
+                "per HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 if <= 800 ppm, 6 if\n"
+                "<= 1200 ppm)")
+        .def_rw("coal_airway", &VentilationInput::coal_airway,
+                "Coal airway for the minimum velocity of Decreto 1886 de 2015, Art. 56")
         .def_rw("simultaneity_factor", &VentilationInput::simultaneity_factor,
                 "Simultaneity factor [0-1], default 1.0. No standard provides\n"
                 "for it: with < 1.0 Q_Eq falls below the standard and a warning is raised")
@@ -1127,6 +1146,7 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("params") = CoverageParams{},
              nb::arg("config") = RegulatoryConfig::peru(),
              nb::arg("diesel") = true, nb::arg("coal_stope") = false,
+             nb::arg("coal_airway") = nb::none(),
              "Pure level: compares an already calculated requirement against the measurement.\n"
              "config sets the standard of the citation issued (by default, the Peruvian\n"
              "preset). diesel: diesel machinery operates in the zone (the minimum of\n"
@@ -1145,6 +1165,7 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("params") = CoverageParams{},
              nb::arg("config") = RegulatoryConfig::peru(),
              nb::arg("diesel") = true, nb::arg("coal_stope") = false,
+             nb::arg("coal_airway") = nb::none(),
              "Effective velocity limits [m/min]: (minimum, maximum).\n"
              "They start from the standard in config; params only tightens them. With no\n"
              "maximum in the standard or in params, the maximum is inf.");
@@ -1917,6 +1938,7 @@ NB_MODULE(_ventpy_core, m) {
           nb::arg("standard") = RegulatoryStandard::DS024_Peru,
           nb::arg("diesel") = false,
           nb::arg("blasting_agents") = false,
+          nb::arg("coal_airway") = nb::none(),
           "Minimum velocity for sizing a working [m/s]: the greater of\n"
           "the engineering value by working type and the minimum of the standard\n"
           "(Peru 20 m/min, 25 with ANFO; Chile 15; Mexico 15.24 with diesel).");
@@ -1924,6 +1946,7 @@ NB_MODULE(_ventpy_core, m) {
     m.def("min_air_velocity_mpm", &min_air_velocity_mpm,
           nb::arg("standard"), nb::arg("diesel") = false,
           nb::arg("blasting_agents") = false,
+          nb::arg("coal_airway") = nb::none(),
           "Minimum air velocity set by the standard [m/min], or None if\n"
           "it does not set one under those conditions.");
 

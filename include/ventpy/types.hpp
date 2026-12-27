@@ -48,6 +48,19 @@ enum class RegulatoryStandard {
 };
 
 /**
+ * @brief Vía de una mina de carbón por su velocidad mínima — Decreto 1886 de
+ *        2015, Art. 56 (velocidad media mínima en el área libre).
+ */
+enum class CoalAirway {
+    Trolley,     ///< Ventilación principal, vías con trolley: 1,0 m/s
+    Production,  ///< Ventilación principal, frentes de explotación: 0,5 m/s
+    AuxCoal,     ///< Auxiliar, vías en carbón: 0,3 m/s
+    AuxUp,       ///< Auxiliar, avance hacia arriba: 0,5 m/s
+    AuxDown,     ///< Auxiliar, avance hacia abajo: 0,2 m/s
+    AuxRock,     ///< Auxiliar, vías en roca: 0,2 m/s
+};
+
+/**
  * @brief Gases regulados en interior mina.
  */
 enum class GasType {

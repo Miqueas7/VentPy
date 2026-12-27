@@ -62,3 +62,101 @@ def test_metano_mexico_carbon_cita_la_nom032():
     p.production_t_day, p.specific_emission_m3_t = 1000.0, 5.0
     r = ventpy.project_methane(p, ventpy.RegulatoryConfig.mexico_coal())
     assert r.limit_pct == 1.0 and "NOM-032" in r.regulation_ref
+
+
+# ---------------------------------------------------------------------------
+# Reglas de carbón en la demanda (Tarea 2)
+# ---------------------------------------------------------------------------
+def _demanda(norma, workers=10, altitud=1000.0, area=0.0, zona=None, fleet_hp=None, **campos):
+    inp = ventpy.VentilationInput()
+    inp.num_workers = workers
+    inp.atmospheric.altitude_masl = altitud
+    inp.face_area_m2 = area
+    if zona is not None:
+        inp.zone_type = zona
+    if fleet_hp:
+        f = ventpy.DieselFleet()
+        f.add_equipment("LHD", fleet_hp, 1.0, 1.0)
+        inp.diesel_fleet = f
+    for k, v in campos.items():
+        setattr(inp, k, v)
+    return ventpy.VentilationGovernor(_schema._standard(norma)).calculate_total_demand(inp)
+
+
+@pytest.mark.parametrize("altitud,q", [(1000, 45.0), (2000, 63.0), (3500, 77.0), (4200, 90.0)])
+def test_peru_carbon_por_persona_y_altitud(altitud, q):
+    assert _demanda("peru-coal", altitud=altitud).q_personnel_m3min == pytest.approx(q)
+
+
+def test_peru_zona_gaseada_dobla_el_escalado():
+    assert _demanda("peru-coal", altitud=2000, ch4_percent=0.6).q_personnel_m3min == 126.0
+    r = _demanda("peru-coal", altitud=2000, ch4_percent=0.5)   # «superior a 0.5 %»
+    assert r.q_personnel_m3min == 63.0
+    avisos = _demanda("peru-coal", ch4_percent=0.6).warnings
+    assert any("Art. 259" in w for w in avisos)
+
+
+def test_colombia_carbon_factor_diesel_por_co_del_escape():
+    q = lambda **k: _demanda("colombia-coal", workers=0, fleet_hp=100.0, **k).q_diesel_m3min
+    assert q(diesel_exhaust_co_ppm=800.0) == 400.0
+    assert q(diesel_exhaust_co_ppm=1200.0) == 600.0
+    assert q() == 600.0
+    r = _demanda("colombia-coal", workers=0, fleet_hp=100.0, diesel_exhaust_co_ppm=1500.0)
+    assert r.q_diesel_m3min == 600.0
+    assert any("0.12%" in w for w in r.warnings)
+    # la norma general no cambia con el dato del escape
+    assert _demanda("colombia", workers=0, fleet_hp=100.0,
+                    diesel_exhaust_co_ppm=800.0).q_diesel_m3min == 600.0
+
+
+@pytest.mark.parametrize("via,v_mpm", [
+    (ventpy.CoalAirway.Trolley, 60.0), (ventpy.CoalAirway.Production, 30.0),
+    (ventpy.CoalAirway.AuxCoal, 18.0), (ventpy.CoalAirway.AuxUp, 30.0),
+    (ventpy.CoalAirway.AuxDown, 12.0), (ventpy.CoalAirway.AuxRock, 12.0)])
+def test_colombia_carbon_velocidad_minima_por_via(via, v_mpm):
+    r = _demanda("colombia-coal", workers=1, area=10.0, coal_airway=via)
+    assert r.q_velocity_m3min == pytest.approx(v_mpm * 10.0)
+
+
+def test_colombia_carbon_sin_via_avisa():
+    r = _demanda("colombia-coal", workers=1, area=10.0)
+    assert r.q_velocity_m3min == 0.0
+    assert any("coal_airway" in w for w in r.warnings)
+
+
+def test_colombia_carbon_tajo_maximo_270_sin_bandera():
+    r = _demanda("colombia-coal", workers=1200, area=12.0, zona=ventpy.ZoneType.Stope)
+    assert any("maximum 270" in w for w in r.warnings)
+
+
+def test_mexico_carbon():
+    r = _demanda("mexico-coal", workers=10, fleet_hp=100.0, area=10.0)
+    assert r.q_personnel_m3min == 30.0 and r.q_diesel_m3min == 600.0
+    assert r.q_velocity_m3min == pytest.approx(300.0)          # 0.5 m/s x 10 m2
+    assert ventpy.max_air_velocity_mpm(ventpy.RegulatoryStandard.NOM032_Mexico) == 480.0
+
+
+@pytest.mark.parametrize("norma", ["colombia-coal", "mexico-coal"])
+def test_metano_sobre_frente_avisa(norma):
+    assert any("1.0%" in w for w in _demanda(norma, ch4_percent=1.2).warnings)
+    assert not any("1.0%" in w for w in _demanda(norma, ch4_percent=0.9).warnings)
+
+
+def test_datos_de_carbon_con_norma_general_avisan():
+    assert any("ch4_percent" in w for w in _demanda("peru", ch4_percent=0.6).warnings)
+    assert _demanda("peru", ch4_percent=0.6).q_personnel_m3min == 30.0
+
+
+@pytest.mark.parametrize("campo,valor", [("ch4_percent", -0.1), ("ch4_percent", 101.0),
+                                         ("diesel_exhaust_co_ppm", -1.0)])
+def test_datos_de_carbon_fuera_de_dominio(campo, valor):
+    with pytest.raises(ValueError):
+        _demanda("peru-coal", **{campo: valor})
+
+
+def test_tabla_de_demanda_con_columnas_de_carbon():
+    out = ventpy.tables.demand_table([
+        {"scenario": "A", "num_workers": 10, "face_area_m2": 10.0,
+         "coal_airway": "trolley", "ch4_percent": 0.2, "diesel_exhaust_co_ppm": 700.0}],
+        standard="colombia-coal")
+    assert out[0]["q_velocity_m3min"] == pytest.approx(600.0)

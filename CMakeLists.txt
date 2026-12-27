@@ -98,6 +98,7 @@ if(VENTPY_BUILD_TESTS)
         tests/cpp/test_thermal_flow.cpp
         tests/cpp/test_governor.cpp
         tests/cpp/test_regulations.cpp
+        tests/cpp/test_coal.cpp
         tests/cpp/test_citations.cpp
         tests/cpp/test_gas_limits.cpp
         tests/cpp/test_coverage.cpp

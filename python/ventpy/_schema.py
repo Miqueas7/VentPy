@@ -57,7 +57,8 @@ _ALLOWED_INPUT = frozenset({
     "safety_factor", "atmospheric", "diesel_fleet", "blasting_params",
     "dust_params", "thermal_params", "production_t_per_shift",
     "timber_consumption_pct", "hot_levels", "coal_mine", "personnel",
-    "duct_params", "altitude_correction",
+    "duct_params", "altitude_correction", "ch4_percent",
+    "diesel_exhaust_co_ppm", "coal_airway",
 })
 
 _ALLOWED_PERSONNEL = frozenset({"num_workers", "activity", "exposure_hours"})
@@ -215,6 +216,7 @@ def _build_diesel_fleet(items):
 def _build_ventilation_input(data):
     builders = {
         "zone_type": lambda v: _enum(ventpy.ZoneType, v, "zone_type"),
+        "coal_airway": lambda v: _enum(ventpy.CoalAirway, v, "coal_airway"),
         "atmospheric": lambda v: _build(
             ventpy.AtmosphericParams, v, _ALLOWED_ATMOSPHERIC),
         "diesel_fleet": _build_diesel_fleet,

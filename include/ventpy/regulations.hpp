@@ -334,6 +334,15 @@ public:
     /// Preset de mina de carbón (`peru_coal`, `colombia_coal`, `mexico_coal`).
     [[nodiscard]] bool coal() const noexcept { return coal_; }
 
+    /// Copia con otro factor por HP (el Decreto 1886, Art. 54 par. 2, lo fija
+    /// según el CO del escape).
+    [[nodiscard]] RegulatoryConfig with_diesel_hp_factor(double factor) const {
+        RegulatoryConfig c = *this;
+        c.diesel_hp_factor_ = factor;
+        c.validate();
+        return c;
+    }
+
     /// Tope configurado del tiempo de dilución tras la voladura [min]. Ninguna
     /// de las normas implementadas fija este tiempo: es criterio de ingeniería.
     [[nodiscard]] double max_dilution_time() const noexcept { return max_dilution_time_; }
@@ -875,14 +884,30 @@ enum class RegulatoryTopic {
  * - México: 15,24 m/min donde opere maquinaria diésel (NOM-023-STPS-2012,
  *   numeral 8.4.4 b); vacío sin diésel.
  *
+ * - Colombia con `coal_airway`: la del Art. 56 para esa vía (1,0; 0,5; 0,3;
+ *   0,5; 0,2 y 0,2 m/s).
+ * - México carbón: 30 m/min (NOM-032-STPS-2008, numeral 8.1.10.2).
+ *
  * @param diesel           Opera maquinaria diésel en la labor.
  * @param blasting_agents  Se emplea ANFO u otros agentes de voladura.
+ * @param coal_airway      Vía de carbón (solo la usa el Decreto 1886).
  */
 [[nodiscard]] inline std::optional<double> min_air_velocity_mpm(
     RegulatoryStandard standard,
     bool diesel = false,
-    bool blasting_agents = false
+    bool blasting_agents = false,
+    std::optional<CoalAirway> coal_airway = std::nullopt
 ) noexcept {
+    if (standard == RegulatoryStandard::D1886_Colombia && coal_airway) {
+        switch (*coal_airway) {   // Art. 56, m/s × 60
+            case CoalAirway::Trolley:    return 60.0;
+            case CoalAirway::Production: return 30.0;
+            case CoalAirway::AuxCoal:    return 18.0;
+            case CoalAirway::AuxUp:      return 30.0;
+            case CoalAirway::AuxDown:    return 12.0;
+            case CoalAirway::AuxRock:    return 12.0;
+        }
+    }
     switch (standard) {
         case RegulatoryStandard::DS024_Peru:
             return blasting_agents ? 25.0 : 20.0;
@@ -960,7 +985,8 @@ enum class RegulatoryTopic {
     ZoneType zone,
     RegulatoryStandard standard = RegulatoryStandard::DS024_Peru,
     bool diesel = false,
-    bool blasting_agents = false
+    bool blasting_agents = false,
+    std::optional<CoalAirway> coal_airway = std::nullopt
 ) noexcept {
     double engineering = constants::MIN_VELOCITY_DEVELOPMENT_MPS;
     switch (zone) {
@@ -970,7 +996,8 @@ enum class RegulatoryTopic {
         case ZoneType::Ramp:  engineering = constants::MIN_VELOCITY_RAMP_MPS; break;
         case ZoneType::Stope: engineering = constants::MIN_VELOCITY_STOPE_MPS; break;
     }
-    const auto normative = min_air_velocity_mpm(standard, diesel, blasting_agents);
+    const auto normative = min_air_velocity_mpm(standard, diesel, blasting_agents,
+                                                coal_airway);
     return normative ? std::max(engineering, *normative / 60.0) : engineering;
 }
 
