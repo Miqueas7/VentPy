@@ -123,9 +123,10 @@ _ALLOWED_FAN_REQUEST = frozenset({
 # Helpers de presentación (regla 6: sin decisiones de física aquí)
 # ============================================================================
 def _standard(nombre):
-    """Standard name (key of _STANDARDS) -> RegulatoryConfig (official preset)."""
+    """Standard name (key of _STANDARDS, any case) -> RegulatoryConfig (official preset)."""
     try:
-        preset = _STANDARDS[nombre]
+        # «Peru» o « peru » escritos a mano valen igual que en la CLI
+        preset = _STANDARDS[nombre.strip().lower() if isinstance(nombre, str) else nombre]
     except KeyError:
         raise ValueError(
             f"unknown standard '{nombre}' (valid: {', '.join(sorted(_STANDARDS))})"

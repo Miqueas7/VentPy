@@ -361,6 +361,15 @@ def test_help_and_bad_arguments():
     assert cli.main(["demand", "no_importa.csv", "--standard", "bolivia"]) == 1
 
 
+def test_compliance_help_lists_every_topic():
+    from ventpy.tables import _COMPLIANCE_TOPICS
+    sub = next(a for a in cli.build_parser()._actions if hasattr(a, "choices") and a.choices
+               and "compliance" in a.choices).choices["compliance"]
+    ayuda = next(a.help for a in sub._actions if a.dest == "file")
+    faltan = [t for t in _COMPLIANCE_TOPICS if t not in ayuda]
+    assert not faltan, faltan
+
+
 def test_coverage_status_labels_in_english():
     assert set(cli._COVERAGE_STATUS_LABEL) == {"OK", "DEFICIT", "VELOCITY", "OVERVENTILATED",
                                                "WARNING"}

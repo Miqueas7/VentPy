@@ -554,7 +554,8 @@ TEST(ComplianceGases, OxigenoYMetano) {
     m.twa = 0.3;
     for (const auto& cfg : los_presets()) {
         const auto r = ComplianceCalculator::gas_exposure(m, cfg);
-        if (lmp_for(cfg.standard(), GasType::CH4).unit == ConcentrationUnit::PPM) {
+        // con preajuste de carbón el CH4 va siempre al tema methane (248ae35)
+        if (!cfg.coal() && lmp_for(cfg.standard(), GasType::CH4).unit == ConcentrationUnit::PPM) {
             EXPECT_GT(r.size(), 1u);   // límite higiénico (Anexo 15, NOM-010)
             continue;
         }
@@ -589,4 +590,77 @@ TEST(ComplianceGases, PolvoTotalChile) {
     resp.respirable_mgm3 = 1.0;
     for (const auto& c : ComplianceCalculator::dust(resp, RegulatoryConfig::chile()))
         EXPECT_NE(c.check, "total");
+}
+
+// Revisión final 0.5.1: un dato de carbón con un preset general no cambia el veredicto,
+// pero la fila lo dice para que nadie crea que se aplicó.
+TEST(Compliance, DatoDeCarbonConPresetGeneralDejaNota) {
+    using C = ComplianceCalculator;
+    DustMeasurement d;
+    d.respirable_mgm3 = 1.0;
+    d.anthracite = true;
+    const std::vector<std::pair<RegulatoryConfig, std::string>> casos = {
+        {RegulatoryConfig::peru(), "peru-coal"},
+        {RegulatoryConfig::mexico(), "mexico-coal"},
+        {RegulatoryConfig::chile(), "chile-coal"}};
+    for (const auto& [cfg, preset] : casos) {
+        auto r = por_check(C::dust(d, cfg))["respirable"];
+        EXPECT_EQ(r.status, S::Compliant) << preset;   // el veredicto no cambia
+        EXPECT_NE(r.notes.find("anthracite applies only with " + preset), std::string::npos)
+            << preset << ": " << r.notes;
+    }
+    auto pc = por_check(C::dust(d, RegulatoryConfig::peru_coal()))["respirable"];
+    EXPECT_DOUBLE_EQ(pc.limit, 0.4);
+    EXPECT_EQ(pc.notes.find("applies only"), std::string::npos);
+
+    for (const auto& cfg : {RegulatoryConfig::peru(), RegulatoryConfig::chile(),
+                            RegulatoryConfig::mexico_coal(), RegulatoryConfig::chile_coal()}) {
+        const auto v = C::air_velocity(0.5, CoalAirway::Production, ZoneType::DevelopmentFace,
+                                       true, cfg);
+        EXPECT_NE(v[0].notes.find("coal_airway applies only with colombia"), std::string::npos)
+            << v[0].notes;
+    }
+    const auto co = C::air_velocity(0.5, CoalAirway::Production, ZoneType::DevelopmentFace,
+                                    true, RegulatoryConfig::colombia_coal());
+    EXPECT_EQ(co[0].notes.find("applies only"), std::string::npos);
+}
+
+// Art. 60 num. 3: la Categoría III pide monitoreo continuo; un intervalo dado queda
+// como fila no regulada, igual que en la Categoría I.
+TEST(Compliance, MonitoreoMetanoColombiaCategoriaIIIConIntervalo) {
+    const auto iii = por_check(ComplianceCalculator::methane_monitoring(
+        30.0, true, CoalCategory::III, true, std::nullopt, std::nullopt,
+        RegulatoryConfig::colombia_coal()));
+    ASSERT_EQ(iii.count("interval"), 1u);
+    EXPECT_EQ(iii.at("interval").status, S::NotRegulated);
+    EXPECT_DOUBLE_EQ(iii.at("interval").measured, 30.0);
+    EXPECT_NE(iii.at("interval").citation.find("Art. 60 num. 3"), std::string::npos);
+    EXPECT_NE(iii.at("interval").citation.find("continuous"), std::string::npos);
+    const auto sin = por_check(ComplianceCalculator::methane_monitoring(
+        std::nullopt, true, CoalCategory::III, true, std::nullopt, std::nullopt,
+        RegulatoryConfig::colombia_coal()));
+    EXPECT_EQ(sin.count("interval"), 0u);
+}
+
+// DS 594, Art. 66: notas (3) polvo total y (4) fracción respirable; no hay fracción inhalable.
+TEST(Compliance, ChileInhalableCitaLoQueFijaLaNorma) {
+    DustMeasurement d;
+    d.inhalable_mgm3 = 5.0;
+    const auto r = por_check(ComplianceCalculator::dust(d, RegulatoryConfig::chile()))["inhalable"];
+    EXPECT_EQ(r.status, S::NotRegulated);
+    EXPECT_NE(r.citation.find("no inhalable fraction"), std::string::npos) << r.citation;
+    EXPECT_EQ(r.citation.find("VentPy"), std::string::npos);
+    EXPECT_EQ(r.notes.find("VentPy"), std::string::npos);
+}
+
+// Sin ningún valor de polvo, Perú y México piden las dos fracciones, no solo la inhalable.
+TEST(Compliance, PolvoSinDatosPideRespirableEInhalable) {
+    for (const auto& cfg : {RegulatoryConfig::peru(), RegulatoryConfig::mexico(),
+                            RegulatoryConfig::peru_coal()}) {
+        const auto r = por_check(ComplianceCalculator::dust(DustMeasurement{}, cfg));
+        ASSERT_EQ(r.count("inhalable"), 1u);
+        ASSERT_EQ(r.count("respirable"), 1u);
+        EXPECT_EQ(r.at("inhalable").status, S::InsufficientData);
+        EXPECT_EQ(r.at("respirable").status, S::InsufficientData);
+    }
 }

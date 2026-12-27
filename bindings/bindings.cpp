@@ -864,7 +864,8 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("status", &ComplianceCheck::status)
         .def_ro("margin", &ComplianceCheck::margin,
                 "(limit - measured)/limit for maximums, (measured - limit)/limit for "
-                "minimums; negative when not compliant")
+                "minimums; negative when not compliant, and 0 with non_compliant when a "
+                "strict limit (<) is reached")
         .def_ro("citation", &ComplianceCheck::citation)
         .def_ro("notes", &ComplianceCheck::notes);
 
@@ -955,7 +956,10 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("altitude_masl", &DustMeasurement::altitude_masl,
                 "Chile only: Fa above 1000 masl (DS 594, Art. 63)")
         .def_rw("anthracite", &DustMeasurement::anthracite,
-                "Coal standards: anthracite (0.4 mg/m3) instead of bituminous (0.9 mg/m3)")
+                "Anthracite coal. peru-coal and mexico-coal: 0.4 mg/m3 instead of 0.9 "
+                "(bituminous); chile-coal: not regulated (DS 594, Art. 66 lists only "
+                "bituminous coal, 1.7 mg/m3); colombia-coal refers to the ACGIH. Under "
+                "peru, mexico or chile it changes nothing and the respirable row says so")
         .def_rw("silica_type", &DustMeasurement::silica_type,
                 "Form of the crystalline silica (SilicaType, default Quartz)");
 

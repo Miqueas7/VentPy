@@ -90,7 +90,10 @@ struct DustMeasurement {
     double hours_day = 8.0;
     std::optional<double> hours_week;
     double altitude_masl = 0.0;   ///< Solo Chile: Fa sobre 1.000 msnm (DS 594, Art. 63)
-    bool anthracite = false;      ///< Carbón: antracita (0,4) en vez de bituminoso (0,9)
+    /// Carbón: antracita. Perú y México carbón: 0,4 en vez de 0,9 (bituminoso); Chile
+    /// carbón: el DS 594 solo tiene bituminoso (1,7), con antracita queda no regulado;
+    /// Colombia remite a la ACGIH. Con Perú, México o Chile general no cambia nada (lo dice la nota).
+    bool anthracite = false;
     SilicaType silica_type = SilicaType::Quartz;
 };
 
@@ -216,6 +219,18 @@ inline ComplianceCheck not_regulated(std::string topic, std::string check,
     c.citation = std::move(citation);
     c.notes = std::move(notes);
     return c;
+}
+
+/// Preajuste de carbón de la misma norma (para decir dónde aplica un dato de carbón).
+inline const char* coal_preset(RegulatoryStandard s) {
+    return s == RegulatoryStandard::DS024_Peru ? "peru-coal"
+         : s == RegulatoryStandard::DS132_Chile ? "chile-coal"
+         : s == RegulatoryStandard::D1886_Colombia ? "colombia-coal"
+         : "mexico-coal";
+}
+
+inline void add_note(ComplianceCheck& c, const std::string& note) {
+    c.notes += (c.notes.empty() ? "" : "; ") + note;
 }
 
 }  // namespace detail
@@ -683,6 +698,18 @@ public:
         }
         for (const auto& n : sf.notes) shift_note += (shift_note.empty() ? "" : "; ") + n;
         const double f = sf.factor;
+        // la antracita solo cuenta con el preajuste de carbón: con el general se avisa
+        const auto con_nota = [&](std::vector<ComplianceCheck> v) {
+            if (in.anthracite && !config.coal()) {
+                for (auto& c : v) {
+                    if (c.check == "respirable") {
+                        detail::add_note(c, std::string("anthracite applies only with ") +
+                                                detail::coal_preset(s));
+                    }
+                }
+            }
+            return v;
+        };
 
         if (s == RegulatoryStandard::DS132_Chile) {
             AtmosphericParams atm;
@@ -694,9 +721,11 @@ public:
                         std::to_string(fa).substr(0, 4) + " (DS 594, Art. 63)";
             }
             if (in.inhalable_mgm3) {
+                // DS 594, Art. 66: notas (3) polvo total y (4) fracción respirable, ninguna inhalable.
                 out.push_back(detail::not_regulated(topic, "inhalable", in.inhalable_mgm3,
-                    "mg/m3", "DS 594, Art. 66", "VentPy implements the total and respirable "
-                    "fractions and silica of DS 594, Art. 66"));
+                    "mg/m3", "DS 594, Art. 66 fixes total dust (note 3) and the respirable "
+                    "fraction (note 4), no inhalable fraction",
+                    "give the value as total_mgm3 or respirable_mgm3"));
             }
             if ((in.respirable_mgm3 || !any) && config.coal() && in.anthracite) {
                 out.push_back(detail::not_regulated(topic, "respirable", in.respirable_mgm3,
@@ -735,7 +764,7 @@ public:
                     "Fa; note 3: free of asbestos and with less than 1% free crystalline "
                     "silica)", note));
             }
-            return out;
+            return con_nota(out);
         }
 
         const bool mx = detail::is_mexico(s);
@@ -758,7 +787,8 @@ public:
             out.push_back(detail::check_max(topic, "inhalable", in.inhalable_mgm3, 10.0 * f,
                 "mg/m3", false, inh_ref, shift_note));
         }
-        if (in.respirable_mgm3 && config.coal()) {
+        // sin ningún valor se piden las dos fracciones, no solo la inhalable
+        if ((in.respirable_mgm3 || !any) && config.coal()) {
             // Polvo de carbón: el límite propio de la tabla, no el de polvo respirable general.
             const double lim = in.anthracite ? 0.4 : 0.9;
             const std::string ref = mx
@@ -771,7 +801,7 @@ public:
             if (!in.anthracite && !shift_note.empty()) note += "; " + shift_note;
             out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3, lim * f,
                 "mg/m3", false, ref, note));
-        } else if (in.respirable_mgm3) {
+        } else if (in.respirable_mgm3 || !any) {
             out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3, 3.0 * f,
                 "mg/m3", false, resp_ref, shift_note));
         }
@@ -789,7 +819,7 @@ public:
                      "limit is the inhalable check",
                 "give the value as inhalable_mgm3"));
         }
-        return out;
+        return con_nota(out);
     }
 
     /// Metano [% vol] en un sitio. Colombia y México carbón: límites de
@@ -885,10 +915,7 @@ public:
         detail::require_non_negative(ch4_percent, "methane_monitoring ch4_percent");
         const auto s = config.standard();
         if (!config.coal()) {
-            const char* name = s == RegulatoryStandard::DS024_Peru ? "peru-coal"
-                             : s == RegulatoryStandard::DS132_Chile ? "chile-coal"
-                             : s == RegulatoryStandard::D1886_Colombia ? "colombia-coal"
-                             : "mexico-coal";
+            const char* name = detail::coal_preset(s);
             const std::string ref =
                 s == RegulatoryStandard::DS132_Chile
                     ? "DS 132, Título V (Art. 279) sets the methane readings only for coal mines"
@@ -926,6 +953,11 @@ public:
             out.push_back(detail::check_required(topic, "at_shift_start", at_shift_start, ref));
             if (*category == CoalCategory::III) {
                 out.push_back(detail::check_required(topic, "continuous", continuous, ref));
+                if (interval_min) {
+                    out.push_back(detail::not_regulated(topic, "interval", interval_min, "min",
+                        "Decreto 1886 de 2015, Art. 60 num. 3 asks for continuous monitoring "
+                        "in Category III and fixes no interval"));
+                }
                 return out;
             }
             out.push_back(detail::check_required(topic, "before_blasting", before_blasting, ref));
@@ -1010,6 +1042,11 @@ public:
         } else {
             out.push_back(detail::not_regulated(topic, "min", v, "m/min", ref,
                 regulation_name(config) + " fixes no minimum velocity here"));
+        }
+        if (coal_airway && s != RegulatoryStandard::D1886_Colombia) {
+            // solo el Decreto 1886, Art. 56 fija mínimos por vía de carbón
+            detail::add_note(out.front(), "coal_airway applies only with colombia or "
+                             "colombia-coal (Decreto 1886 de 2015, Art. 56)");
         }
         const bool coal_stope = config.coal() && zone == ZoneType::Stope;
         if (const auto vmax = max_air_velocity_mpm(s, coal_stope)) {

@@ -1307,7 +1307,8 @@ def compliance_table(rows, standard="peru", as_of=None):
       `emergency_pipe_to_face_m`.
     - `dust`: `inhalable_mgm3`, `respirable_mgm3`, `silica_mgm3`, `total_mgm3`
       (Chile), `hours_day` (default 8), `hours_week`, `altitude_masl` (Chile),
-      `anthracite` (coal standards: 0.4 instead of 0.9 mg/m3), `silica_type`
+      `anthracite` (peru-coal and mexico-coal: 0.4 instead of 0.9 mg/m3; chile-coal:
+      not regulated, DS 594 lists only bituminous coal at 1.7 mg/m3), `silica_type`
       (quartz, cristobalite, tridymite or tripoli; default quartz).
     - `methane`: `site` (default face), `ch4_percent`, `before_blasting`.
     - `methane_monitoring` (coal standards): `interval_min` (time between methane
@@ -1329,7 +1330,8 @@ def compliance_table(rows, standard="peru", as_of=None):
     Returns one row per check: `id`, `topic`, `check`, `measured`, `limit`,
     `unit`, `comparison`, `status` (`compliant`, `non_compliant`,
     `not_regulated` or `insufficient_data`), `margin` (negative when not
-    compliant), `citation` and `notes`.
+    compliant; 0 and `non_compliant` when a strict limit, `<`, is reached),
+    `citation` and `notes`. A standard name is read in any case.
     """
     records, make = _records(rows)
     config = _s._standard(standard)

@@ -10,6 +10,7 @@ from ._i18n import t
 from .cobertura import _rows, _side, _top
 
 _ESTADOS = ("compliant", "non_compliant", "not_regulated", "insufficient_data")
+_RECORTE = 200.0   # % : un margen de +1500 % no debe aplastar las demás barras
 
 
 def _rotulo_sin_barra(fila, lang: str) -> str:
@@ -39,6 +40,9 @@ def plot_compliance(
     ``table`` is the table of ``ventpy.tables.compliance_table``. The bar is the margin
     in percent (positive = room below a maximum or above a minimum), in the ``ok``
     colour when the check is compliant and in the ``deficit`` colour when it is not.
+    A strict limit reached (``<``) has margin 0 and is not compliant: its label reads
+    "0 %" in the ``deficit`` colour. The axis stops at +/-200 %: a longer bar is cut at
+    the edge and keeps its true value in the label.
     A check the standard does not regulate, one with no data and a yes/no requirement
     have no bar: their state is written at zero. The citation of each check is in the
     table, not in the chart.
@@ -87,7 +91,7 @@ def plot_compliance(
         ejes.append(eje)
         n = len(filas)
         margenes = [100.0 * f["margin"] for f in filas if f["margin"] is not None]
-        tope = max([10.0] + [abs(v) for v in margenes]) * 1.6   # holgura: la etiqueta de la barra más larga no toca los rótulos
+        tope = min(max([10.0] + [abs(v) for v in margenes]), _RECORTE) * 1.6   # holgura: la etiqueta de la barra más larga no toca los rótulos
         m.style_axes(eje, t("compliance.axis", lang), "")
         eje.set_yticks(range(n))
         eje.set_yticklabels(list(reversed(rotulos)))
@@ -103,10 +107,14 @@ def plot_compliance(
                 continue
             v = 100.0 * f["margin"]
             color = bien if f["status"] == "compliant" else mal
-            eje.barh(yy, v, height=0.56, color=color, zorder=2)
-            eje.text(v + (tope * 0.02 if v >= 0 else -tope * 0.02), yy, f"{v:+.0f} %",
-                     va='center', ha='left' if v >= 0 else 'right', fontsize=6.2 * k,
-                     color=st.text, zorder=4)
+            barra = max(-_RECORTE, min(v, _RECORTE))   # la etiqueta lleva el valor real
+            eje.barh(yy, barra, height=0.56, color=color, zorder=2)
+            # límite estricto alcanzado: margen 0 y no cumple, no debe leerse «+0 %»
+            cero_malo = f["status"] == "non_compliant" and round(v) == 0
+            eje.text(barra + (tope * 0.02 if barra >= 0 else -tope * 0.02), yy,
+                     f"{abs(v):.0f} %" if cero_malo else f"{v:+.0f} %",
+                     va='center', ha='left' if barra >= 0 else 'right', fontsize=6.2 * k,
+                     color=mal if cero_malo else st.text, zorder=4)
         eje.set_xlim(-tope, tope)   # al final: style_axes y barh reajustan los límites
         eje.set_ylim(-0.7, n - 0.3)
         if reporte:

@@ -152,6 +152,35 @@ def test_exposicion_a_gases_y_polvo_total():
                                   "excursions_per_day": 2.5}])
 
 
+def test_norma_sin_importar_mayusculas_ni_espacios():
+    base = tables.compliance_table(FILAS, standard="peru", as_of="12/26/2026")
+    for nombre in ("Peru", " PERU ", "peru\t"):
+        assert tables.compliance_table(FILAS, standard=nombre, as_of="12/26/2026") == base
+    assert tables.compliance_table([{"id": "D", "topic": "dust", "respirable_mgm3": 1.0}],
+                                   standard="Chile-Coal")[0]["limit"] == 1.7
+    with pytest.raises(ValueError, match="unknown standard 'Bolivia'"):
+        tables.compliance_table(FILAS, standard="Bolivia")
+
+
+def test_datos_de_carbon_y_polvo_vacio_en_la_tabla():
+    out = tables.compliance_table([
+        {"id": "A", "topic": "dust", "respirable_mgm3": 1.0, "anthracite": True},
+        {"id": "V", "topic": "air_velocity", "velocity_ms": 0.5, "coal_airway": "production"},
+        {"id": "N", "topic": "dust", "respirable_mgm3": float("nan")},
+    ], standard="peru")
+    fila = {(r["id"], r["check"]): r for r in out}
+    assert fila[("A", "respirable")]["status"] == "compliant"
+    assert "anthracite applies only with peru-coal" in fila[("A", "respirable")]["notes"]
+    assert "coal_airway applies only with colombia" in fila[("V", "min")]["notes"]
+    assert fila[("N", "respirable")]["status"] == "insufficient_data"
+    assert fila[("N", "inhalable")]["status"] == "insufficient_data"
+    iii = tables.compliance_table([{"id": "M", "topic": "methane_monitoring",
+                                    "coal_category": "III", "continuous": True,
+                                    "at_shift_start": True, "interval_min": 30}],
+                                  standard="colombia-coal")
+    assert {r["check"]: r["status"] for r in iii}["interval"] == "not_regulated"
+
+
 def test_lecturas_de_metano_en_la_tabla():
     out = tables.compliance_table([
         {"id": "M1", "topic": "methane_monitoring", "interval_min": "150", "coal_category": "ii",
