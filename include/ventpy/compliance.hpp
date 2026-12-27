@@ -71,6 +71,12 @@ struct AuxVentilationInput {
     std::optional<double> emergency_pipe_to_face_m;  ///< Tubería de emergencia (México)
 };
 
+/// Categorías de las labores subterráneas de carbón del Decreto 1886 de 2015,
+/// Art. 58: I «no grisutuosos» (el metano no alcanza 0 %), II «débilmente
+/// grisutuosos» (≤ 0,3 %) y III «fuertemente grisutuosos» (> 0,3 %). Las fija
+/// la autoridad minera.
+enum class CoalCategory { I, II, III };
+
 /// Forma de la sílice cristalina respirable (cambia el límite).
 enum class SilicaType { Quartz, Cristobalite, Tridymite, Tripoli };
 
@@ -627,6 +633,8 @@ public:
     /// Polvo inhalable, respirable y sílice con el límite corregido por jornada
     /// (México NOM-010, 10.4.1; Chile Fj y Fa del DS 594). Perú no da método:
     /// el límite queda sin corregir y la nota lo dice. Colombia remite a la ACGIH.
+    /// Chile carbón: el polvo respirable es el «Carbón Bituminoso < 5% Cuarzo»
+    /// del DS 594, Art. 66 (1,7 mg/m³); el DS 594 no tiene fila de antracita.
     [[nodiscard]] static std::vector<ComplianceCheck> dust(
         const DustMeasurement& in, const RegulatoryConfig& config) {
         const std::string topic = "dust";
@@ -665,7 +673,19 @@ public:
                     "mg/m3", "DS 594, Art. 66", "VentPy implements the respirable fraction "
                     "and silica of DS 594, Art. 66"));
             }
-            if (in.respirable_mgm3 || !any) {
+            if ((in.respirable_mgm3 || !any) && config.coal() && in.anthracite) {
+                out.push_back(detail::not_regulated(topic, "respirable", in.respirable_mgm3,
+                    "mg/m3", "DS 594, Art. 66 lists bituminous coal with less than 5% quartz "
+                    "(1.7 mg/m3) and no anthracite value"));
+            } else if ((in.respirable_mgm3 || !any) && config.coal()) {
+                // DS 594, Art. 66: «Carbón Bituminoso < 5% Cuarzo» 1,7 mg/m³, nota (4) fracción respirable.
+                out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3,
+                    1.7 * f * fa, "mg/m3", false,
+                    "DS 594, Art. 66 (bituminous coal with less than 5% quartz, respirable "
+                    "fraction, 1.7 mg/m3, corrected by Fj and Fa)",
+                    note + (note.empty() ? "" : "; ") +
+                        "bituminous coal assumed; with 5% quartz or more compare the silica"));
+            } else if (in.respirable_mgm3 || !any) {
                 out.push_back(detail::check_max(topic, "respirable", in.respirable_mgm3,
                     2.4 * f * fa, "mg/m3", false,
                     "DS 594, Art. 66 (respirable dust 2.4 mg/m3, corrected by Fj and Fa)",
@@ -733,9 +753,9 @@ public:
     /// Metano [% vol] en un sitio. Colombia y México carbón: límites de
     /// `MethaneCalculator::limit`; antes de disparar, < 0,5 % (Decreto 1886,
     /// Art. 162) o ≤ 0,5 % (NOM-032). Perú carbón: sobre 0,5 % la zona es
-    /// grisutosa (Art. 259), sin límite de paralización. Chile: los Arts. 274
-    /// y 285 son del Título V (minas de carbón) y VentPy no tiene preset de
-    /// carbón para Chile, así que con `chile()` el metano no está regulado.
+    /// grisutosa (Art. 259), sin límite de paralización. Chile carbón: los
+    /// límites por sitio del Art. 274 y, antes de tronar, ≤ 1,5 % (Art. 285);
+    /// ambos son del Título V, así que con `chile()` el metano no está regulado.
     [[nodiscard]] static std::vector<ComplianceCheck> methane(
         MethaneSite site, std::optional<double> ch4_percent, bool before_blasting,
         const RegulatoryConfig& config) {
@@ -745,7 +765,7 @@ public:
             return {detail::not_regulated(topic, "ch4", ch4_percent, "%",
                 "DS 132, Título V (Arts. 274 and 285) sets methane limits only for "
                 "coal mines",
-                "applies to coal mines: VentPy has no Chilean coal preset")};
+                "applies to coal mines: use chile-coal")};
         }
         if (!config.coal()) {
             const char* name = s == RegulatoryStandard::DS024_Peru ? "peru-coal"
@@ -767,7 +787,6 @@ public:
                 "DS 024-2016-EM, Art. 259 (more than 0.5% classifies the zone as gassy; "
                 "no stop limit)", note)};
         }
-        // shortcut: sin preset chileno de carbón este caso no se alcanza; queda listo para él.
         if (before_blasting && s == RegulatoryStandard::DS132_Chile) {
             return {detail::check_max(topic, "ch4", ch4_percent, 1.5, "%", false,
                 "DS 132, Art. 285 (blasting only if methane does not exceed 1.5%)")};
@@ -788,6 +807,130 @@ public:
         return {detail::check_max(topic, "ch4", ch4_percent, lim, "%", strict, ref,
             strict ? "reaching the limit already requires stopping work: compared with <"
                    : "")};
+    }
+
+    /**
+     * @brief Frecuencia de las lecturas de metano en minas de carbón.
+     *
+     * - Colombia (Decreto 1886 de 2015, Art. 60, por la categoría del Art. 58):
+     *   I, al iniciar cada turno y antes de cualquier voladura; II, además, por
+     *   lo menos cada 2 h (la «o» del num. 2 se lee como suma: lado seguro);
+     *   III, antes de cada turno y en forma permanente y continua.
+     * - Chile (DS 132): cada 30 min como máximo (Art. 279) y antes de tronar
+     *   (Art. 285).
+     * - Perú (DS 024-2016-EM, Art. 259 b): cada hora en zona gaseada
+     *   (metano > 0,5 %); fuera de ella la norma no fija intervalo.
+     * - México (NOM-032-STPS-2008): al inicio, durante y al final de cada turno
+     *   (8.2.13.2, numeración tal como sale en el DOF bajo el 8.1.13) y antes
+     *   de disparar (7.10 a y b); sin intervalo fijo.
+     *
+     * Fuera de un preset de carbón no está regulado. Un dato que la regla
+     * necesita y falta da `InsufficientData`.
+     */
+    [[nodiscard]] static std::vector<ComplianceCheck> methane_monitoring(
+        std::optional<double> interval_min, std::optional<bool> continuous,
+        std::optional<CoalCategory> category, std::optional<bool> at_shift_start,
+        std::optional<bool> before_blasting, std::optional<double> ch4_percent,
+        const RegulatoryConfig& config) {
+        const std::string topic = "methane_monitoring";
+        detail::require_non_negative(interval_min, "methane_monitoring interval_min");
+        detail::require_non_negative(ch4_percent, "methane_monitoring ch4_percent");
+        const auto s = config.standard();
+        if (!config.coal()) {
+            const char* name = s == RegulatoryStandard::DS024_Peru ? "peru-coal"
+                             : s == RegulatoryStandard::DS132_Chile ? "chile-coal"
+                             : s == RegulatoryStandard::D1886_Colombia ? "colombia-coal"
+                             : "mexico-coal";
+            const std::string ref =
+                s == RegulatoryStandard::DS132_Chile
+                    ? "DS 132, Título V (Art. 279) sets the methane readings only for coal mines"
+                : s == RegulatoryStandard::DS024_Peru
+                    ? "DS 024-2016-EM sets the hourly methane reading (Art. 259 lit. b) only "
+                      "for gassy zones of coal mines"
+                : s == RegulatoryStandard::D1886_Colombia
+                    ? "Decreto 1886 de 2015, Art. 60 sets the methane readings for the coal "
+                      "mine categories of Art. 58"
+                    : "NOM-023-STPS-2012 excludes coal mines (numeral 2.2 b), which fall "
+                      "under NOM-032-STPS-2008";
+            return {detail::not_regulated(topic, "interval", interval_min, "min", ref,
+                std::string("applies to coal mines: use ") + name)};
+        }
+        std::vector<ComplianceCheck> out;
+        if (s == RegulatoryStandard::D1886_Colombia) {
+            if (!category) {
+                ComplianceCheck c;
+                c.topic = topic;
+                c.check = "coal_category";
+                c.citation = "Decreto 1886 de 2015, Arts. 58 and 60";
+                c.notes = "give coal_category (I, II or III): Art. 60 sets the readings by "
+                          "the Art. 58 category";
+                return {c};
+            }
+            const std::string ref =
+                *category == CoalCategory::I
+                    ? "Decreto 1886 de 2015, Art. 60 num. 1 (Category I: at the start of each "
+                      "shift and before any blasting)"
+                : *category == CoalCategory::II
+                    ? "Decreto 1886 de 2015, Art. 60 num. 2 (Category II: at the start of each "
+                      "shift, before any blasting and at least every 2 h during the shift)"
+                    : "Decreto 1886 de 2015, Art. 60 num. 3 (Category III: before each shift "
+                      "and permanently and continuously at the sites of Art. 46)";
+            out.push_back(detail::check_required(topic, "at_shift_start", at_shift_start, ref));
+            if (*category == CoalCategory::III) {
+                out.push_back(detail::check_required(topic, "continuous", continuous, ref));
+                return out;
+            }
+            out.push_back(detail::check_required(topic, "before_blasting", before_blasting, ref));
+            if (*category == CoalCategory::II) {
+                out.push_back(detail::check_max(topic, "interval", interval_min, 120.0, "min",
+                                                false, ref));
+            } else if (interval_min) {
+                out.push_back(detail::not_regulated(topic, "interval", interval_min, "min",
+                    "Decreto 1886 de 2015, Art. 60 num. 1 fixes no interval for Category I"));
+            }
+            return out;
+        }
+        if (s == RegulatoryStandard::DS132_Chile) {
+            out.push_back(detail::check_max(topic, "interval", interval_min, 30.0, "min", false,
+                "DS 132, Art. 279 (methane measured at least every 30 min in the airflow "
+                "and at the working faces)"));
+            out.push_back(detail::check_required(topic, "before_blasting", before_blasting,
+                "DS 132, Art. 285 (methane checked before loading the holes, before "
+                "firing and after the blast)"));
+            return out;
+        }
+        if (s == RegulatoryStandard::DS024_Peru) {
+            const std::string ref = "DS 024-2016-EM, Art. 259 lit. b (gassy zone, more than "
+                                    "0.5% methane: methane of the return air every hour)";
+            if (!ch4_percent) {
+                ComplianceCheck c = detail::check_max(topic, "interval", std::nullopt, 60.0,
+                    "min", false, ref,
+                    "give ch4_percent: the hourly reading applies only in a gassy zone");
+                if (interval_min) c.measured = *interval_min;
+                return {c};
+            }
+            if (*ch4_percent > 0.5) {
+                return {detail::check_max(topic, "interval", interval_min, 60.0, "min", false,
+                                          ref)};
+            }
+            return {detail::not_regulated(topic, "interval", interval_min, "min",
+                "DS 024-2016-EM, Art. 259 lit. b sets hourly readings only in gassy zones "
+                "(more than 0.5% methane); outside them it fixes no interval")};
+        }
+        // México carbón: NOM-032-STPS-2008.
+        out.push_back(detail::check_required(topic, "at_shift_start", at_shift_start,
+            "NOM-032-STPS-2008, numeral 8.2.13.2 as printed under 8.1.13 (methane measured "
+            "at the start, during and at the end of each shift at all faces)",
+            "only the start of the shift is checked"));
+        out.push_back(detail::check_required(topic, "before_blasting", before_blasting,
+            "NOM-032-STPS-2008, numeral 7.10 a) and b) (methane measured at the face "
+            "before firing)"));
+        if (interval_min) {
+            out.push_back(detail::not_regulated(topic, "interval", interval_min, "min",
+                "NOM-032-STPS-2008, numeral 8.2.13.2 asks for readings during each shift "
+                "and fixes no interval"));
+        }
+        return out;
     }
 
     /// Velocidad del aire [m/s → m/min] contra la mínima y la máxima de la

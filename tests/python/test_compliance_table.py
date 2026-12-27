@@ -128,3 +128,19 @@ def test_celdas_de_texto_vacias_son_vacias():
     out = tables.compliance_table([{"id": "D", "topic": "dust", "respirable_mgm3": "1.0",
                                     "q_in_m3min": "", "misfire": " "}], standard="peru")
     assert {r["check"] for r in out} == {"respirable"}
+
+
+def test_lecturas_de_metano_en_la_tabla():
+    out = tables.compliance_table([
+        {"id": "M1", "topic": "methane_monitoring", "interval_min": "150", "coal_category": "ii",
+         "at_shift_start": "yes", "before_blasting": "true"},
+        {"id": "M2", "topic": "methane_monitoring", "coal_category": "III", "continuous": "no",
+         "at_shift_start": True},
+    ], standard="colombia-coal")
+    estado = {(r["id"], r["check"]): r["status"] for r in out}
+    assert estado[("M1", "interval")] == "non_compliant"
+    assert estado[("M1", "at_shift_start")] == "compliant"
+    assert estado[("M2", "continuous")] == "non_compliant"
+    with pytest.raises(ValueError, match="coal_category"):
+        tables.compliance_table([{"id": "M", "topic": "methane_monitoring",
+                                  "coal_category": "IV"}], standard="colombia-coal")

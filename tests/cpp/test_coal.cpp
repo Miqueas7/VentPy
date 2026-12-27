@@ -109,6 +109,55 @@ TEST(Carbon, ColombiaVelocidadMinimaPorVia) {
     EXPECT_DOUBLE_EQ(g.calculateTotalDemand(in).q_velocity_m3min, 120.0);
 }
 
+// DS 132, Título V: no fija caudales ni velocidades propios (Art. 266 remite al resto
+// del reglamento); el preset chile_coal solo marca la mina como de carbón.
+TEST(Carbon, ChileCarbonPreset) {
+    const auto c = RegulatoryConfig::chile_coal();
+    const auto g = RegulatoryConfig::chile();
+    EXPECT_TRUE(c.coal());
+    EXPECT_FALSE(c.small_mining());
+    EXPECT_EQ(c.standard(), RegulatoryStandard::DS132_Chile);
+    EXPECT_DOUBLE_EQ(c.min_flow_per_person(), g.min_flow_per_person());
+    EXPECT_DOUBLE_EQ(c.flow_above_threshold_3(), g.flow_above_threshold_3());
+    EXPECT_DOUBLE_EQ(c.diesel_hp_factor(), g.diesel_hp_factor());
+    for (auto t : {RegulatoryTopic::PersonnelFlow, RegulatoryTopic::DieselHpFactor,
+                   RegulatoryTopic::AirVelocityLimits}) {
+        EXPECT_NE(regulation_reference(t, c).find("Art. 266"), std::string::npos);
+        EXPECT_EQ(regulation_reference(t, g).find("Art. 266"), std::string::npos);
+    }
+}
+
+TEST(Carbon, ChileMinaDeCarbonConNormaGeneralApuntaAChileCoal) {
+    auto in = entrada(10, 1000.0);
+    in.coal_mine = true;
+    EXPECT_TRUE(avisa(VentilationGovernor(RegulatoryConfig::chile()).calculateTotalDemand(in),
+                      "chile-coal"));
+    EXPECT_FALSE(avisa(
+        VentilationGovernor(RegulatoryConfig::chile_coal()).calculateTotalDemand(in),
+        "Coal mine:"));
+}
+
+// DS 132, Art. 274: frentes de arranque «más de» 2 %; el metano solo avisa sobre ese límite.
+TEST(Carbon, ChileCarbonMetanoAvisaSobreElDosPorCiento) {
+    const VentilationGovernor g(RegulatoryConfig::chile_coal());
+    auto in = entrada(10, 1000.0);
+    in.ch4_percent = 1.5;
+    auto r = g.calculateTotalDemand(in);
+    EXPECT_FALSE(avisa(r, "Methane"));
+    EXPECT_FALSE(avisa(r, "ignored"));
+    in.ch4_percent = 2.1;
+    r = g.calculateTotalDemand(in);
+    EXPECT_TRUE(avisa(r, "> 2.0% at the face"));
+    EXPECT_TRUE(avisa(r, "Art. 274"));
+    // el CO del escape y la vía de carbón no los usa el Título V
+    in.diesel_exhaust_co_ppm = 800.0;
+    in.coal_airway = CoalAirway::Production;
+    r = g.calculateTotalDemand(in);
+    EXPECT_TRUE(avisa(r, "diesel_exhaust_co_ppm"));
+    EXPECT_TRUE(avisa(r, "coal_airway applies only"));
+    EXPECT_DOUBLE_EQ(r.q_personnel_m3min, 30.0);
+}
+
 TEST(Carbon, MexicoNom032) {
     const VentilationGovernor g(RegulatoryConfig::mexico_coal());
     const auto r = g.calculateTotalDemand(entrada(10, 1000.0, 10.0));

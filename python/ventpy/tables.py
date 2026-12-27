@@ -1237,6 +1237,12 @@ _COMPLIANCE_TOPICS = {
     "methane": ({"site", "ch4_percent", "before_blasting"}, lambda r, c, _: _CC.methane(
         _choice(r, "site", ventpy.MethaneSite, ventpy.MethaneSite.Face),
         _number(r, "ch4_percent", False), _flag(r, "before_blasting", False), c)),
+    "methane_monitoring": ({"interval_min", "continuous", "coal_category", "at_shift_start",
+                            "before_blasting", "ch4_percent"},
+                           lambda r, c, _: _CC.methane_monitoring(
+        _number(r, "interval_min", False), _flag(r, "continuous"),
+        _choice(r, "coal_category", ventpy.CoalCategory, None), _flag(r, "at_shift_start"),
+        _flag(r, "before_blasting"), _number(r, "ch4_percent", False), c)),
     "air_velocity": ({"velocity_ms", "coal_airway", "zone_type", "diesel", "blasting_agents"},
                      lambda r, c, _: _CC.air_velocity(
         _number(r, "velocity_ms", False), _choice(r, "coal_airway", ventpy.CoalAirway, None),
@@ -1251,9 +1257,9 @@ _COMPLIANCE_TOPICS = {
 # miles solo se interpretan en columnas numéricas.
 _COMPLIANCE_FLAGS = {"has_control_panel", "gases_below_limits", "misfire", "no_smoke",
                      "single_access", "has_auxiliary_fan", "before_blasting", "diesel",
-                     "blasting_agents", "solar", "anthracite"}
+                     "blasting_agents", "solar", "anthracite", "continuous", "at_shift_start"}
 _COMPLIANCE_TEXT = {"id", "topic", "survey", "last_survey", "initiation", "working", "site",
-                    "coal_airway", "zone_type", "workload", "silica_type"}
+                    "coal_airway", "zone_type", "workload", "silica_type", "coal_category"}
 _COMPLIANCE_NUMERIC = {c for cols, _ in _COMPLIANCE_TOPICS.values() for c in cols} \
     - _COMPLIANCE_FLAGS - _COMPLIANCE_TEXT
 
@@ -1284,6 +1290,10 @@ def compliance_table(rows, standard="peru", as_of=None):
       standards: 0.4 instead of 0.9 mg/m3), `silica_type` (quartz, cristobalite,
       tridymite or tripoli; default quartz).
     - `methane`: `site` (default face), `ch4_percent`, `before_blasting`.
+    - `methane_monitoring` (coal standards): `interval_min` (time between methane
+      readings), `continuous` (continuous monitor), `coal_category` (I, II or III,
+      Colombia), `at_shift_start` and `before_blasting` (methane measured then),
+      `ch4_percent` (Peru: above 0.5% the zone is gassy).
     - `air_velocity`: `velocity_ms`, `coal_airway`, `zone_type`, `diesel`
       (default true), `blasting_agents`.
     - `heat`: `wet_bulb_c`, `globe_c`, `dry_bulb_c`, `air_velocity_ms`,

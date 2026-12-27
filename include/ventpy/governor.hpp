@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -114,7 +115,7 @@ struct VentilationInput {
 
     /// Metano medido en la labor [% vol]. Con peru-coal, sobre 0,5 % la zona
     /// es gaseada y el caudal por persona se dobla (Art. 259 a); con
-    /// colombia-coal y mexico-coal, sobre 1,0 % solo avisa.
+    /// colombia-coal y mexico-coal, sobre 1,0 %, y con chile-coal sobre 2 %, solo avisa.
     std::optional<double> ch4_percent;
     /// CO en el escape diésel [ppm]. Con colombia y colombia-coal fija el factor
     /// por HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 si ≤ 800 ppm, 6 si
@@ -464,9 +465,9 @@ public:
                     : config_.standard() == RegulatoryStandard::DS024_Peru
                     ? "Coal mine: this result uses the general DS 024-2016-EM "
                       "factors; use the peru-coal standard (Arts. 258 and 259)"
-                    : "Coal mine: VentPy implements no coal-specific rule for "
-                      "this standard; methane and other coal rules are not "
-                      "implemented");
+                    : "Coal mine: DS 132, Título V (coal mines) sets no airflow of "
+                      "its own (Art. 266), but its methane rules (Arts. 274, 279 and "
+                      "285) apply only with the chile-coal standard");
         }
 
         // === 10. Generar advertencias adicionales ===
@@ -527,7 +528,7 @@ private:
             if (!config_.coal()) {
                 result.warnings.push_back(
                     "ch4_percent is used only with a coal standard (peru-coal, "
-                    "colombia-coal, mexico-coal): ignored");
+                    "chile-coal, colombia-coal, mexico-coal): ignored");
             } else if (gassy_peru_coal(input)) {
                 result.warnings.push_back(
                     "Gassy zone: methane " + oss.str() + "% > 0.5% - airflow per "
@@ -535,11 +536,15 @@ private:
                     "methane of the return air every hour (Art. 259 b); if there is "
                     "an explosion hazard, remove it at once (c) and evacuate the "
                     "mine until conditions are normal (d)");
-            } else if (config_.standard() != RegulatoryStandard::DS024_Peru && ch4 > 1.0) {
+            } else if (config_.standard() != RegulatoryStandard::DS024_Peru) {
+                // Límite del frente: 1,0 % en Colombia y México, 2 % en Chile (Art. 274).
                 const auto [limit, ref] = MethaneCalculator::limit(MethaneSite::Face, config_);
-                (void)limit;
-                result.warnings.push_back(
-                    "Methane " + oss.str() + "% > 1.0% at the face (" + ref + ")");
+                if (ch4 > limit) {
+                    std::ostringstream lim;
+                    lim << std::fixed << std::setprecision(1) << limit;
+                    result.warnings.push_back("Methane " + oss.str() + "% > " + lim.str() +
+                                              "% at the face (" + ref + ")");
+                }
             }
         }
         if (input.diesel_exhaust_co_ppm && !colombia) {

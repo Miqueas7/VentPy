@@ -285,3 +285,66 @@ def test_citas_corregidas():
     r = C.reentry(10.0, True, ventpy.Initiation.Other, True, None, cfg("colombia"))[0]
     assert "944" in r.citation
     assert "7.10" in C.methane(M.Face, 0.4, True, cfg("mexico-coal"))[0].citation
+
+
+# ---------------------------------------------------------------- chile-coal y lecturas de metano
+def test_chile_carbon_metano_y_polvo():
+    assert st(C.methane(M.Face, 2.0, False, cfg("chile-coal"))) == {"ch4": S.Compliant}
+    assert st(C.methane(M.Face, 2.1, False, cfg("chile-coal"))) == {"ch4": S.NonCompliant}
+    antes = C.methane(M.Face, 1.6, True, cfg("chile-coal"))[0]          # Art. 285: 1.5 %
+    assert antes.status == S.NonCompliant and "Art. 285" in antes.citation
+    assert "use chile-coal" in C.methane(M.Face, 1.0, False, cfg("chile"))[0].notes
+    p = C.dust(D(respirable_mgm3=1.8), cfg("chile-coal"))[0]            # DS 594, Art. 66: 1.7
+    assert p.limit == pytest.approx(1.7) and p.status == S.NonCompliant
+    assert "DS 594" in p.citation and "DS 024" not in p.citation
+    a = C.dust(D(respirable_mgm3=0.3, anthracite=True), cfg("chile-coal"))[0]
+    assert a.status == S.NotRegulated and "anthracite" in a.citation
+
+
+CC = ventpy.CoalCategory
+
+
+def mon(nombre, interval=None, continuous=None, category=None, start=None, blast=None, ch4=None):
+    return {c.check: c for c in C.methane_monitoring(interval, continuous, category, start,
+                                                     blast, ch4, cfg(nombre))}
+
+
+def test_categorias_de_carbon_exportadas():
+    assert set(CC.__members__) == {"I", "II", "III"}
+    assert "CoalCategory" in ventpy.__all__
+
+
+def test_lecturas_de_metano_colombia():
+    assert mon("colombia-coal", 60)["coal_category"].status == S.InsufficientData
+    i = mon("colombia-coal", 300, category=CC.I, start=True, blast=False)
+    assert i["at_shift_start"].status == S.Compliant and i["before_blasting"].status == S.NonCompliant
+    assert i["interval"].status == S.NotRegulated
+    ii = mon("colombia-coal", 121, category=CC.II, start=True, blast=True)
+    assert ii["interval"].status == S.NonCompliant and ii["interval"].limit == 120
+    iii = mon("colombia-coal", category=CC.III, continuous=True, start=True)
+    assert iii["continuous"].status == S.Compliant and "Art. 60 num. 3" in iii["continuous"].citation
+
+
+def test_lecturas_de_metano_chile_peru_mexico():
+    ch = mon("chile-coal", 30, blast=True)
+    assert ch["interval"].status == S.Compliant and "Art. 279" in ch["interval"].citation
+    assert mon("chile-coal", 45)["interval"].status == S.NonCompliant
+    assert mon("peru-coal", 61, ch4=0.6)["interval"].status == S.NonCompliant
+    assert mon("peru-coal", 240, ch4=0.4)["interval"].status == S.NotRegulated
+    assert mon("peru-coal", 30)["interval"].status == S.InsufficientData
+    mx = mon("mexico-coal", start=True, blast=False)
+    assert mx["at_shift_start"].status == S.Compliant and "8.2.13.2" in mx["at_shift_start"].citation
+    assert mx["before_blasting"].status == S.NonCompliant
+
+
+@pytest.mark.parametrize("nombre,coal", [("peru", "peru-coal"), ("chile", "chile-coal"),
+                                         ("colombia", "colombia-coal"), ("mexico", "mexico-coal"),
+                                         ("chile-small-mining", "chile-coal")])
+def test_lecturas_de_metano_fuera_del_carbon(nombre, coal):
+    r = C.methane_monitoring(30, True, CC.III, True, True, 2.0, cfg(nombre))
+    assert len(r) == 1 and r[0].status == S.NotRegulated and f"use {coal}" in r[0].notes
+
+
+def test_intervalo_negativo_es_error():
+    with pytest.raises(ValueError, match="interval_min"):
+        C.methane_monitoring(-5, None, None, None, None, None, cfg("chile-coal"))

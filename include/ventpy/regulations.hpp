@@ -256,6 +256,23 @@ public:
     }
 
     /**
+     * @brief Preset chileno para minas de carbón — DS 132, Título V
+     *        («Explotación minería del carbón», Arts. 266 a 311).
+     *
+     * El Título V no fija caudal por persona, caudal por HP ni velocidades
+     * propios: el Art. 266 aplica a las minas de carbón el resto del
+     * reglamento, así que los valores son los de `chile()` (Arts. 132 y 138).
+     * Lo que agrega el carbón son el metano por sitio (Art. 274), su lectura
+     * cada 30 min (Art. 279) y antes de tronar (Art. 285); el polvo de carbón
+     * sale del DS 594, Art. 66.
+     */
+    [[nodiscard]] static RegulatoryConfig chile_coal() {
+        RegulatoryConfig c = chile();
+        c.coal_ = true;
+        return c;
+    }
+
+    /**
      * @brief Preset mexicano para minas de carbón — NOM-032-STPS-2008.
      *
      * Numeral 8.1.10.1 a): 3 m³/min por trabajador del turno más numeroso y
@@ -331,7 +348,7 @@ public:
     /// `chile_small_mining()`.
     [[nodiscard]] bool small_mining() const noexcept { return small_mining_; }
 
-    /// Preset de mina de carbón (`peru_coal`, `colombia_coal`, `mexico_coal`).
+    /// Preset de mina de carbón (`peru_coal`, `chile_coal`, `colombia_coal`, `mexico_coal`).
     [[nodiscard]] bool coal() const noexcept { return coal_; }
 
     /// Copia con otro factor por HP (el Decreto 1886, Art. 54 par. 2, lo fija
@@ -828,6 +845,15 @@ enum class RegulatoryTopic {
         if (topic == RegulatoryTopic::PersonnelAltitudeScale)
             return "DS 024-2016-EM, Art. 258 a) with the Art. 247 scale applied "
                    "as percentages (+40%, +70%, +100%)";
+    }
+    // DS 132, Título V: sin valores propios; el Art. 266 remite al resto del reglamento.
+    if (config.coal() && config.standard() == RegulatoryStandard::DS132_Chile) {
+        const char* coal = "; applies to coal mines through Art. 266: Título V sets no "
+                           "value of its own";
+        if (topic == RegulatoryTopic::PersonnelFlow ||
+            topic == RegulatoryTopic::DieselHpFactor ||
+            topic == RegulatoryTopic::AirVelocityLimits)
+            return regulation_reference(topic, config.standard()) + coal;
     }
     return regulation_reference(topic, config.standard());
 }

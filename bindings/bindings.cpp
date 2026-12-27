@@ -903,6 +903,16 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("site"), nb::arg("ch4_percent").none(), nb::arg("before_blasting"),
              nb::arg("config"),
              "Methane [% vol] at a site against the coal limits of the standard.")
+        .def_static("methane_monitoring", &ComplianceCalculator::methane_monitoring,
+             nb::arg("interval_min").none(), nb::arg("continuous").none(),
+             nb::arg("category").none(), nb::arg("at_shift_start").none(),
+             nb::arg("before_blasting").none(), nb::arg("ch4_percent").none(),
+             nb::arg("config"),
+             "How often methane is measured in a coal mine: Colombia by category\n"
+             "(Decreto 1886 de 2015, Art. 60), Chile every 30 min (DS 132, Art. 279) and\n"
+             "before blasting (Art. 285), Peru every hour in a gassy zone (DS 024-2016-EM,\n"
+             "Art. 259 b), Mexico at the start of each shift and before firing\n"
+             "(NOM-032-STPS-2008, 8.2.13.2 and 7.10). Not regulated outside coal presets.")
         .def_static("air_velocity", &ComplianceCalculator::air_velocity,
              nb::arg("velocity_ms").none(), nb::arg("coal_airway").none(), nb::arg("zone"),
              nb::arg("diesel"), nb::arg("config"), nb::arg("blasting_agents") = false,
@@ -924,6 +934,12 @@ NB_MODULE(_ventpy_core, m) {
                 "Coal standards: anthracite (0.4 mg/m3) instead of bituminous (0.9 mg/m3)")
         .def_rw("silica_type", &DustMeasurement::silica_type,
                 "Form of the crystalline silica (SilicaType, default Quartz)");
+
+    nb::enum_<CoalCategory>(m, "CoalCategory",
+        "Category of an underground coal mine by its methane (Decreto 1886 de 2015, Art. 58).")
+        .value("I", CoalCategory::I, "Non-gassy mines or faces: methane does not reach 0%")
+        .value("II", CoalCategory::II, "Weakly gassy mines or faces: methane 0.3% or less")
+        .value("III", CoalCategory::III, "Strongly gassy mines or faces: methane above 0.3%");
 
     nb::enum_<SilicaType>(m, "SilicaType", "Form of the respirable crystalline silica.")
         .value("Quartz", SilicaType::Quartz)
@@ -1063,6 +1079,10 @@ NB_MODULE(_ventpy_core, m) {
              "Colombian preset for coal mines - Decreto 1886 de 2015.\n"
              "Art. 54 airflows plus the coal rules: Art. 56 velocities, Art. 53\n"
              "methane and the diesel factor by exhaust CO (Art. 54 par. 2).")
+        .def_static("chile_coal", &RegulatoryConfig::chile_coal,
+             "Chilean preset for coal mines - DS 132, Título V.\n"
+             "Same airflows and velocities as chile(): Título V sets none of its own\n"
+             "(Art. 266); adds the coal methane rules (Arts. 274, 279 and 285).")
         .def_static("mexico_coal", &RegulatoryConfig::mexico_coal,
              "Mexican preset for coal mines - NOM-032-STPS-2008.\n"
              "3 m3/min per worker and 6 m3/min per brake HP (numeral 8.1.10.1 a),\n"
@@ -1096,7 +1116,7 @@ NB_MODULE(_ventpy_core, m) {
         .def_prop_ro("small_mining", &RegulatoryConfig::small_mining,
                      "Chilean small-scale mining regime (DS 132, Título XV)")
         .def_prop_ro("coal", &RegulatoryConfig::coal,
-                     "Coal mine preset (peru_coal, colombia_coal, mexico_coal)")
+                     "Coal mine preset (peru_coal, chile_coal, colombia_coal, mexico_coal)")
         .def_prop_ro("diesel_hp_factor", &RegulatoryConfig::diesel_hp_factor,
              "HP x m3/min factor for diesel equipment (DS 024-2016-EM, Art. 252 lit. e: "
              "3.0; DS 132 Chile, Art. 132: 2.83 per effective brake HP).")
@@ -1135,11 +1155,13 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("coal_mine", &VentilationInput::coal_mine,
                 "Coal mine under a general standard: only changes the maximum in\n"
                 "stopes under Decreto 1886 (Art. 56 par. 2: 4.5 m/s) and the result\n"
-                "says which coal standard to use (peru-coal, colombia-coal, mexico-coal)")
+                "says which coal standard to use (peru-coal, chile-coal, colombia-coal,\n"
+                "mexico-coal)")
         .def_rw("ch4_percent", &VentilationInput::ch4_percent,
                 "Methane measured in the working [% vol]: with peru-coal, above 0.5%\n"
                 "the zone is gassy and the airflow per person doubles (Art. 259 a);\n"
-                "with colombia-coal and mexico-coal, above 1.0% it only warns")
+                "with colombia-coal and mexico-coal, above 1.0%, and with chile-coal\n"
+                "above 2% (DS 132, Art. 274), it only warns")
         .def_rw("diesel_exhaust_co_ppm", &VentilationInput::diesel_exhaust_co_ppm,
                 "CO in the diesel exhaust [ppm]: with colombia and colombia-coal it\n"
                 "sets the factor per HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 if\n"
