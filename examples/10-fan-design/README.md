@@ -1,5 +1,7 @@
 # Example 10 - Fan design by similarity (fan laws)
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 A family of fan curves (one curve per blade angle) measured at a catalog

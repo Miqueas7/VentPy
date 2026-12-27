@@ -1,5 +1,7 @@
 # Example 3 - Coverage survey: the mine is covered, one zone is not
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 The deficit/coverage analysis of a field ventilation survey

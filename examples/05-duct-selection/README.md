@@ -1,5 +1,7 @@
 # Example 5 - Duct diameter selection: technical vs economic
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 The sizing of an auxiliary ventilation duct (`DuctSizingCalculator`) to

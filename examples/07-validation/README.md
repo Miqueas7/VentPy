@@ -1,5 +1,7 @@
 # Example 7 - Validation against independent references
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it does
 
 Compares 20 VentPy results with references that do not use the VentPy code

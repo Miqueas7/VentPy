@@ -1,5 +1,7 @@
 # Example 4 - Fan coupled to a network (Hardy Cross + curve)
 
+[English](README.md) | [Español](README.es.md)
+
 ## What it calculates
 
 The operating point of an axial fan (curve "AX-001") installed in branch

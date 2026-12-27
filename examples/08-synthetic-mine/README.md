@@ -1,5 +1,7 @@
 # Example 8 - Complete case of a synthetic mine at 4200 m a.s.l.
 
+[English](README.md) | [Español](README.es.md)
+
 An invented mine (no data comes from a real mine) worked through from end to
 end with VentPy.
 
