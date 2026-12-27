@@ -926,7 +926,9 @@ NB_MODULE(_ventpy_core, m) {
              "STEL, ceiling, excursions and the oxygen range.");
 
     nb::class_<GasExposureMeasurement>(m, "GasExposureMeasurement",
-        "Exposure to one gas, in the unit of its table (ppm, or % for O2 and CH4).")
+        "Exposure to one gas, in the unit of its table: ppm; % for O2, and for CH4 where "
+        "the table of the standard is in % (Chile, Colombia). Under a coal preset CH4 "
+        "goes to the methane topic.")
         .def(nb::init<>())
         .def_rw("gas", &GasExposureMeasurement::gas)
         .def_rw("twa", &GasExposureMeasurement::twa, "Time-weighted average of the shift")

@@ -423,3 +423,24 @@ def test_lecturas_de_metano_fuera_del_carbon(nombre, coal):
 def test_intervalo_negativo_es_error():
     with pytest.raises(ValueError, match="interval_min"):
         C.methane_monitoring(-5, None, None, None, None, None, cfg("chile-coal"))
+
+
+
+def test_gas_metano_sin_trampa_de_unidades():
+    # en carbón manda la explosividad: siempre el tema methane, aunque la tabla esté en ppm
+    m, = C.gas_exposure(GE(gas=G.CH4, peak=0.6), cfg("peru-coal"))
+    assert m.status == S.NotRegulated and "methane" in m.notes
+    m, = C.gas_exposure(GE(gas=G.CH4, twa=0.6), cfg("mexico-coal"))
+    assert m.status == S.NotRegulated
+    # norma general: se evalúa en ppm y cada fila recuerda la unidad
+    for fila in C.gas_exposure(GE(gas=G.CH4, peak=6000.0), cfg("peru")):
+        assert "10,000 ppm" in fila.notes
+
+
+
+def test_chile_carbon_retorno_de_tajo_no_regulado():
+    # Art. 274 fija 2 % en frentes de arranque y 0,75 % en el retorno general; nada más
+    for v in (0.7, 0.8):
+        r, = C.methane(M.StopeReturn, v, False, cfg("chile-coal"))
+        assert r.status == S.NotRegulated and "Art. 274" in r.citation
+    assert C.methane(M.MainReturn, 0.8, False, cfg("chile-coal"))[0].status == S.NonCompliant

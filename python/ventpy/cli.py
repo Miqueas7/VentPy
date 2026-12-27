@@ -101,11 +101,13 @@ def _column_types():
                 inner_kind = _field_kind(inner, field, inner_value)
                 if inner_kind is not None:
                     types[f"{name}.{field}"] = inner_kind
+    # nanobind acepta True en un enum opcional (coal_airway): las columnas de texto mandan
+    types.update({c: _TEXT for c in tables._COMPLIANCE_TEXT})
     return types
 
 
 _EXCEL_DATE = r"^(\d{4})-(\d{2})-(\d{2}) 00:00:00$"
-_THOUSANDS = re.compile(r"[+-]?\d{1,3}(\.\d{3})+(,\d*)?")
+_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d*)?")   # un grupo de miles no empieza en 0
 
 
 def _cell(kind, text, decimal_comma):

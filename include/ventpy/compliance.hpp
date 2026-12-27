@@ -107,7 +107,8 @@ struct HeatInput {
     double work_fraction = 1.0;
 };
 
-/// Exposición a un gas, en la unidad de su tabla (ppm, o % para O2 y CH4).
+/// Exposición a un gas, en la unidad de su tabla: ppm; % para el O2 y para el CH4
+/// cuando la tabla de la norma lo da en % (Chile, Colombia).
 /// Vacío = no se midió.
 struct GasExposureMeasurement {
     GasType gas = GasType::CO;
@@ -841,6 +842,12 @@ public:
                    : "NOM-032-STPS-2008, numeral 7.10 a) (blasting with up to 0.5% "
                      "methane at the faces)")};
         }
+        if (s == RegulatoryStandard::DS132_Chile && site == MethaneSite::StopeReturn) {
+            // el 0,75 % del retorno de tajo es criterio de la proyección, no del Art. 274
+            return {detail::not_regulated(topic, "ch4", ch4_percent, "%",
+                "DS 132, Art. 274 fixes 2% at coal-winning faces and 0.75% in the general "
+                "return drifts; it fixes no value for a stope return")};
+        }
         const auto [lim, ref] = MethaneCalculator::limit(site, config);
         // Colombia («a partir de las cuales») y México («se alcance»): el límite mismo ya
         // obliga a parar, así que se compara con «<». Chile («no supere»): «<=».
@@ -1103,10 +1110,27 @@ public:
      * DS 594, Art. 60 (hasta 5 veces el LPP, o el LPT si lo hay; 4 por jornada;
      * una por hora); Perú, Colombia y México fijan 4 por jornada y 1 h entre
      * exposiciones solo para gases con STEL. O2: mínimo y máximo. CH4 en ppm
-     * (Anexo 15, NOM-010): como cualquier gas; CH4 en %: el tema
-     * `methane`.
+     * (Anexo 15, NOM-010) con norma general: como cualquier gas, con una nota
+     * de la unidad; CH4 en % o con preajuste de carbón: el tema `methane`.
      */
     [[nodiscard]] static std::vector<ComplianceCheck> gas_exposure(
+        const GasExposureMeasurement& in, const RegulatoryConfig& config) {
+        auto out = gas_exposure_rows(in, config);
+        const bool ch4_ppm = in.gas == GasType::CH4 && !config.coal()
+            && lmp_for(config.standard(), GasType::CH4).unit == ConcentrationUnit::PPM;
+        if (ch4_ppm) {
+            // quien piensa en % (0,6) leería «cumple» contra 5000 ppm: la nota lo evita
+            for (auto& c : out) {
+                c.notes += (c.notes.empty() ? "" : "; ");
+                c.notes += "CH4 in ppm here (1% = 10,000 ppm); explosive limits: use the "
+                           "methane topic";
+            }
+        }
+        return out;
+    }
+
+private:
+    [[nodiscard]] static std::vector<ComplianceCheck> gas_exposure_rows(
         const GasExposureMeasurement& in, const RegulatoryConfig& config) {
         const std::string topic = "gas_exposure";
         detail::require_non_negative(in.twa, "gas_exposure twa");
@@ -1121,7 +1145,8 @@ public:
         const auto s = config.standard();
         // CH4 en % es límite de explosividad (tema methane); en ppm (Anexo 15,
         // NOM-010) es un límite higiénico y se evalúa como cualquier gas.
-        if (in.gas == GasType::CH4 && lmp_for(s, GasType::CH4).unit != ConcentrationUnit::PPM) {
+        if (in.gas == GasType::CH4
+            && (config.coal() || lmp_for(s, GasType::CH4).unit != ConcentrationUnit::PPM)) {
             return {detail::not_regulated(topic, "ch4", in.peak ? in.peak : in.twa, "%",
                 regulation_name(config) + " methane limits are checked by site and blasting, "
                 "not as an exposure",
@@ -1229,7 +1254,6 @@ public:
         return out;
     }
 
-private:
     [[nodiscard]] static std::string regulation_name(const RegulatoryConfig& config) {
         switch (config.standard()) {
             case RegulatoryStandard::DS024_Peru:     return "DS 024-2016-EM";

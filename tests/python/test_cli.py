@@ -626,3 +626,29 @@ def test_cli_compliance_lecturas_de_metano_con_punto_y_coma(tmp_path, capsys):
     code, out, err = _run(capsys, ["compliance", str(path), "--standard", "chile-coal"])
     assert code == 2, err
     assert "45.5" in out and "methane_monitoring" in out and "non_compliant" in out
+
+
+
+def test_cli_coal_airway_es_texto(tmp_path, capsys):
+    # nanobind acepta True en el CoalAirway opcional: la columna no debe tiparse bool
+    from ventpy import cli
+    assert cli._column_types()["coal_airway"] is not bool
+    path = tmp_path / "v.csv"
+    path.write_text("id,topic,velocity_ms,coal_airway\nV1,air_velocity,0.4,production\n",
+                    encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "colombia-coal"])
+    assert code == 2, err                       # 0.4 m/s = 24 m/min < 30 (Art. 56, producción)
+    assert "non_compliant" in out and " 30 m/min" in out
+
+
+def test_cli_punto_y_coma_no_lee_0_xxx_como_miles(tmp_path, capsys):
+    # un grupo de miles nunca empieza en 0: 0.025 con ';' es un error claro, no 25
+    for celda in ("S1;dust;0.025;", "V1;air_velocity;;0.250"):
+        path = tmp_path / "s.csv"
+        path.write_text("id;topic;silica_mgm3;velocity_ms\n" + celda + "\n", encoding="utf-8")
+        code, out, err = _run(capsys, ["compliance", str(path), "--standard", "peru"])
+        assert code == 1 and "decimal mark is the comma" in err
+    path.write_text("id;topic;silica_mgm3;velocity_ms\nS1;dust;0,025;\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "peru"])
+    assert code == 0, err
+    assert "0.025" in out
