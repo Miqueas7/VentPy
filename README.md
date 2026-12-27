@@ -257,7 +257,7 @@ See [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 If VentPy helps your work, please cite it (the metadata is in [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (version 0.5.0.1) [Computer software]. https://doi.org/10.5281/zenodo.25163537
+> (version 0.5.1) [Computer software]. https://doi.org/10.5281/zenodo.25163537
 
 Each result also carries its governing criterion and regulatory citation; cite that original regulation as well.
 

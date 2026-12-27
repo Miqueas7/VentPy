@@ -4,7 +4,7 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
-## [0.5.0.1] — 2026-12-26
+## [0.5.1] — 2026-12-26
 
 ### Fixed
 
