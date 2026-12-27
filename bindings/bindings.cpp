@@ -27,6 +27,7 @@
 #include "ventpy/fan.hpp"
 #include "ventpy/trend.hpp"
 #include "ventpy/methane.hpp"
+#include "ventpy/exposure.hpp"
 #include "ventpy/energy.hpp"
 #include "ventpy/gas_forecast.hpp"
 
@@ -783,6 +784,23 @@ NB_MODULE(_ventpy_core, m) {
           nb::overload_cast<RegulatoryTopic, const RegulatoryConfig&>(&regulation_reference),
           nb::arg("topic"), nb::arg("config"),
           "Regulatory citation of a topic under the given configuration.");
+
+    nb::class_<ShiftFactor>(m, "ShiftFactor",
+        "Factor that corrects an 8 h TWA limit for the real shift.")
+        .def_ro("factor", &ShiftFactor::factor, "Multiplies the TWA limit (<= 1)")
+        .def_ro("method", &ShiftFactor::method,
+                "chile_fj, brief_scala_daily, brief_scala_weekly or none")
+        .def_ro("citation", &ShiftFactor::citation, "Regulatory citation")
+        .def_ro("notes", &ShiftFactor::notes, "Engineering criteria applied");
+
+    m.def("shift_factor", &shift_factor, nb::arg("standard"),
+          nb::arg("hours_day") = 8.0, nb::arg("hours_week") = nb::none(),
+          nb::arg("brief_scala") = false,
+          "Factor that corrects an 8 h TWA limit for the real shift.\n"
+          "Raises ValueError outside the hours the standard covers.");
+
+    m.def("altitude_factor_chile", &altitude_factor_chile, nb::arg("pressure_mmhg"),
+          "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760.");
 
     m.def("gas_limits", &gas_limits, nb::arg("standard"),
           nb::rv_policy::reference,

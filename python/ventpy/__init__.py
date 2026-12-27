@@ -183,7 +183,11 @@ from ventpy._ventpy_core import (
 
     # Constants submodule
     constants,
+
+    # Exposure limits by shift
+    ShiftFactor,
 )
+from ventpy._norms import shift_factor, altitude_factor_chile
 
 # Submodules loaded on first use (visualization needs matplotlib)
 def __getattr__(name):
@@ -322,6 +326,9 @@ __all__ = [
     "gas_limits",
     "lmp_for",
     "regulation_reference",
+    "ShiftFactor",
+    "shift_factor",
+    "altitude_factor_chile",
     "dilution_target_ppm",
 
     # Utility functions
