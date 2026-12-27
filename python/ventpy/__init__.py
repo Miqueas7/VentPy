@@ -189,6 +189,13 @@ from ventpy._ventpy_core import (
     Workload,
     HeatIndexResult,
     HeatLimitResult,
+
+    # Regulatory compliance
+    ComplianceStatus,
+    ComplianceCheck,
+    ComplianceCalculator,
+    SurveyKind,
+    Initiation,
 )
 from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
                            heat_limit, workload_from_metabolic_chile)
@@ -339,6 +346,11 @@ __all__ = [
     "heat_index",
     "heat_limit",
     "workload_from_metabolic_chile",
+    "ComplianceStatus",
+    "ComplianceCheck",
+    "ComplianceCalculator",
+    "SurveyKind",
+    "Initiation",
     "dilution_target_ppm",
 
     # Utility functions

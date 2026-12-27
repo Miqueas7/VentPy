@@ -29,6 +29,7 @@
 #include "ventpy/methane.hpp"
 #include "ventpy/exposure.hpp"
 #include "ventpy/heat_stress.hpp"
+#include "ventpy/compliance.hpp"
 #include "ventpy/energy.hpp"
 #include "ventpy/gas_forecast.hpp"
 
@@ -832,6 +833,60 @@ NB_MODULE(_ventpy_core, m) {
           nb::arg("kcal_h"),
           "Chilean workload by metabolic rate (DS 594, Art. 96): < 375 light, 375 to 450\n"
           "moderate, > 450 kcal/h heavy.");
+
+    // ========================================================================
+    // Cumplimiento normativo
+    // ========================================================================
+    nb::enum_<ComplianceStatus>(m, "ComplianceStatus", "Result of a compliance check.")
+        .value("Compliant", ComplianceStatus::Compliant)
+        .value("NonCompliant", ComplianceStatus::NonCompliant)
+        .value("NotRegulated", ComplianceStatus::NotRegulated,
+               "The standard does not fix this value")
+        .value("InsufficientData", ComplianceStatus::InsufficientData,
+               "A value the check needs is missing");
+
+    nb::enum_<SurveyKind>(m, "SurveyKind", "Airflow survey kind.")
+        .value("InletOutlet", SurveyKind::InletOutlet, "Main intakes and returns")
+        .value("General", SurveyKind::General, "General survey of the mine");
+
+    nb::enum_<Initiation>(m, "Initiation", "Blast initiation system.")
+        .value("Fuse", Initiation::Fuse, "Safety fuse")
+        .value("Other", Initiation::Other, "Any other initiation system");
+
+    nb::class_<ComplianceCheck>(m, "ComplianceCheck",
+        "One compliance check: measured value against the limit of the standard.")
+        .def_ro("topic", &ComplianceCheck::topic)
+        .def_ro("check", &ComplianceCheck::check)
+        .def_ro("measured", &ComplianceCheck::measured, "NaN if not given")
+        .def_ro("limit", &ComplianceCheck::limit, "NaN if the standard fixes none")
+        .def_ro("unit", &ComplianceCheck::unit)
+        .def_ro("comparison", &ComplianceCheck::comparison, "<=, <, >= or required")
+        .def_ro("status", &ComplianceCheck::status)
+        .def_ro("margin", &ComplianceCheck::margin,
+                "(limit - measured)/limit for maximums, (measured - limit)/limit for "
+                "minimums; negative when not compliant")
+        .def_ro("citation", &ComplianceCheck::citation)
+        .def_ro("notes", &ComplianceCheck::notes);
+
+    nb::class_<ComplianceCalculator>(m, "ComplianceCalculator",
+        "Regulatory compliance checks, one or more per topic.")
+        .def_static("air_balance", &ComplianceCalculator::air_balance,
+             nb::arg("q_in_m3min").none(), nb::arg("q_out_m3min").none(), nb::arg("config"),
+             "Air balance |in - out| / in: Peru <= 10% (Art. 252 c), Chile <= 15% (Art. 139).")
+        .def_static("survey_interval", &ComplianceCalculator::survey_interval,
+             nb::arg("kind"), nb::arg("months_elapsed").none(),
+             nb::arg("days_elapsed").none(), nb::arg("production_tpm").none(),
+             nb::arg("config"),
+             "Interval since the last airflow survey against the standard.")
+        .def_static("main_fan_panel", &ComplianceCalculator::main_fan_panel,
+             nb::arg("fan_q_m3min").none(), nb::arg("has_control_panel").none(),
+             nb::arg("config"),
+             "Control panel on main fans of 2831 m3/min or more (DS 024-2016-EM, Art. 251).")
+        .def_static("reentry", &ComplianceCalculator::reentry,
+             nb::arg("minutes_since_blast").none(), nb::arg("gases_below_limits").none(),
+             nb::arg("initiation"), nb::arg("misfire"), nb::arg("no_smoke").none(),
+             nb::arg("config"),
+             "Re-entry after blasting: waiting time, gases and smoke by standard.");
 
     m.def("altitude_factor_chile", &altitude_factor_chile, nb::arg("pressure_mmhg"),
           "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760.");
