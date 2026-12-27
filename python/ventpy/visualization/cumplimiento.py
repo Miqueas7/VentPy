@@ -87,7 +87,7 @@ def plot_compliance(
         ejes.append(eje)
         n = len(filas)
         margenes = [100.0 * f["margin"] for f in filas if f["margin"] is not None]
-        tope = max([10.0] + [abs(v) for v in margenes]) * 1.25
+        tope = max([10.0] + [abs(v) for v in margenes]) * 1.4   # holgura: la etiqueta de la barra más larga no toca los rótulos
         m.style_axes(eje, t("compliance.axis", lang), "")
         eje.set_yticks(range(n))
         eje.set_yticklabels(list(reversed(rotulos)))
