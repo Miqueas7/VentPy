@@ -140,6 +140,9 @@ TEST(FanOperacion, SinInterseccionDiagnostica) {
     auto muy_abierto = FanCalculator::operating_point(curva_lineal(), 1e-6, atm);
     EXPECT_FALSE(muy_abierto.converged);
     EXPECT_FALSE(muy_abierto.in_curve_range);
+    // Sin punto de operación no hay veredicto de stall, aunque la curva sea monótona
+    EXPECT_FALSE(muy_resistivo.stall_ok);
+    EXPECT_FALSE(muy_abierto.stall_ok);
 }
 
 TEST(FanOperacion, Validaciones) {

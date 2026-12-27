@@ -216,6 +216,45 @@ inline const std::vector<GasLimit>& gas_limits_mexico() {
 }
 
 /**
+ * @brief Tabla de VLE de México para minas de carbón — NOM-032-STPS-2008.
+ *
+ * La NOM-032 no trae tabla de gases propia: los VLE son los de la
+ * NOM-010-STPS-2014 (la NOM-032 la nombra en su numeral 3, en su versión
+ * de 1999), con las mismas filas que `gas_limits_mexico()`. La NOM-032 fija
+ * el oxígeno mínimo (8.1.11.3, 19,5 %) y prohíbe exponer al personal con CO
+ * sobre 50 ppm (8.1.12.13), tope por encima del VLE-PPT de 25 ppm. Los
+ * límites de metano por explosividad están en `MethaneCalculator`.
+ */
+inline const std::vector<GasLimit>& gas_limits_mexico_coal() {
+    static const std::vector<GasLimit> table = [] {
+        const std::string via = "via NOM-023-STPS-2012, numerales 7.4 e) and 7.5 f)";
+        const std::string ref032 = "referenced by NOM-032-STPS-2008, numeral 3";
+        std::vector<GasLimit> t = gas_limits_mexico();
+        for (GasLimit& g : t) {
+            const auto pos = g.regulation_ref.find(via);
+            if (pos != std::string::npos) g.regulation_ref.replace(pos, via.size(), ref032);
+            if (g.gas == GasType::CO) {
+                g.ceiling = 50.0;
+                g.regulation_ref += "; NOM-032-STPS-2008, numeral 8.1.12.13 (no "
+                                    "personnel exposed above 50 ppm)";
+            } else if (g.gas == GasType::CH4) {
+                g.regulation_ref = "NOM-010-STPS-2014, Tabla I.1, row 500 (VLE-PPT, "
+                                   "hygiene limit = 0.1%), referenced by "
+                                   "NOM-032-STPS-2008, numeral 3; the explosibility "
+                                   "limits of NOM-032-STPS-2008 (numerales 8.1.4 and "
+                                   "8.1.10.1 c): 1.0% at the faces; numeral 8.1.4 c): "
+                                   "1.5% in returns) are a separate check";
+            } else if (g.gas == GasType::O2) {
+                g.regulation_ref = "NOM-032-STPS-2008, numeral 8.1.11.3 (minimum "
+                                   "19.5% oxygen wherever personnel are located)";
+            }
+        }
+        return t;
+    }();
+    return table;
+}
+
+/**
  * @brief Tabla LMP completa de la norma indicada.
  * @throws std::invalid_argument si la norma no tiene tabla implementada.
  */
@@ -229,6 +268,8 @@ inline const std::vector<GasLimit>& gas_limits(RegulatoryStandard standard) {
             return gas_limits_colombia();
         case RegulatoryStandard::NOM023_Mexico:
             return gas_limits_mexico();
+        case RegulatoryStandard::NOM032_Mexico:
+            return gas_limits_mexico_coal();
     }
     throw std::invalid_argument(
         "[VentPy] gas_limits: no LMP table implemented for this standard");

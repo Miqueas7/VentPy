@@ -18,6 +18,7 @@ Columns
 Rows are numbered from 1. All rows are checked first; a single ValueError
 lists the invalid ones (up to 20).
 """
+import calendar
 import datetime
 import math
 import re
@@ -31,7 +32,7 @@ __all__ = [
     "network_from_table", "network_table", "coverage_table", "balance_table",
     "first_deficit_year", "temperature_table", "first_temperature_years",
     "methane_table", "methane_calibration", "first_methane_deficit_years",
-    "gauging_trend", "trend_summary",
+    "gauging_trend", "trend_summary", "compliance_table",
 ]
 
 _MAX_LISTED = 20
@@ -76,6 +77,8 @@ def _value(value):
         value = value.item()          # escalares de NumPy
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return None
+    if isinstance(value, str) and not value.strip():
+        return None                   # celda en blanco de csv.DictReader
     return value
 
 
@@ -1106,3 +1109,266 @@ def trend_summary(gaugings, confidence=0.95, standard="peru"):
                     "leakage_allowance_pct": allowance,
                     "leakage_allowance_on": _crossing_date(fits["leakage"], start, allowance)})
     return out
+
+
+# --- Cumplimiento normativo ------------------------------------------------------
+_TRUE_TEXT = {"true", "yes", "1"}
+_FALSE_TEXT = {"false", "no", "0"}
+_STATUS_TEXT = {"Compliant": "compliant", "NonCompliant": "non_compliant",
+                "NotRegulated": "not_regulated", "InsufficientData": "insufficient_data"}
+_COMPLIANCE_COLUMNS = ["id", "topic", "check", "measured", "limit", "unit", "comparison",
+                       "status", "margin", "citation", "notes"]
+
+
+def _flag(row, column, default=None):
+    """Cell -> bool (True/False, or text true/false, yes/no, 1/0); empty -> default."""
+    value = _value(row.get(column))
+    if value is None or isinstance(value, bool):
+        return default if value is None else value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in _TRUE_TEXT | _FALSE_TEXT:
+        return text in _TRUE_TEXT
+    raise ValueError(f"'{column}' must be true or false (got {row.get(column)!r})")
+
+
+def _choice(row, column, cls, default):
+    """Cell -> enum member; 'aux_coal' and 'AuxCoal' are the same."""
+    value = _value(row.get(column))
+    return default if value is None else _s._enum(cls, str(value).replace("_", ""), column)
+
+
+def _months_between(last, as_of):
+    """Calendar months from `last` to `as_of`: whole months + days left / days of that month."""
+    if as_of < last:
+        raise ValueError(f"last_survey {_us(last)} is after the as_of date {_us(as_of)}")
+    months = (as_of.year - last.year) * 12 + as_of.month - last.month
+    if as_of.day < last.day:
+        months -= 1
+    year, month = divmod(last.month - 1 + months, 12)
+    year += last.year
+    month += 1
+    days_in = calendar.monthrange(year, month)[1]
+    anchor = datetime.date(year, month, min(last.day, days_in))
+    return months + (as_of - anchor).days / days_in
+
+
+def _ppm(cls, row, columns):
+    m = cls()
+    for column in columns:
+        setattr(m, column, _number(row, column, False))
+    return m
+
+
+def _survey(row, config, as_of):
+    kind = _choice(row, "survey", ventpy.SurveyKind, None)
+    if kind is None:
+        raise ValueError("'survey' is required: 'general' or 'inlet_outlet'")
+    months, days = _number(row, "months_elapsed", False), _number(row, "days_elapsed", False)
+    if _value(row.get("last_survey")) is not None:
+        last = _date(row["last_survey"])
+        months, days = _months_between(last, as_of), float((as_of - last).days)
+    return ventpy.ComplianceCalculator.survey_interval(
+        kind, months, days, _number(row, "production_tpm", False), config)
+
+
+def _aux(row, config):
+    x = ventpy.AuxVentilationInput()
+    x.single_access = _flag(row, "single_access")
+    x.advance_m = _number(row, "advance_m", False)
+    x.has_auxiliary_fan = _flag(row, "has_auxiliary_fan")
+    x.duct_to_face_m = _number(row, "duct_to_face_m", False)
+    x.working = _choice(row, "working", ventpy.WorkingKind, ventpy.WorkingKind.Development)
+    x.emergency_pipe_to_face_m = _number(row, "emergency_pipe_to_face_m", False)
+    return ventpy.ComplianceCalculator.auxiliary_ventilation(x, config)
+
+
+def _dust(row, config):
+    d = ventpy.DustMeasurement()
+    for column in ("inhalable_mgm3", "respirable_mgm3", "silica_mgm3", "total_mgm3",
+                   "hours_week"):
+        setattr(d, column, _number(row, column, False))
+    d.hours_day = _number(row, "hours_day", False, 8.0)
+    d.altitude_masl = _number(row, "altitude_masl", False, 0.0)
+    d.anthracite = _flag(row, "anthracite", False)
+    d.silica_type = _choice(row, "silica_type", ventpy.SilicaType, ventpy.SilicaType.Quartz)
+    return ventpy.ComplianceCalculator.dust(d, config)
+
+
+def _heat(row, config):
+    h = ventpy.HeatInput()
+    for column in ("wet_bulb_c", "globe_c", "dry_bulb_c", "air_velocity_ms",
+                   "metabolic_kcalh", "exposure_hours"):
+        setattr(h, column, _number(row, column, False))
+    h.solar = _flag(row, "solar", False)
+    h.workload = _choice(row, "workload", ventpy.Workload, None)
+    h.work_fraction = _number(row, "work_fraction", False, 1.0)
+    return ventpy.ComplianceCalculator.heat(h, config)
+
+
+def _gas_exposure(row, config):
+    g = ventpy.GasExposureMeasurement()
+    gas = _value(row.get("gas"))
+    if gas is None:
+        raise ValueError("'gas' is required: " + ", ".join(sorted(ventpy.GasType.__members__)))
+    g.gas = _s._enum(ventpy.GasType, str(gas).strip(), "gas")
+    for column in ("twa", "stel", "peak", "lowest", "hours_week", "min_gap_min"):
+        setattr(g, column, _number(row, column, False))
+    g.hours_day = _number(row, "hours_day", False, 8.0)
+    times = _number(row, "excursions_per_day", False)
+    if times is not None and not float(times).is_integer():
+        raise ValueError(f"'excursions_per_day' must be a whole number (got {times!r})")
+    g.excursions_per_day = None if times is None else int(times)
+    return ventpy.ComplianceCalculator.gas_exposure(g, config)
+
+
+_CC = ventpy.ComplianceCalculator
+# Tema -> (columnas propias, cálculo de la fila).
+_COMPLIANCE_TOPICS = {
+    "air_balance": ({"q_in_m3min", "q_out_m3min"}, lambda r, c, _: _CC.air_balance(
+        _number(r, "q_in_m3min", False), _number(r, "q_out_m3min", False), c)),
+    "survey_interval": ({"survey", "last_survey", "months_elapsed", "days_elapsed",
+                         "production_tpm"}, _survey),
+    "main_fan_panel": ({"fan_q_m3min", "has_control_panel"}, lambda r, c, _: _CC.main_fan_panel(
+        _number(r, "fan_q_m3min", False), _flag(r, "has_control_panel"), c)),
+    "reentry": ({"minutes_since_blast", "gases_below_limits", "initiation", "misfire",
+                 "no_smoke"}, lambda r, c, _: _CC.reentry(
+        _number(r, "minutes_since_blast", False), _flag(r, "gases_below_limits"),
+        _choice(r, "initiation", ventpy.Initiation, ventpy.Initiation.Other),
+        _flag(r, "misfire", False), _flag(r, "no_smoke"), c)),
+    "diesel_exhaust": ({"co_ppm", "no2_ppm", "nox_ppm", "so2_ppm", "aldehydes_ppm"},
+                       lambda r, c, _: _CC.diesel_exhaust(_ppm(
+                           ventpy.ExhaustMeasurement, r,
+                           ("co_ppm", "no2_ppm", "nox_ppm", "so2_ppm", "aldehydes_ppm")), c)),
+    "diesel_ambient": ({"co_ppm", "nox_ppm", "no2_ppm", "formaldehyde_ppm"},
+                       lambda r, c, _: _CC.diesel_ambient(_ppm(
+                           ventpy.AmbientDieselMeasurement, r,
+                           ("co_ppm", "nox_ppm", "no2_ppm", "formaldehyde_ppm")), c)),
+    "auxiliary_ventilation": ({"single_access", "advance_m", "has_auxiliary_fan",
+                               "duct_to_face_m", "working", "emergency_pipe_to_face_m"},
+                              lambda r, c, _: _aux(r, c)),
+    "dust": ({"inhalable_mgm3", "respirable_mgm3", "silica_mgm3", "total_mgm3", "hours_day",
+              "hours_week", "altitude_masl", "anthracite", "silica_type"},
+             lambda r, c, _: _dust(r, c)),
+    "methane": ({"site", "ch4_percent", "before_blasting"}, lambda r, c, _: _CC.methane(
+        _choice(r, "site", ventpy.MethaneSite, ventpy.MethaneSite.Face),
+        _number(r, "ch4_percent", False), _flag(r, "before_blasting", False), c)),
+    "methane_monitoring": ({"interval_min", "continuous", "coal_category", "at_shift_start",
+                            "before_blasting", "ch4_percent"},
+                           lambda r, c, _: _CC.methane_monitoring(
+        _number(r, "interval_min", False), _flag(r, "continuous"),
+        _choice(r, "coal_category", ventpy.CoalCategory, None), _flag(r, "at_shift_start"),
+        _flag(r, "before_blasting"), _number(r, "ch4_percent", False), c)),
+    "air_velocity": ({"velocity_ms", "coal_airway", "zone_type", "diesel", "blasting_agents"},
+                     lambda r, c, _: _CC.air_velocity(
+        _number(r, "velocity_ms", False), _choice(r, "coal_airway", ventpy.CoalAirway, None),
+        _choice(r, "zone_type", ventpy.ZoneType, ventpy.ZoneType.DevelopmentFace),
+        _flag(r, "diesel", True), c, _flag(r, "blasting_agents", False))),
+    "heat": ({"wet_bulb_c", "globe_c", "dry_bulb_c", "air_velocity_ms", "metabolic_kcalh",
+              "exposure_hours", "solar", "workload", "work_fraction"},
+             lambda r, c, _: _heat(r, c)),
+    "gas_exposure": ({"gas", "twa", "stel", "peak", "lowest", "hours_day", "hours_week",
+                      "excursions_per_day", "min_gap_min"},
+                     lambda r, c, _: _gas_exposure(r, c)),
+}
+
+# Tipos de las columnas para quien lee el CSV (la CLI): la coma decimal y el punto de
+# miles solo se interpretan en columnas numéricas.
+_COMPLIANCE_FLAGS = {"has_control_panel", "gases_below_limits", "misfire", "no_smoke",
+                     "single_access", "has_auxiliary_fan", "before_blasting", "diesel",
+                     "blasting_agents", "solar", "anthracite", "continuous", "at_shift_start"}
+_COMPLIANCE_TEXT = {"id", "topic", "survey", "last_survey", "initiation", "working", "site",
+                    "coal_airway", "zone_type", "workload", "silica_type", "gas", "coal_category"}
+_COMPLIANCE_NUMERIC = {c for cols, _ in _COMPLIANCE_TOPICS.values() for c in cols} \
+    - _COMPLIANCE_FLAGS - _COMPLIANCE_TEXT
+
+
+def _nan(x):
+    return None if x is None or (isinstance(x, float) and math.isnan(x)) else x
+
+
+def compliance_table(rows, standard="peru", as_of=None):
+    """Regulatory compliance of measurements, one or more checks per row.
+
+    Each row has `id` (any text), `topic` and the columns of that topic:
+
+    - `air_balance`: `q_in_m3min`, `q_out_m3min`.
+    - `survey_interval`: `survey` ('general' or 'inlet_outlet'), and
+      `last_survey` (MM/DD/YYYY; the months are counted to `as_of`) or
+      `months_elapsed` / `days_elapsed`; `production_tpm` (optional).
+    - `main_fan_panel`: `fan_q_m3min`, `has_control_panel`.
+    - `reentry`: `minutes_since_blast`, `gases_below_limits`, `initiation`
+      ('fuse' or 'other', default other), `misfire` (default false), `no_smoke`.
+    - `diesel_exhaust`: `co_ppm`, `no2_ppm`, `nox_ppm`, `so2_ppm`, `aldehydes_ppm`.
+    - `diesel_ambient`: `co_ppm`, `nox_ppm`, `no2_ppm`, `formaldehyde_ppm`.
+    - `auxiliary_ventilation`: `single_access`, `advance_m`, `has_auxiliary_fan`,
+      `duct_to_face_m`, `working` (development, preparation or stope),
+      `emergency_pipe_to_face_m`.
+    - `dust`: `inhalable_mgm3`, `respirable_mgm3`, `silica_mgm3`, `total_mgm3`
+      (Chile), `hours_day` (default 8), `hours_week`, `altitude_masl` (Chile),
+      `anthracite` (peru-coal and mexico-coal: 0.4 instead of 0.9 mg/m3; chile-coal:
+      not regulated, DS 594 lists only bituminous coal at 1.7 mg/m3), `silica_type`
+      (quartz, cristobalite, tridymite or tripoli; default quartz).
+    - `methane`: `site` (default face), `ch4_percent`, `before_blasting`.
+    - `methane_monitoring` (coal standards): `interval_min` (time between methane
+      readings), `continuous` (continuous monitor), `coal_category` (I, II or III,
+      Colombia), `at_shift_start` and `before_blasting` (methane measured then),
+      `ch4_percent` (Peru: above 0.5% the zone is gassy).
+    - `air_velocity`: `velocity_ms`, `coal_airway`, `zone_type`, `diesel`
+      (default true), `blasting_agents`.
+    - `heat`: `wet_bulb_c`, `globe_c`, `dry_bulb_c`, `air_velocity_ms`,
+      `metabolic_kcalh`, `exposure_hours`, `solar`, `workload`, `work_fraction`.
+    - `gas_exposure`: `gas` (co, co2, no2, so2, h2s, no, o2 or ch4; any case),
+      `twa`, `stel`, `peak`, `lowest` (O2), in ppm or % as in the gas table;
+      `hours_day` (default 8), `hours_week`, `excursions_per_day`, `min_gap_min`.
+
+    An empty cell is "not measured": that check gives `insufficient_data`,
+    never a pass. A cell of another topic is an error. `as_of` (a date or
+    MM/DD/YYYY, default today) is the date the survey months are counted to.
+
+    Returns one row per check: `id`, `topic`, `check`, `measured`, `limit`,
+    `unit`, `comparison`, `status` (`compliant`, `non_compliant`,
+    `not_regulated` or `insufficient_data`), `margin` (negative when not
+    compliant; 0 and `non_compliant` when a strict limit, `<`, is reached),
+    `citation` and `notes`. A standard name is read in any case.
+    """
+    records, make = _records(rows)
+    config = _s._standard(standard)
+    today = datetime.date.today() if as_of is None else _date(as_of)
+    valid = ", ".join(sorted(_COMPLIANCE_TOPICS))
+    known = {"id", "topic"}.union(*(cols for cols, _ in _COMPLIANCE_TOPICS.values()))
+    unknown = next((c for row in records for c in row if c not in known), None)
+    if unknown is not None:
+        raise ValueError(f"unknown column '{unknown}' in the compliance table "
+                         f"(valid: {', '.join(sorted(known))})")
+    errors = []
+    for number, row in enumerate(records, start=1):
+        topic = _value(row.get("topic"))
+        if topic not in _COMPLIANCE_TOPICS:
+            errors.append((number, f"unknown topic {topic!r} (valid: {valid})"))
+            continue
+        own = _COMPLIANCE_TOPICS[topic][0] | {"id", "topic"}
+        alien = [c for c in row if c not in own and _value(row[c]) is not None]
+        if alien:
+            errors.append((number, f"column '{alien[0]}' does not apply to topic "
+                                   f"'{topic}' (valid: {', '.join(sorted(own))})"))
+    _raise_invalid(errors)
+
+    def check(row):
+        topic = row["topic"]
+        identifier = _value(row.get("id"))
+        out = []
+        for c in _COMPLIANCE_TOPICS[topic][1](row, config, today):
+            out.append({"id": "" if identifier is None else str(identifier), "topic": c.topic,
+                        "check": c.check, "measured": _nan(c.measured),
+                        "limit": _nan(c.limit), "unit": c.unit, "comparison": c.comparison,
+                        "status": _STATUS_TEXT[c.status.name], "margin": _nan(c.margin),
+                        "citation": c.citation, "notes": c.notes})
+        return out
+
+    results = _per_row(records, check)
+    flat = [r for group in results for r in group]
+    if make is list:
+        return flat
+    return make(flat, columns=_COMPLIANCE_COLUMNS)

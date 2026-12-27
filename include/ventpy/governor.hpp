@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -44,6 +45,7 @@
 #include "ventpy/diesel_flow.hpp"
 #include "ventpy/blasting_flow.hpp"
 #include "ventpy/leakage_flow.hpp"
+#include "ventpy/methane.hpp"
 #include "ventpy/personnel_flow.hpp"
 #include "ventpy/dust_flow.hpp"
 #include "ventpy/thermal_flow.hpp"
@@ -106,10 +108,22 @@ struct VentilationInput {
     // Factor de seguridad adicional (>= 1.0; menor es un error)
     double safety_factor = 1.0;
 
-    /// Mina de carbón. Solo cambia el máximo en tajos con el Decreto 1886
-    /// (Art. 56 par. 2: 4,5 m/s); las demás reglas de carbón no están
-    /// implementadas y el resultado lo advierte.
+    /// Mina de carbón con una norma general: solo cambia el máximo en tajos
+    /// con el Decreto 1886 (Art. 56 par. 2: 4,5 m/s) y el resultado avisa qué
+    /// preset de carbón usar. Con un preset de carbón no hace falta.
     bool coal_mine = false;
+
+    /// Metano medido en la labor [% vol]. Con peru-coal, sobre 0,5 % la zona
+    /// es gaseada y el caudal por persona se dobla (Art. 259 a); con
+    /// colombia-coal y mexico-coal, sobre 1,0 %, y con chile-coal sobre 2 %, solo avisa.
+    std::optional<double> ch4_percent;
+    /// CO en el escape diésel [ppm]. Con colombia y colombia-coal fija el factor
+    /// por HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 si ≤ 800 ppm, 6 si
+    /// ≤ 1.200); el Art. 54 es del capítulo general y rige en toda mina
+    /// subterránea con maquinaria diésel.
+    std::optional<double> diesel_exhaust_co_ppm;
+    /// Vía de carbón para la velocidad mínima del Decreto 1886, Art. 56.
+    std::optional<CoalAirway> coal_airway;
 
     // Notas del ingeniero
     std::string notes;
@@ -155,6 +169,12 @@ public:
             throw std::invalid_argument(
                 "Domain error [VentPy]: parameter 'num_workers' must be >= 0.");
         }
+        if (input.ch4_percent)
+            validation::require_in_range(*input.ch4_percent, 0.0, 100.0,
+                                         "ch4_percent [% vol]");
+        if (input.diesel_exhaust_co_ppm)
+            validation::require_non_negative(*input.diesel_exhaust_co_ppm,
+                                             "diesel_exhaust_co_ppm [ppm]");
 
         VentilationDemandResult result;
         result.zone_type = input.zone_type;
@@ -191,9 +211,18 @@ public:
                 blasting_agents,
                 input.altitude_correction
             );
+            // DS 024-2016-EM, Art. 259 a): zona gaseada, el doble por persona.
+            if (gassy_peru_coal(input)) {
+                per_result.q_personnel *= 2.0;
+                per_result.flow_per_person_corrected *= 2.0;
+                per_result.regulation_ref =
+                    "DS 024-2016-EM, Art. 259 a) (gassy zone: twice the airflow "
+                    "per person of Art. 258 a)";
+            }
             result.q_personnel_m3min = per_result.q_personnel;
             result.personnel = per_result;
         }
+        add_coal_warnings(result, input);
 
         // === 3. Caudal por Equipos Diésel (Q_Eq) ===
         if (has_diesel) {
@@ -201,7 +230,7 @@ public:
                 input.diesel_fleet.value(),
                 atm,
                 input.simultaneity_factor,
-                config_,
+                diesel_config(input, result),
                 input.altitude_correction
             );
             result.q_diesel_m3min = diesel_result.q_diesel;
@@ -280,15 +309,16 @@ public:
         // === 4e. Minimum velocity x section (faces with a given section) ===
         // Only where the standard sets a minimum: NOM-023-STPS-2012 does so
         // where diesel machinery operates (numeral 8.4.4 b) and Decreto 1886
-        // only for coal mines, which are not implemented.
+        // only for coal airways (Art. 56, with coal_airway).
         if (input.zone_type != ZoneType::GeneralMine && input.face_area_m2 > 0.0 &&
             min_air_velocity_mpm(config_.standard(), has_diesel,
-                                 blasting_agents).has_value()) {
+                                 blasting_agents, input.coal_airway).has_value()) {
             constexpr double FP_TOL = 1e-9;
             // La demanda sale de la mínima de la norma; la de ingeniería por tipo de
             // labor queda solo como aviso de velocidad.
             result.q_velocity_m3min = safety_ceil(
-                *min_air_velocity_mpm(config_.standard(), has_diesel, blasting_agents) *
+                *min_air_velocity_mpm(config_.standard(), has_diesel, blasting_agents,
+                                      input.coal_airway) *
                 input.face_area_m2 - FP_TOL);
         }
 
@@ -299,7 +329,8 @@ public:
             result.q_blasting_m3min > 0.0 && !annex38 &&
             !input.blasting_params->empirical_dilution &&
             (config_.standard() == RegulatoryStandard::D1886_Colombia ||
-             config_.standard() == RegulatoryStandard::NOM023_Mexico);
+             config_.standard() == RegulatoryStandard::NOM023_Mexico ||
+             config_.standard() == RegulatoryStandard::NOM032_Mexico);
         if (blasting_info_only) {
             result.warnings.push_back(
                 "Q_Exp = " +
@@ -369,12 +400,13 @@ public:
                                           60.0 / input.face_area_m2;
 
             const double min_vel = get_min_velocity(
-                input.zone_type, config_.standard(), has_diesel, blasting_agents);
+                input.zone_type, config_.standard(), has_diesel, blasting_agents,
+                input.coal_airway);
             // El total de mina no lleva límites de velocidad. La tolerancia
             // evita que 144 / 60 / 12 = 0,19999… incumpla 0,20 m/s.
             const bool labor = input.zone_type != ZoneType::GeneralMine;
             const auto norm_min = min_air_velocity_mpm(
-                config_.standard(), has_diesel, blasting_agents);
+                config_.standard(), has_diesel, blasting_agents, input.coal_airway);
             // La bandera sigue a la norma; la mínima de ingeniería solo avisa.
             result.velocity_ok = !labor || !norm_min ||
                 result.velocity_at_face_mps >= *norm_min / 60.0 - 1e-9;
@@ -400,7 +432,8 @@ public:
             // Solo advierte: el caudal requerido no se recorta.
             const auto max_mpm = max_air_velocity_mpm(
                 config_.standard(),
-                input.coal_mine && input.zone_type == ZoneType::Stope);
+                (input.coal_mine || config_.coal()) &&
+                    input.zone_type == ZoneType::Stope);
             const double v_mpm = result.velocity_at_face_mps * 60.0;
             if (input.zone_type != ZoneType::GeneralMine && max_mpm &&
                 v_mpm > *max_mpm + 1e-9) {   // justo en el límite no es sobre el límite
@@ -415,20 +448,26 @@ public:
             }
         }
 
-        if (input.coal_mine) {
+        // Con preset de carbón las reglas de carbón ya rigen; con la norma general
+        // se avisa qué preset usar.
+        if (input.coal_mine && !config_.coal()) {
             result.warnings.push_back(
                 config_.standard() == RegulatoryStandard::D1886_Colombia
-                    ? "Coal mine: VentPy applies only the 4.5 m/s maximum in "
-                      "stopes (Decreto 1886 de 2015, Art. 56 par. 2); methane, "
-                      "coal minimums and other coal rules are not implemented"
+                    ? "Coal mine: only the 4.5 m/s maximum in stopes is applied "
+                      "(Decreto 1886 de 2015, Art. 56 par. 2); use the "
+                      "colombia-coal standard for the other coal rules"
                     : config_.standard() == RegulatoryStandard::NOM023_Mexico
                     ? "Coal mine: underground coal mines fall under "
-                      "NOM-032-STPS-2008 (numeral 8.1.10.1: 3 m3/min per worker "
-                      "and 6 m3/min per brake HP), which VentPy does not "
-                      "implement; this result uses the NOM-023-STPS-2012 factors"
-                    : "Coal mine: VentPy implements no coal-specific rule for "
-                      "this standard; methane and other coal rules are not "
-                      "implemented");
+                      "NOM-032-STPS-2008 (numeral 8.1.10.1: 3 m3/min per worker and "
+                      "6 m3/min per brake HP; NOM-023-STPS-2012 excludes them, "
+                      "numeral 2.2 b); this result uses the NOM-023 factors - use "
+                      "the mexico-coal standard"
+                    : config_.standard() == RegulatoryStandard::DS024_Peru
+                    ? "Coal mine: this result uses the general DS 024-2016-EM "
+                      "factors; use the peru-coal standard (Arts. 258 and 259)"
+                    : "Coal mine: DS 132, Título V (coal mines) sets no airflow of "
+                      "its own (Art. 266), but its methane rules (Arts. 274, 279 and "
+                      "285) apply only with the chile-coal standard");
         }
 
         // === 10. Generar advertencias adicionales ===
@@ -446,6 +485,86 @@ public:
 
 private:
     const RegulatoryConfig config_;
+
+    /// DS 024-2016-EM, Art. 259: con más de 0,5 % de metano la zona es gaseada.
+    [[nodiscard]] bool gassy_peru_coal(const VentilationInput& input) const {
+        return config_.coal() && config_.standard() == RegulatoryStandard::DS024_Peru &&
+               input.ch4_percent && *input.ch4_percent > 0.5;
+    }
+
+    /// Configuración del caudal diésel: con cualquier preset de Colombia el
+    /// factor por HP sale del CO del escape (Decreto 1886 de 2015, Art. 54
+    /// par. 2, del capítulo general: no es solo para carbón).
+    [[nodiscard]] RegulatoryConfig diesel_config(
+        const VentilationInput& input, VentilationDemandResult& result) const {
+        if (!(config_.standard() == RegulatoryStandard::D1886_Colombia &&
+              input.diesel_exhaust_co_ppm)) {
+            return config_;
+        }
+        const double co = *input.diesel_exhaust_co_ppm;
+        if (co <= 800.0) {
+            result.warnings.push_back(
+                "Q_Eq: 4 m3/min per HP (Decreto 1886 de 2015, Art. 54 par. 2 num. 2:"
+                " exhaust CO <= 0.08%)");
+            return config_.with_diesel_hp_factor(4.0);
+        }
+        if (co > 1200.0) {
+            result.warnings.push_back(
+                "Q_Eq: exhaust CO " + std::to_string(std::lround(co)) +
+                " ppm > 0.12%: Decreto 1886 de 2015, Art. 54 par. 2 fixes no factor"
+                " above 0.12% CO; 6 m3/min per HP applied (engineering criterion)");
+        }
+        return config_;
+    }
+
+    /// Avisos del metano y de los datos de carbón que la norma activa no usa.
+    void add_coal_warnings(VentilationDemandResult& result,
+                           const VentilationInput& input) const {
+        const bool colombia = config_.standard() == RegulatoryStandard::D1886_Colombia;
+        if (input.ch4_percent) {
+            const double ch4 = *input.ch4_percent;
+            std::ostringstream oss;
+            oss << ch4;
+            if (!config_.coal()) {
+                result.warnings.push_back(
+                    "ch4_percent is used only with a coal standard (peru-coal, "
+                    "chile-coal, colombia-coal, mexico-coal): ignored");
+            } else if (gassy_peru_coal(input)) {
+                result.warnings.push_back(
+                    "Gassy zone: methane " + oss.str() + "% > 0.5% - airflow per "
+                    "person doubled (DS 024-2016-EM, Art. 259 a); measure the "
+                    "methane of the return air every hour (Art. 259 b); if there is "
+                    "an explosion hazard, remove it at once (c) and evacuate the "
+                    "mine until conditions are normal (d)");
+            } else if (config_.standard() != RegulatoryStandard::DS024_Peru) {
+                // Límite del frente: 1,0 % en Colombia y México, 2 % en Chile (Art. 274).
+                const auto [limit, ref] = MethaneCalculator::limit(MethaneSite::Face, config_);
+                if (ch4 > limit) {
+                    std::ostringstream lim;
+                    lim << std::fixed << std::setprecision(1) << limit;
+                    result.warnings.push_back("Methane " + oss.str() + "% > " + lim.str() +
+                                              "% at the face (" + ref + ")");
+                }
+            }
+        }
+        if (input.diesel_exhaust_co_ppm && !colombia) {
+            result.warnings.push_back(
+                "diesel_exhaust_co_ppm sets the diesel factor only with "
+                "Decreto 1886 de 2015 (colombia, colombia-coal; Art. 54 par. 2): "
+                "ignored");
+        }
+        if (input.coal_airway && !colombia) {
+            result.warnings.push_back(
+                "coal_airway applies only under Decreto 1886 de 2015 (Art. 56): "
+                "ignored");
+        }
+        if (config_.coal() && colombia && !input.coal_airway &&
+            input.zone_type != ZoneType::GeneralMine) {
+            result.warnings.push_back(
+                "coal_airway not given: no minimum velocity of Decreto 1886 de "
+                "2015, Art. 56 is applied (give the coal airway of the working)");
+        }
+    }
 
     // Área promedio que se supone, con aviso, cuando un término del Anexo 38
     // la necesita (Q_Ex = A x V x N, Q_Te = Vm x A x N) y no se dio.

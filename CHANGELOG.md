@@ -4,6 +4,169 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [0.5.1] — 2026-12-27
+
+The values the four standards fix and 0.5.0 only named are now calculated or
+checked. The results of 0.5.0 under the general presets do not change: coal
+mines and compliance are new paths.
+
+### Added
+
+**Coal mines.** Four presets, also as standard names in every table and in
+the CLI (`--standard chile-coal|peru-coal|colombia-coal|mexico-coal`):
+
+- `RegulatoryConfig.chile_coal()`: DS 132, Título V. Airflow and velocities are
+  those of `chile()`, because Art. 266 applies the whole regulation to coal
+  mines. It adds the methane limits of Art. 274 (2 % at coal-winning faces,
+  0.75 % in the general return), 1.5 % before blasting (Art. 285) and the
+  bituminous coal dust of DS 594, Art. 66 (1.7 mg/m3 respirable, x Fj x Fa;
+  the table has no anthracite row, so `anthracite=True` is `not_regulated`).
+  Art. 274 fixes no value for a stope return: that site is `not_regulated`.
+  `ch4_percent` warns above the face limit of each standard (2 % in Chile).
+
+- `RegulatoryConfig.peru_coal()`: 4.5 m3/min per person up to 1500 m a.s.l.
+  (DS 024-2016-EM, Art. 258 a), raised by the percentages of the Art. 247 scale:
+  6.3 / 7.65 / 9.0 m3/min. A zone with `ch4_percent` above 0.5 % is gassy and
+  its airflow per person doubles (Art. 259 a), with a warning to measure the
+  methane of the return every hour (Art. 259 b), to remove an explosion hazard
+  at once (Art. 259 c) and to evacuate the mine until conditions are normal
+  (Art. 259 d).
+- `RegulatoryConfig.colombia_coal()`: with `diesel_exhaust_co_ppm` at or below
+  800 ppm the diesel factor is 4 m3/min per HP (Decreto 1886 de 2015, Art. 54
+  par. 2 num. 2), also under `colombia()`; above 1200 ppm the decree fixes no factor, 6 is used and a
+  warning says so. The new `coal_airway` (`CoalAirway`: `Trolley`, `Production`,
+  `AuxCoal`, `AuxUp`, `AuxDown`, `AuxRock`) sets the minimum velocity of
+  Art. 56, in the demand and in the coverage; without it a warning says no
+  Art. 56 minimum was applied. Stopes take the 4.5 m/s maximum of Art. 56
+  par. 2 without `coal_mine`.
+- `RegulatoryConfig.mexico_coal()`, with its own standard
+  `RegulatoryStandard.NOM032_Mexico` (NOM-032-STPS-2008), because NOM-023-STPS-2012
+  excludes coal mines (numeral 2.2 b). 3 m3/min per worker of the largest shift
+  and 6 m3/min per brake HP (8.1.10.1 a), no altitude scale, 0.5 to 8.0 m/s
+  (8.1.10.2). Its gas table is the one of NOM-010-STPS-2014, referenced by
+  NOM-032-STPS-2008 numeral 3, with a 50 ppm CO ceiling (8.1.12.13) and 19.5 %
+  minimum oxygen (8.1.11.3). Where NOM-032-STPS-2008 fixes no value the citation
+  says so; no value is taken from NOM-023-STPS-2012.
+- New `VentilationInput` fields, also table columns: `ch4_percent`,
+  `diesel_exhaust_co_ppm` and `coal_airway`. Under a standard that does not use
+  them they are ignored with a warning.
+- `chile-small-mining` is accepted as a standard name in the tables and the CLI.
+- `RegulatoryTopic` and `regulation_reference(topic, config)` are available in
+  Python.
+
+**Exposure limits by shift.** `shift_factor(standard, hours_day=8,
+hours_week=None, brief_scala=False)` returns a `ShiftFactor` (`factor`,
+`method`, `citation`, `notes`): Fj of DS 594, Art. 62 (Chile: above 8 h a day,
+or 0.90 for 8 h days over 45 h a week); Brief and Scala
+of Decreto 1886 de 2015, Art. 39 par. 2 (Colombia); NOM-010-STPS-2014, numeral
+10.4.1 (Mexico, 6 to 12 h a day and 30 to 60 h a week, a `ValueError` outside).
+DS 024-2016-EM asks for the correction and fixes no method: the factor is 1.0
+with a note, and `brief_scala=True` applies Brief and Scala as an engineering
+criterion. A factor above 1 would relax the limit and is never applied.
+`altitude_factor_chile(pressure_mmhg)` gives Fa = P/760 rounded to two
+decimals (DS 594, Art. 63).
+
+**Heat stress.** `heat_index(standard, wet_bulb_c, globe_c=None,
+dry_bulb_c=None, air_velocity_ms=None, solar=False)` and `heat_limit(standard,
+workload, work_fraction=1.0, index_c=None)`, with `Workload` and
+`workload_from_metabolic_chile(kcal_h)`: WBGT and the Tabla 1 of Guía N.º 2 of
+DS 024-2016-EM (Art. 104), with its limit value and action level (Peru); WBGT
+of DS 594, Art. 96 (Chile); WBGT of NOM-015-STPS-2001 (Mexico); effective
+temperature and permitted hours of Decreto 1886 de 2015, Arts. 217 and 218
+(Colombia).
+
+**Regulatory compliance.** `ComplianceCalculator` checks 13 topics and returns
+`ComplianceCheck` items with the measured value, the limit, the comparison,
+the `ComplianceStatus`, the margin, the citation and notes: `air_balance`,
+`survey_interval`, `main_fan_panel`, `reentry`, `diesel_exhaust`,
+`diesel_ambient`, `auxiliary_ventilation`, `dust`, `methane`,
+`methane_monitoring`, `gas_exposure`, `air_velocity` and `heat`. Where the standard fixes no value the status is `not_regulated`
+and the citation says so; an empty cell is `insufficient_data`, never a pass.
+
+- Each limit comes from the standard's own table: respirable coal dust
+  0.9 mg/m3, or 0.4 mg/m3 with `anthracite=True` (`peru-coal`, `mexico-coal`);
+  crystalline silica by `SilicaType` (`Quartz`, `Cristobalite`, `Tridymite`,
+  `Tripoli`); under `colombia-coal` and `mexico-coal` the methane limit is the
+  value at which work stops, so reaching it is `non_compliant` with margin 0
+  (also the 500 ppm CO of the Peruvian diesel exhaust);
+  NOM-032-STPS-2008 surveys every 7 days (8.1.11.1). Under `chile` the methane
+  check is `not_regulated` and points to `chile-coal`: DS 132 fixes methane
+  limits only for coal mines (Título V, Arts. 274 and 285). The
+  30 m duct distance of DS 132, Art. 141 applies to development drifts, not
+  to stopes. The Peruvian WBGT limit cites Art. 104 and Anexo 13 with
+  Guía N.º 2. In Chile an inhalable value is `not_regulated`: DS 594, Art. 66
+  fixes total dust and the respirable fraction. `anthracite` under `peru`,
+  `mexico` or `chile`, and `coal_airway` outside Colombia, leave a note naming
+  where they apply and do not change the verdict.
+- `gas_exposure` (`GasExposureMeasurement`): the 8-h average against the gas
+  table of each standard times its shift factor (Fj, Brief and Scala,
+  NOM-010 10.4.1; Peru 1.0 with a note), the STEL and the ceiling as printed,
+  the oxygen minimum and maximum, and the excursions of DS 594, Art. 60 in
+  Chile (up to 5 times the LPP, or the LPT if there is one; 4 a day; one an
+  hour). Peru, Colombia and Mexico allow 4 STEL exposures a day, 60 min
+  apart. Methane goes to the `methane` topic under a coal preset and where the
+  table is in % (the explosive limits of Chile and Colombia); in ppm under
+  `peru` or `mexico` (DS 024-2016-EM Anexo 15, NOM-010-STPS-2014) it is checked
+  as an exposure, with a note that 1 % = 10,000 ppm. The Chilean CO LPP stays at 44 ppm (DS 594,
+  Art. 66); the 40 ppm of DS 132, Art. 135 is the diesel stop threshold of
+  `diesel_ambient`.
+- `methane_monitoring` (`CoalCategory`: `I`, `II`, `III`): how often methane
+  is read. Decreto 1886 de 2015, Art. 60, by the category of Art. 58 (I at
+  shift start and before blasting; II also at least every 2 h; III
+  continuous, so an interval given there is `not_regulated`); DS 132, Art. 279, every 30 min; DS 024-2016-EM, Art. 259 b),
+  every hour in a gassy zone; NOM-032-STPS-2008, 8.2.13.2, at the start,
+  during and at the end of each shift. Outside coal mines it is
+  `not_regulated`.
+- `DustMeasurement.total_mgm3`: total dust in Chile, DS 594, Art. 66,
+  8 mg/m3 x Fj x Fa.
+- `tables.compliance_table(rows, standard="peru", as_of=None)`: one row per
+  measurement in, one row per check out (`id`, `topic`, `check`, `measured`,
+  `limit`, `unit`, `comparison`, `status`, `margin`, `citation`, `notes`). A
+  cell of another topic is a row error. Survey months are counted by calendar
+  from `last_survey` (MM/DD/YYYY) to `as_of`.
+- `ventpy compliance <table> [--standard ...] [--as-of MM/DD/YYYY] [--out FILE]`
+  prints the checks and a summary; the exit code is 2 when a check is
+  `non_compliant`.
+- `visualization.plot_compliance`: the margin of each check as a bar, green if
+  compliant and red if not; checks with no limit or no data are labelled at
+  zero. A strict limit reached reads "0 %" in red. The axis stops at
+  +/-200 %; a longer bar is cut at the edge and its label keeps the true value.
+- `examples/11-compliance` checks a synthetic mine against Peru, Chile and
+  `colombia-coal`, and `examples/06-charts` draws the compliance chart (28
+  charts).
+
+- The ten examples have their README in Spanish too (`README.es.md`), with a
+  language selector at the top of each one.
+
+### Changed
+
+- `RegulatoryStandard` has a fifth member, `NOM032_Mexico`, and
+  `RegulatoryConfig.for_standard(RegulatoryStandard.NOM032_Mexico)` returns
+  `mexico_coal()`. C++ code with a `switch` over the enum needs the new case.
+- `coal_mine = True` under a general preset (Peru, Chile, Colombia or Mexico)
+  keeps its result and its warning now names the coal standard to use
+  (`chile-coal`, `peru-coal`, `colombia-coal` or `mexico-coal`) instead of saying the coal
+  rules are not implemented.
+- The heat stress referral of the thermal demand (`RegulatoryTopic.ThermalStressReferral`)
+  now names `heat_index` and `heat_limit`, and under DS 024-2016-EM also
+  Guía N.º 2. Only the citation text changes; no airflow changes. This closes
+  the Peruvian thermal floor above 29 C: the standard is silent and the floor
+  stays as an engineering criterion, as in 0.5.0.
+
+### Fixed
+
+- `FanCalculator.operating_point`: without an operating point (the system curve
+  does not cross the fan curve) `stall_ok` is now `False` for every curve. A
+  monotonically decreasing curve gave `True` with Q = 0, while a curve with a peak
+  gave `False`; the CSV of `ventpy fan --out` carried the same value.
+- `ventpy fan`: when the system curve does not cross the fan curve there is no
+  operating point, and the `STALL MARGIN` line now says `no verdict (no operating
+  point)` instead of `OK` with a 0.0 % margin. The exit code was already 2.
+- Tables with `;`: a value such as `0.025` (a point where the comma is the
+  decimal mark) is now a row error that says so; it was read as 25.
+- `tables.*` read the standard name in any case and with spaces around it
+  (`"Peru"`, `" PERU "`), as the CLI already did.
+
 ## [0.5.0] — 2026-12-26
 
 From this version the changelog is written in English, like the rest of the

@@ -454,8 +454,9 @@ private:
         r.pressure_peak_pa = curve.points[peak].pressure_pa * r.density_factor;
 
         if (peak == 0) {
-            // Curva monótona decreciente: sin zona inestable en catálogo
-            r.stall_ok = true;
+            // Curva monótona decreciente: sin zona inestable en catálogo, pero
+            // sin punto de operación no hay veredicto
+            r.stall_ok = r.converged;
             if (r.converged) {
                 r.stall_margin_actual =
                     (r.q_m3min - r.q_peak_m3min) / r.q_peak_m3min;

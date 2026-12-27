@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "ventpy"
-version = "0.5.0"
+version = "0.5.1"
 description = "High-performance mine ventilation library: airflow demand, coverage, network solving and fan selection (Peru DS 024, Chile DS 132, Colombia Decreto 1886, Mexico NOM-023-STPS)"
 readme = "README.md"
 license = "MIT"

@@ -35,6 +35,7 @@ _ALL_EXAMPLES = [
     pytest.param("09-tables"),
     pytest.param("10-fan-design", marks=pytest.mark.skipif(
         importlib.util.find_spec("matplotlib") is None, reason="matplotlib not installed")),
+    "11-compliance",
 ]
 
 
@@ -47,8 +48,8 @@ def test_run_py_exits_0(example, tmp_path):
     run_py = EXAMPLES_DIR / example / "run.py"
     assert run_py.is_file(), f"missing {run_py}"
 
-    # 06 and 10 take their output folder as an argument: keep the figures out of the repo.
-    args = [str(tmp_path)] if example in ("06-charts", "10-fan-design") else []
+    # 06, 10 and 11 take their output folder as an argument: keep the figures out of the repo.
+    args = [str(tmp_path)] if example in ("06-charts", "10-fan-design", "11-compliance") else []
     result = subprocess.run(
         [sys.executable, str(run_py), *args],
         capture_output=True, text=True, cwd=str(run_py.parent),

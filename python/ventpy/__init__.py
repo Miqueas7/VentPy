@@ -47,6 +47,8 @@ from ventpy._ventpy_core import (
     # Enums
     ZoneType,
     RegulatoryStandard,
+    RegulatoryTopic,
+    CoalAirway,
     ActivityLevel,
     ExplosiveType,
     DuctType,
@@ -164,6 +166,7 @@ from ventpy._ventpy_core import (
     # LMP (limites maximos permisibles) por norma
     gas_limits,
     lmp_for,
+    regulation_reference,
     dilution_target_ppm,
 
     # Utility functions
@@ -180,7 +183,31 @@ from ventpy._ventpy_core import (
 
     # Constants submodule
     constants,
+
+    # Exposure limits by shift and heat stress
+    ShiftFactor,
+    Workload,
+    HeatIndexResult,
+    HeatLimitResult,
+
+    # Regulatory compliance
+    ComplianceStatus,
+    ComplianceCheck,
+    ComplianceCalculator,
+    SurveyKind,
+    Initiation,
+    ExhaustMeasurement,
+    AmbientDieselMeasurement,
+    WorkingKind,
+    AuxVentilationInput,
+    DustMeasurement,
+    GasExposureMeasurement,
+    SilicaType,
+    CoalCategory,
+    HeatInput,
 )
+from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
+                           heat_limit, workload_from_metabolic_chile)
 
 # Submodules loaded on first use (visualization needs matplotlib)
 def __getattr__(name):
@@ -190,7 +217,7 @@ def __getattr__(name):
     raise AttributeError(f"module 'ventpy' has no attribute '{name}'")
 
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 __all__ = [
     # Version
@@ -199,6 +226,8 @@ __all__ = [
     # Enums
     "ZoneType",
     "RegulatoryStandard",
+    "RegulatoryTopic",
+    "CoalAirway",
     "ActivityLevel",
     "ExplosiveType",
     "DuctType",
@@ -316,6 +345,30 @@ __all__ = [
     # LMP (limites maximos permisibles) por norma
     "gas_limits",
     "lmp_for",
+    "regulation_reference",
+    "ShiftFactor",
+    "shift_factor",
+    "altitude_factor_chile",
+    "Workload",
+    "HeatIndexResult",
+    "HeatLimitResult",
+    "heat_index",
+    "heat_limit",
+    "workload_from_metabolic_chile",
+    "ComplianceStatus",
+    "ComplianceCheck",
+    "ComplianceCalculator",
+    "SurveyKind",
+    "Initiation",
+    "ExhaustMeasurement",
+    "AmbientDieselMeasurement",
+    "WorkingKind",
+    "AuxVentilationInput",
+    "DustMeasurement",
+    "GasExposureMeasurement",
+    "SilicaType",
+    "CoalCategory",
+    "HeatInput",
     "dilution_target_ppm",
 
     # Utility functions

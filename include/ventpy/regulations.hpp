@@ -222,6 +222,84 @@ public:
         return c;
     }
 
+    /**
+     * @brief Preset peruano para minas de carbón — DS 024-2016-EM, Art. 258.
+     *
+     * Art. 258 a): 4,5 m³/min por persona hasta 1.500 msnm, «aumentada de
+     * acuerdo con la escala del Art. 247». La escala se aplica en porcentaje
+     * (+40 %, +70 % y +100 %): 6,3 / 7,65 / 9,0 m³/min. Una zona con metano
+     * sobre 0,5 % es gaseada y su caudal por persona se dobla (Art. 259 a);
+     * ese doble lo aplica la demanda con `ch4_percent`.
+     */
+    [[nodiscard]] static RegulatoryConfig peru_coal() {
+        RegulatoryConfig c = peru();
+        c.min_flow_per_person_ = 4.5;   // Art. 258 a)
+        c.flow_above_t1_ = 6.3;         // 4,5 × 1,40 (Art. 247, +40 %)
+        c.flow_above_t2_ = 7.65;        // 4,5 × 1,70 (Art. 247, +70 %)
+        c.flow_above_t3_ = 9.0;         // 4,5 × 2,00 (Art. 247, +100 %)
+        c.coal_ = true;
+        return c;
+    }
+
+    /**
+     * @brief Preset colombiano para minas de carbón — Decreto 1886 de 2015.
+     *
+     * Los caudales por persona y por HP del Art. 54 rigen para todo mineral;
+     * el carbón añade las velocidades del Art. 56, el metano del Art. 53 y el
+     * factor diésel según el CO del exosto (Art. 54 par. 2), que aplica la
+     * demanda.
+     */
+    [[nodiscard]] static RegulatoryConfig colombia_coal() {
+        RegulatoryConfig c = colombia();
+        c.coal_ = true;
+        return c;
+    }
+
+    /**
+     * @brief Preset chileno para minas de carbón — DS 132, Título V
+     *        («Explotación minería del carbón», Arts. 266 a 311).
+     *
+     * El Título V no fija caudal por persona, caudal por HP ni velocidades
+     * propios: el Art. 266 aplica a las minas de carbón el resto del
+     * reglamento, así que los valores son los de `chile()` (Arts. 132 y 138).
+     * Lo que agrega el carbón son el metano por sitio (Art. 274), su lectura
+     * cada 30 min (Art. 279) y antes de tronar (Art. 285); el polvo de carbón
+     * sale del DS 594, Art. 66.
+     */
+    [[nodiscard]] static RegulatoryConfig chile_coal() {
+        RegulatoryConfig c = chile();
+        c.coal_ = true;
+        return c;
+    }
+
+    /**
+     * @brief Preset mexicano para minas de carbón — NOM-032-STPS-2008.
+     *
+     * Numeral 8.1.10.1 a): 3 m³/min por trabajador del turno más numeroso y
+     * 6 m³/min por HP al freno de equipo diésel; la norma no escala por
+     * altitud. Dilución, volumen de gases y fugas: la norma no los fija
+     * (criterio de ingeniería). Nunca hereda valores de la NOM-023, que
+     * exceptúa las minas de carbón (numeral 2.2 b).
+     */
+    [[nodiscard]] static RegulatoryConfig mexico_coal() {
+        RegulatoryConfig c{
+            RegulatoryStandard::NOM032_Mexico,
+            /* min_flow_per_person_m3min */    3.0,    // 8.1.10.1 a)
+            /* altitude_threshold_1_masl */    1500.0, // sin efecto
+            /* flow_per_person_above_t1 */     3.0,
+            /* altitude_threshold_2_masl */    3000.0, // sin efecto
+            /* flow_per_person_above_t2 */     3.0,
+            /* altitude_threshold_3_masl */    4000.0, // sin efecto
+            /* flow_per_person_above_t3 */     3.0,
+            /* diesel_hp_factor_m3min */       6.0,    // 8.1.10.1 a), HP al freno
+            /* max_dilution_time_min */        30.0,   // no regulado por la norma
+            /* default_gas_volume_per_kg_m3 */ 0.04,   // no regulado por la norma
+            /* default_leakage_factor */       0.15    // no regulado por la norma
+        };
+        c.coal_ = true;
+        return c;
+    }
+
     /// Construye el preset oficial de la norma indicada.
     /// @throws std::invalid_argument si la norma no tiene preset implementado.
     [[nodiscard]] static RegulatoryConfig for_standard(RegulatoryStandard standard) {
@@ -230,6 +308,7 @@ public:
             case RegulatoryStandard::DS132_Chile:    return chile();
             case RegulatoryStandard::D1886_Colombia: return colombia();
             case RegulatoryStandard::NOM023_Mexico:  return mexico();
+            case RegulatoryStandard::NOM032_Mexico:  return mexico_coal();
         }
         throw std::invalid_argument(
             "[VentPy] for_standard: unsupported regulatory standard");
@@ -269,6 +348,18 @@ public:
     /// `chile_small_mining()`.
     [[nodiscard]] bool small_mining() const noexcept { return small_mining_; }
 
+    /// Preset de mina de carbón (`peru_coal`, `chile_coal`, `colombia_coal`, `mexico_coal`).
+    [[nodiscard]] bool coal() const noexcept { return coal_; }
+
+    /// Copia con otro factor por HP (el Decreto 1886, Art. 54 par. 2, lo fija
+    /// según el CO del escape).
+    [[nodiscard]] RegulatoryConfig with_diesel_hp_factor(double factor) const {
+        RegulatoryConfig c = *this;
+        c.diesel_hp_factor_ = factor;
+        c.validate();
+        return c;
+    }
+
     /// Tope configurado del tiempo de dilución tras la voladura [min]. Ninguna
     /// de las normas implementadas fija este tiempo: es criterio de ingeniería.
     [[nodiscard]] double max_dilution_time() const noexcept { return max_dilution_time_; }
@@ -293,6 +384,8 @@ public:
                 return "Decreto 1886 de 2015 (Colombia)";
             case RegulatoryStandard::NOM023_Mexico:
                 return "NOM-023-STPS-2012 (Mexico)";
+            case RegulatoryStandard::NOM032_Mexico:
+                return "NOM-032-STPS-2008 (Mexico, coal mines)";
             default:
                 return "Unknown Standard";
         }
@@ -312,6 +405,7 @@ private:
     double default_gas_volume_;
     double default_leakage_factor_;
     bool small_mining_ = false;
+    bool coal_ = false;
 
     /**
      * @brief Validación de dominio en construcción.
@@ -367,6 +461,91 @@ enum class RegulatoryTopic {
 };
 
 /**
+ * @brief Citas de la NOM-032-STPS-2008 (minas subterráneas de carbón, México).
+ *
+ * Texto del DOF del 23-dic-2008, vigente. Donde la norma calla, la cita lo
+ * declara; nunca remite a la NOM-023-STPS-2012, que exceptúa el carbón. La
+ * NOM-010 y la NOM-015 rigen por las referencias de la NOM-032 (numeral 3 y
+ * numeral 5.32).
+ */
+[[nodiscard]] inline std::string nom032_reference(RegulatoryTopic topic) {
+    switch (topic) {
+        case RegulatoryTopic::PersonnelFlow:
+            return "NOM-032-STPS-2008, numeral 8.1.10.1 a) (3 m3/min per worker "
+                   "of the most numerous shift)";
+        case RegulatoryTopic::PersonnelAltitudeScale:
+            return "";
+        case RegulatoryTopic::DieselHpFactor:
+            return "NOM-032-STPS-2008, numeral 8.1.10.1 a) (6 m3/min per brake HP "
+                   "of diesel equipment)";
+        case RegulatoryTopic::BlastingDilution:
+            return "NOM-032-STPS-2008, numeral 7.10 s) (inspection after 30 min "
+                   "from the blast); the standard sets neither a dilution time nor "
+                   "a gas volume per kg of explosive - engineering criterion";
+        case RegulatoryTopic::BlastingDilutionTimeLimit:
+            return "configured maximum, engineering criterion: NOM-032-STPS-2008 "
+                   "sets no dilution time";
+        case RegulatoryTopic::DustRespirableLimit:
+            return "NOM-032-STPS-2008 sets no dust limit of its own; "
+                   "NOM-010-STPS-2014 (referenced in its numeral 3), Tabla I.1, "
+                   "row 609: unspecified particles, 3 mg/m3 respirable fraction; "
+                   "for coal dust rows 143 and 144 give 0.4 (anthracite) and 0.9 "
+                   "(bituminous or lignite) mg/m3 respirable - the target "
+                   "concentration is the user's engineering criterion";
+        case RegulatoryTopic::DustLimitBasis:
+            return "VLE-PPT for unspecified particles, respirable fraction "
+                   "(NOM-010-STPS-2014, Tabla I.1, row 609; NOM-032-STPS-2008 sets "
+                   "no dust limit of its own)";
+        case RegulatoryTopic::DustSilicaReferral:
+            return "NOM-010-STPS-2014, Tabla I.1, row 668 (respirable crystalline "
+                   "silica: 0.025 mg/m3; NOM-032-STPS-2008 sets no limit of its own)";
+        case RegulatoryTopic::ThermalBalance:
+            return "NOM-032-STPS-2008: sensible heat balance (engineering "
+                   "criterion; load = equipment + oxidation, autocompression "
+                   "reduces the available DT); numeral 8.1.10.6 keeps the mine "
+                   "between 10 and 37 C and numeral 5.32 refers to "
+                   "NOM-015-STPS-2001 (WBGT index)";
+        case RegulatoryTopic::ThermalWithVelocityFloor:
+            return "NOM-032-STPS-2008: velocity floor of 30 m/min with dry-bulb "
+                   "temperature 24-29 C applied as an engineering criterion "
+                   "(numeral 8.1.10.6 keeps the mine between 10 and 37 C and sets "
+                   "no thermal velocity floor), combined with a sensible heat "
+                   "balance";
+        case RegulatoryTopic::ThermalInfeasibleWithFloor:
+            return "NOM-032-STPS-2008: velocity floor of 30 m/min with dry-bulb "
+                   "temperature 24-29 C applied as an engineering criterion "
+                   "(numeral 8.1.10.6 sets no thermal velocity floor) - sensible "
+                   "heat balance INFEASIBLE due to autocompression; additional "
+                   "mechanical refrigeration is required to reach the thermal "
+                   "target";
+        case RegulatoryTopic::ThermalInfeasibleNoFloor:
+            return "NOM-032-STPS-2008: engineering criterion - design target not "
+                   "reachable by ventilation (autocompression uses up the "
+                   "available DT)";
+        case RegulatoryTopic::ThermalStressReferral:
+            return "NOM-032-STPS-2008, numeral 5.32 -> NOM-015-STPS-2001, "
+                   "wet-bulb globe temperature (WBGT) index (evaluate with "
+                   "heat_index and heat_limit)";
+        case RegulatoryTopic::AirVelocityLimits:
+            return "NOM-032-STPS-2008, numeral 8.1.10.2 (minimum 0.5 m/s = 30 "
+                   "m/min and maximum 8.0 m/s = 480 m/min, except in vertical "
+                   "shafts and places without personnel traffic)";
+        case RegulatoryTopic::CoverageZone:
+            return "NOM-032-STPS-2008: coverage of the airflow demand per working "
+                   "- engineering criterion; the standard sets the minimum airflow"
+                   " (numeral 8.1.10.1) and the measurements on the ventilation "
+                   "plan (numeral 8.1.11.8), and no coverage evaluation regime";
+        case RegulatoryTopic::CoverageMine:
+            return "NOM-032-STPS-2008: mine coverage balance - engineering "
+                   "criterion; the standard sets the minimum airflow (numeral "
+                   "8.1.10.1) and the measurements on the ventilation plan "
+                   "(numeral 8.1.11.8), and no comprehensive coverage evaluation";
+    }
+    throw std::invalid_argument(
+        "[VentPy] nom032_reference: unsupported topic");
+}
+
+/**
  * @brief Referencia normativa de un concepto bajo la norma indicada.
  *
  * Perú (DS 024-2016-EM / DS 023-2017-EM) y Chile (DS 132, Reglamento de
@@ -398,10 +577,12 @@ enum class RegulatoryTopic {
             case RegulatoryStandard::DS132_Chile:    return chile;
             case RegulatoryStandard::D1886_Colombia: return colombia;
             case RegulatoryStandard::NOM023_Mexico:  return mexico;
+            case RegulatoryStandard::NOM032_Mexico:  break;   // nom032_reference
         }
         throw std::invalid_argument(
             "[VentPy] regulation_reference: standard with no references defined");
     };
+    if (standard == RegulatoryStandard::NOM032_Mexico) return nom032_reference(topic);
 
     switch (topic) {
         case RegulatoryTopic::PersonnelFlow:
@@ -580,11 +761,16 @@ enum class RegulatoryTopic {
 
         case RegulatoryTopic::ThermalStressReferral:
             return cita(
-                "DS 024-2016-EM, Art. 104 + Anexo 13",
-                "DS 132, Art. 143 -> DS 594, Arts. 96 to 98 (WBGT index)",
+                "DS 024-2016-EM, Art. 104 + Anexo 13 and Guía N.º 2 (WBGT limit "
+                  "value and action level; evaluate with heat_index and "
+                  "heat_limit)",
+                "DS 132, Art. 143 -> DS 594, Arts. 96 to 98 (WBGT index; evaluate "
+                  "with heat_index and heat_limit)",
                 "Decreto 1886 de 2015, Arts. 217 and 218: effective temperature"
-                  " and permitted exposure times",
-                "NOM-015-STPS-2001, wet-bulb globe temperature (WBGT) index");
+                  " and permitted exposure times (evaluate with heat_index and "
+                  "heat_limit)",
+                "NOM-015-STPS-2001, wet-bulb globe temperature (WBGT) index "
+                  "(evaluate with heat_index and heat_limit)");
 
         case RegulatoryTopic::AirVelocityLimits:
             return cita(
@@ -646,6 +832,29 @@ enum class RegulatoryTopic {
         return "DS 132, Art. 627 (Título XV, operations of up to 5000 t/month: "
                "3 m3/min per person and per HP)";
     }
+    // Pequeña minería: el Título XV fija la velocidad en el mismo Art. 627
+    // (los valores son los del Art. 138 inc. 3).
+    if (config.small_mining() && topic == RegulatoryTopic::AirVelocityLimits) {
+        return "DS 132, Art. 627 (Título XV, operations of up to 5000 t/month: "
+               "average velocity between 15 and 150 m/min)";
+    }
+    if (config.coal() && config.standard() == RegulatoryStandard::DS024_Peru) {
+        if (topic == RegulatoryTopic::PersonnelFlow)
+            return "DS 024-2016-EM, Art. 258 a) (coal mines: 4.5 m3/min per "
+                   "person up to 1500 m a.s.l.; doubled in gassy zones, Art. 259 a)";
+        if (topic == RegulatoryTopic::PersonnelAltitudeScale)
+            return "DS 024-2016-EM, Art. 258 a) with the Art. 247 scale applied "
+                   "as percentages (+40%, +70%, +100%)";
+    }
+    // DS 132, Título V: sin valores propios; el Art. 266 remite al resto del reglamento.
+    if (config.coal() && config.standard() == RegulatoryStandard::DS132_Chile) {
+        const char* coal = "; applies to coal mines through Art. 266: Título V sets no "
+                           "value of its own";
+        if (topic == RegulatoryTopic::PersonnelFlow ||
+            topic == RegulatoryTopic::DieselHpFactor ||
+            topic == RegulatoryTopic::AirVelocityLimits)
+            return regulation_reference(topic, config.standard()) + coal;
+    }
     return regulation_reference(topic, config.standard());
 }
 
@@ -670,6 +879,7 @@ enum class RegulatoryTopic {
             return cristobalite_or_tridymite ? 0.04 : 0.08;
         case RegulatoryStandard::D1886_Colombia: return std::nullopt;
         case RegulatoryStandard::NOM023_Mexico:  return 0.025;
+        case RegulatoryStandard::NOM032_Mexico:  return 0.025;   // NOM-010, fila 668
     }
     return std::nullopt;
 }
@@ -693,6 +903,7 @@ enum class RegulatoryTopic {
         case RegulatoryStandard::DS132_Chile:    return 150.0;
         case RegulatoryStandard::D1886_Colombia: return coal_stope ? 270.0 : 360.0;
         case RegulatoryStandard::NOM023_Mexico:  return std::nullopt;
+        case RegulatoryStandard::NOM032_Mexico:  return 480.0;   // 8.1.10.2: 8,0 m/s
     }
     return std::nullopt;
 }
@@ -711,14 +922,30 @@ enum class RegulatoryTopic {
  * - México: 15,24 m/min donde opere maquinaria diésel (NOM-023-STPS-2012,
  *   numeral 8.4.4 b); vacío sin diésel.
  *
+ * - Colombia con `coal_airway`: la del Art. 56 para esa vía (1,0; 0,5; 0,3;
+ *   0,5; 0,2 y 0,2 m/s).
+ * - México carbón: 30 m/min (NOM-032-STPS-2008, numeral 8.1.10.2).
+ *
  * @param diesel           Opera maquinaria diésel en la labor.
  * @param blasting_agents  Se emplea ANFO u otros agentes de voladura.
+ * @param coal_airway      Vía de carbón (solo la usa el Decreto 1886).
  */
 [[nodiscard]] inline std::optional<double> min_air_velocity_mpm(
     RegulatoryStandard standard,
     bool diesel = false,
-    bool blasting_agents = false
+    bool blasting_agents = false,
+    std::optional<CoalAirway> coal_airway = std::nullopt
 ) noexcept {
+    if (standard == RegulatoryStandard::D1886_Colombia && coal_airway) {
+        switch (*coal_airway) {   // Art. 56, m/s × 60
+            case CoalAirway::Trolley:    return 60.0;
+            case CoalAirway::Production: return 30.0;
+            case CoalAirway::AuxCoal:    return 18.0;
+            case CoalAirway::AuxUp:      return 30.0;
+            case CoalAirway::AuxDown:    return 12.0;
+            case CoalAirway::AuxRock:    return 12.0;
+        }
+    }
     switch (standard) {
         case RegulatoryStandard::DS024_Peru:
             return blasting_agents ? 25.0 : 20.0;
@@ -726,6 +953,7 @@ enum class RegulatoryTopic {
         case RegulatoryStandard::D1886_Colombia: return std::nullopt;
         case RegulatoryStandard::NOM023_Mexico:
             return diesel ? std::optional<double>{15.24} : std::nullopt;
+        case RegulatoryStandard::NOM032_Mexico:  return 30.0;    // 8.1.10.2: 0,5 m/s
     }
     return std::nullopt;
 }
@@ -795,7 +1023,8 @@ enum class RegulatoryTopic {
     ZoneType zone,
     RegulatoryStandard standard = RegulatoryStandard::DS024_Peru,
     bool diesel = false,
-    bool blasting_agents = false
+    bool blasting_agents = false,
+    std::optional<CoalAirway> coal_airway = std::nullopt
 ) noexcept {
     double engineering = constants::MIN_VELOCITY_DEVELOPMENT_MPS;
     switch (zone) {
@@ -805,7 +1034,8 @@ enum class RegulatoryTopic {
         case ZoneType::Ramp:  engineering = constants::MIN_VELOCITY_RAMP_MPS; break;
         case ZoneType::Stope: engineering = constants::MIN_VELOCITY_STOPE_MPS; break;
     }
-    const auto normative = min_air_velocity_mpm(standard, diesel, blasting_agents);
+    const auto normative = min_air_velocity_mpm(standard, diesel, blasting_agents,
+                                                coal_airway);
     return normative ? std::max(engineering, *normative / 60.0) : engineering;
 }
 

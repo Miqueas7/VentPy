@@ -4,8 +4,8 @@
 
 ## What it does
 
-Builds the 27 charts of `ventpy.visualization` with the cases of examples 1 to
-5, 9 and 10 (face with 15 workers at 4200 m a.s.l., coverage survey, network with
+Builds the 28 charts of `ventpy.visualization` with the cases of examples 1 to
+5, 9, 10 and 11 (face with 15 workers at 4200 m a.s.l., coverage survey, network with
 the AX-001 fan, duct selection and fan design) and other synthetic ones (blast of 100 kg, dust
 with 5 % silica, hot working at a depth of 400 m). Each figure is 16 cm wide,
 the usable width of an A4 page in Word.
@@ -51,6 +51,7 @@ point of example 4 (2797 m³/min) and the diameter of example 5 (1.22 m).
 | 25 | `plot_methane_by_year` | Airflow to dilute the methane by year and zone, against the supplied airflow |
 | 26 | `plot_energy_by_year` | Ventilation energy by year, stacked by fan, with the total with a VFD where it applies |
 | 27 | `plot_gas_forecast` | Short-term forecast of gas readings, in % of the limit, with its prediction band (not an alarm system) |
+| 28 | `plot_compliance` | Margin of each regulatory check against its limit, with the checks not regulated or without data |
 
 ![Ventilation network](img/18_network.png)
 ![Fan operating point](img/15_fan.png)

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(ventpy
-    VERSION 0.5.0
+    VERSION 0.5.1
     DESCRIPTION "High-performance mine ventilation calculation library"
     LANGUAGES CXX
 )
@@ -98,6 +98,10 @@ if(VENTPY_BUILD_TESTS)
         tests/cpp/test_thermal_flow.cpp
         tests/cpp/test_governor.cpp
         tests/cpp/test_regulations.cpp
+        tests/cpp/test_coal.cpp
+        tests/cpp/test_exposure.cpp
+        tests/cpp/test_heat_stress.cpp
+        tests/cpp/test_compliance.cpp
         tests/cpp/test_citations.cpp
         tests/cpp/test_gas_limits.cpp
         tests/cpp/test_coverage.cpp

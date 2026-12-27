@@ -27,6 +27,9 @@
 #include "ventpy/fan.hpp"
 #include "ventpy/trend.hpp"
 #include "ventpy/methane.hpp"
+#include "ventpy/exposure.hpp"
+#include "ventpy/heat_stress.hpp"
+#include "ventpy/compliance.hpp"
 #include "ventpy/energy.hpp"
 #include "ventpy/gas_forecast.hpp"
 
@@ -58,7 +61,28 @@ NB_MODULE(_ventpy_core, m) {
         .value("D1886_Colombia", RegulatoryStandard::D1886_Colombia,
                "Decreto 1886 de 2015, amended by Decreto 944 de 2022 (Colombia)")
         .value("NOM023_Mexico", RegulatoryStandard::NOM023_Mexico,
-               "NOM-023-STPS-2012; gases per NOM-010-STPS-2014 (Mexico)");
+               "NOM-023-STPS-2012; gases per NOM-010-STPS-2014 (Mexico)")
+        .value("NOM032_Mexico", RegulatoryStandard::NOM032_Mexico,
+               "NOM-032-STPS-2008, underground coal mines (Mexico)");
+
+    nb::enum_<RegulatoryTopic>(m, "RegulatoryTopic",
+        "Ventilation topic whose legal basis depends on the active standard.")
+        .value("PersonnelFlow", RegulatoryTopic::PersonnelFlow)
+        .value("PersonnelAltitudeScale", RegulatoryTopic::PersonnelAltitudeScale)
+        .value("DieselHpFactor", RegulatoryTopic::DieselHpFactor)
+        .value("BlastingDilution", RegulatoryTopic::BlastingDilution)
+        .value("BlastingDilutionTimeLimit", RegulatoryTopic::BlastingDilutionTimeLimit)
+        .value("DustRespirableLimit", RegulatoryTopic::DustRespirableLimit)
+        .value("DustLimitBasis", RegulatoryTopic::DustLimitBasis)
+        .value("DustSilicaReferral", RegulatoryTopic::DustSilicaReferral)
+        .value("ThermalBalance", RegulatoryTopic::ThermalBalance)
+        .value("ThermalWithVelocityFloor", RegulatoryTopic::ThermalWithVelocityFloor)
+        .value("ThermalInfeasibleWithFloor", RegulatoryTopic::ThermalInfeasibleWithFloor)
+        .value("ThermalInfeasibleNoFloor", RegulatoryTopic::ThermalInfeasibleNoFloor)
+        .value("ThermalStressReferral", RegulatoryTopic::ThermalStressReferral)
+        .value("AirVelocityLimits", RegulatoryTopic::AirVelocityLimits)
+        .value("CoverageZone", RegulatoryTopic::CoverageZone)
+        .value("CoverageMine", RegulatoryTopic::CoverageMine);
 
     nb::enum_<GasType>(m, "GasType",
         "Gases regulated underground.")
@@ -534,6 +558,15 @@ NB_MODULE(_ventpy_core, m) {
                 "Regulatory reference of the band")
         .def_ro("warnings", &ThermalProjection::warnings, "Calculation warnings");
 
+    nb::enum_<CoalAirway>(m, "CoalAirway",
+        "Coal mine airway by its minimum velocity (Decreto 1886 de 2015, Art. 56).")
+        .value("Trolley", CoalAirway::Trolley, "Main ventilation, trolley airways: 1.0 m/s")
+        .value("Production", CoalAirway::Production, "Main ventilation, production faces: 0.5 m/s")
+        .value("AuxCoal", CoalAirway::AuxCoal, "Auxiliary, airways in coal: 0.3 m/s")
+        .value("AuxUp", CoalAirway::AuxUp, "Auxiliary, advance upward: 0.5 m/s")
+        .value("AuxDown", CoalAirway::AuxDown, "Auxiliary, advance downward: 0.2 m/s")
+        .value("AuxRock", CoalAirway::AuxRock, "Auxiliary, airways in rock: 0.2 m/s");
+
     nb::enum_<MethaneSite>(m, "MethaneSite",
         "Site of a coal mine where methane is limited.")
         .value("Face", MethaneSite::Face, "Production or advance face")
@@ -749,6 +782,250 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("regulation_ref", &GasLimit::regulation_ref,
                 "Exact regulatory citation");
 
+    m.def("regulation_reference",
+          nb::overload_cast<RegulatoryTopic, const RegulatoryConfig&>(&regulation_reference),
+          nb::arg("topic"), nb::arg("config"),
+          "Regulatory citation of a topic under the given configuration.");
+
+    nb::class_<ShiftFactor>(m, "ShiftFactor",
+        "Factor that corrects an 8 h TWA limit for the real shift.")
+        .def_ro("factor", &ShiftFactor::factor, "Multiplies the TWA limit (<= 1)")
+        .def_ro("method", &ShiftFactor::method,
+                "chile_fj, brief_scala_daily, brief_scala_weekly or none")
+        .def_ro("citation", &ShiftFactor::citation, "Regulatory citation")
+        .def_ro("notes", &ShiftFactor::notes, "Engineering criteria applied");
+
+    m.def("shift_factor", &shift_factor, nb::arg("standard"),
+          nb::arg("hours_day") = 8.0, nb::arg("hours_week") = nb::none(),
+          nb::arg("brief_scala") = false,
+          "Factor that corrects an 8 h TWA limit for the real shift.\n"
+          "Raises ValueError outside the hours the standard covers.");
+
+    nb::enum_<Workload>(m, "Workload", "Workload (metabolic regime) of a heat stress table.")
+        .value("Light", Workload::Light).value("Moderate", Workload::Moderate)
+        .value("Heavy", Workload::Heavy).value("VeryHeavy", Workload::VeryHeavy);
+
+    nb::class_<HeatIndexResult>(m, "HeatIndexResult", "Heat stress index of a measurement.")
+        .def_ro("index_c", &HeatIndexResult::index_c, "WBGT or effective temperature [C]")
+        .def_ro("index_name", &HeatIndexResult::index_name, "wbgt or effective_temperature")
+        .def_ro("citation", &HeatIndexResult::citation, "Regulatory citation");
+
+    nb::class_<HeatLimitResult>(m, "HeatLimitResult",
+        "Heat stress limit; NaN where the standard does not give it.")
+        .def_ro("limit_c", &HeatLimitResult::limit_c, "Limit value [C]")
+        .def_ro("action_level_c", &HeatLimitResult::action_level_c, "Action level [C] (Peru)")
+        .def_ro("max_hours", &HeatLimitResult::max_hours, "Stay time [h] (Colombia)")
+        .def_ro("allowed", &HeatLimitResult::allowed,
+                "False if the table does not allow this workload in this regime")
+        .def_ro("citation", &HeatLimitResult::citation, "Regulatory citation")
+        .def_ro("notes", &HeatLimitResult::notes, "Engineering criteria applied");
+
+    m.def("heat_index", &heat_index, nb::arg("standard"), nb::arg("wet_bulb_c"),
+          nb::arg("globe_c") = nb::none(), nb::arg("dry_bulb_c") = nb::none(),
+          nb::arg("air_velocity_ms") = nb::none(), nb::arg("solar") = false,
+          "Heat stress index: WBGT (Chile, Mexico, Peru) or effective temperature (Colombia).");
+
+    m.def("heat_limit", &heat_limit, nb::arg("standard"), nb::arg("workload"),
+          nb::arg("work_fraction") = 1.0, nb::arg("index_c") = nb::none(),
+          "Heat stress limit for a workload and a work fraction of the cycle.");
+
+    m.def("workload_from_metabolic_chile", &workload_from_metabolic_chile,
+          nb::arg("kcal_h"),
+          "Chilean workload by metabolic rate (DS 594, Art. 96): < 375 light, 375 to 450\n"
+          "moderate, > 450 kcal/h heavy.");
+
+    // ========================================================================
+    // Cumplimiento normativo
+    // ========================================================================
+    nb::enum_<ComplianceStatus>(m, "ComplianceStatus", "Result of a compliance check.")
+        .value("Compliant", ComplianceStatus::Compliant)
+        .value("NonCompliant", ComplianceStatus::NonCompliant)
+        .value("NotRegulated", ComplianceStatus::NotRegulated,
+               "The standard does not fix this value")
+        .value("InsufficientData", ComplianceStatus::InsufficientData,
+               "A value the check needs is missing");
+
+    nb::enum_<SurveyKind>(m, "SurveyKind", "Airflow survey kind.")
+        .value("InletOutlet", SurveyKind::InletOutlet, "Main intakes and returns")
+        .value("General", SurveyKind::General, "General survey of the mine");
+
+    nb::enum_<Initiation>(m, "Initiation", "Blast initiation system.")
+        .value("Fuse", Initiation::Fuse, "Safety fuse")
+        .value("Other", Initiation::Other, "Any other initiation system");
+
+    nb::class_<ComplianceCheck>(m, "ComplianceCheck",
+        "One compliance check: measured value against the limit of the standard.")
+        .def_ro("topic", &ComplianceCheck::topic)
+        .def_ro("check", &ComplianceCheck::check)
+        .def_ro("measured", &ComplianceCheck::measured, "NaN if not given")
+        .def_ro("limit", &ComplianceCheck::limit, "NaN if the standard fixes none")
+        .def_ro("unit", &ComplianceCheck::unit)
+        .def_ro("comparison", &ComplianceCheck::comparison, "<=, <, >= or required")
+        .def_ro("status", &ComplianceCheck::status)
+        .def_ro("margin", &ComplianceCheck::margin,
+                "(limit - measured)/limit for maximums, (measured - limit)/limit for "
+                "minimums; negative when not compliant, and 0 with non_compliant when a "
+                "strict limit (<) is reached")
+        .def_ro("citation", &ComplianceCheck::citation)
+        .def_ro("notes", &ComplianceCheck::notes);
+
+    nb::class_<ComplianceCalculator>(m, "ComplianceCalculator",
+        "Regulatory compliance checks, one or more per topic.")
+        .def_static("air_balance", &ComplianceCalculator::air_balance,
+             nb::arg("q_in_m3min").none(), nb::arg("q_out_m3min").none(), nb::arg("config"),
+             "Air balance |in - out| / in: Peru <= 10% (Art. 252 c), Chile <= 15% (Art. 139).")
+        .def_static("survey_interval", &ComplianceCalculator::survey_interval,
+             nb::arg("kind"), nb::arg("months_elapsed").none(),
+             nb::arg("days_elapsed").none(), nb::arg("production_tpm").none(),
+             nb::arg("config"),
+             "Interval since the last airflow survey against the standard.")
+        .def_static("main_fan_panel", &ComplianceCalculator::main_fan_panel,
+             nb::arg("fan_q_m3min").none(), nb::arg("has_control_panel").none(),
+             nb::arg("config"),
+             "Control panel on main fans of 2831 m3/min or more (DS 024-2016-EM, Art. 251).")
+        .def_static("reentry", &ComplianceCalculator::reentry,
+             nb::arg("minutes_since_blast").none(), nb::arg("gases_below_limits").none(),
+             nb::arg("initiation"), nb::arg("misfire"), nb::arg("no_smoke").none(),
+             nb::arg("config"),
+             "Re-entry after blasting: waiting time, gases and smoke by standard.")
+        .def_static("diesel_exhaust", &ComplianceCalculator::diesel_exhaust,
+             nb::arg("measurement"), nb::arg("config"),
+             "Diesel exhaust gases against the standard (one check per gas given).")
+        .def_static("diesel_ambient", &ComplianceCalculator::diesel_ambient,
+             nb::arg("measurement"), nb::arg("config"),
+             "Diesel gases in the workplace against the stop limits of the standard.")
+        .def_static("auxiliary_ventilation", &ComplianceCalculator::auxiliary_ventilation,
+             nb::arg("input"), nb::arg("config"),
+             "Auxiliary ventilation: when it is required and the duct distance to the face.")
+        .def_static("dust", &ComplianceCalculator::dust,
+             nb::arg("measurement"), nb::arg("config"),
+             "Inhalable, respirable and silica dust with the limit corrected for the shift.")
+        .def_static("methane", &ComplianceCalculator::methane,
+             nb::arg("site"), nb::arg("ch4_percent").none(), nb::arg("before_blasting"),
+             nb::arg("config"),
+             "Methane [% vol] at a site against the coal limits of the standard.")
+        .def_static("methane_monitoring", &ComplianceCalculator::methane_monitoring,
+             nb::arg("interval_min").none(), nb::arg("continuous").none(),
+             nb::arg("category").none(), nb::arg("at_shift_start").none(),
+             nb::arg("before_blasting").none(), nb::arg("ch4_percent").none(),
+             nb::arg("config"),
+             "How often methane is measured in a coal mine: Colombia by category\n"
+             "(Decreto 1886 de 2015, Art. 60), Chile every 30 min (DS 132, Art. 279) and\n"
+             "before blasting (Art. 285), Peru every hour in a gassy zone (DS 024-2016-EM,\n"
+             "Art. 259 b), Mexico at the start of each shift and before firing\n"
+             "(NOM-032-STPS-2008, 8.2.13.2 and 7.10). Not regulated outside coal presets.")
+        .def_static("air_velocity", &ComplianceCalculator::air_velocity,
+             nb::arg("velocity_ms").none(), nb::arg("coal_airway").none(), nb::arg("zone"),
+             nb::arg("diesel"), nb::arg("config"), nb::arg("blasting_agents") = false,
+             "Air velocity [m/s] against the minimum and maximum of the standard [m/min].")
+        .def_static("heat", &ComplianceCalculator::heat,
+             nb::arg("input"), nb::arg("config"),
+             "Heat stress: WBGT limit, or stay time by effective temperature (Colombia).")
+        .def_static("gas_exposure", &ComplianceCalculator::gas_exposure,
+             nb::arg("measurement"), nb::arg("config"),
+             "Gas exposure against the table of the standard: TWA corrected for the shift, "
+             "STEL, ceiling, excursions and the oxygen range.");
+
+    nb::class_<GasExposureMeasurement>(m, "GasExposureMeasurement",
+        "Exposure to one gas, in the unit of its table: ppm; % for O2, and for CH4 where "
+        "the table of the standard is in % (Chile, Colombia). Under a coal preset CH4 "
+        "goes to the methane topic.")
+        .def(nb::init<>())
+        .def_rw("gas", &GasExposureMeasurement::gas)
+        .def_rw("twa", &GasExposureMeasurement::twa, "Time-weighted average of the shift")
+        .def_rw("stel", &GasExposureMeasurement::stel, "15 min average")
+        .def_rw("peak", &GasExposureMeasurement::peak,
+                "Highest reading (ceiling, excursions; maximum oxygen)")
+        .def_rw("lowest", &GasExposureMeasurement::lowest, "Lowest reading (O2 only)")
+        .def_rw("hours_day", &GasExposureMeasurement::hours_day)
+        .def_rw("hours_week", &GasExposureMeasurement::hours_week)
+        .def_rw("excursions_per_day", &GasExposureMeasurement::excursions_per_day,
+                "Excursions above the TWA in the shift")
+        .def_rw("min_gap_min", &GasExposureMeasurement::min_gap_min,
+                "Shortest interval between excursions [min]");
+
+    nb::class_<DustMeasurement>(m, "DustMeasurement", "Dust measured [mg/m3] and its shift.")
+        .def(nb::init<>())
+        .def_rw("inhalable_mgm3", &DustMeasurement::inhalable_mgm3)
+        .def_rw("respirable_mgm3", &DustMeasurement::respirable_mgm3)
+        .def_rw("silica_mgm3", &DustMeasurement::silica_mgm3)
+        .def_rw("total_mgm3", &DustMeasurement::total_mgm3,
+                "Chile only: total non-specified dust (DS 594, Art. 66)")
+        .def_rw("hours_day", &DustMeasurement::hours_day)
+        .def_rw("hours_week", &DustMeasurement::hours_week)
+        .def_rw("altitude_masl", &DustMeasurement::altitude_masl,
+                "Chile only: Fa above 1000 masl (DS 594, Art. 63)")
+        .def_rw("anthracite", &DustMeasurement::anthracite,
+                "Anthracite coal. peru-coal and mexico-coal: 0.4 mg/m3 instead of 0.9 "
+                "(bituminous); chile-coal: not regulated (DS 594, Art. 66 lists only "
+                "bituminous coal, 1.7 mg/m3); colombia-coal refers to the ACGIH. Under "
+                "peru, mexico or chile it changes nothing and the respirable row says so")
+        .def_rw("silica_type", &DustMeasurement::silica_type,
+                "Form of the crystalline silica (SilicaType, default Quartz)");
+
+    nb::enum_<CoalCategory>(m, "CoalCategory",
+        "Category of an underground coal mine by its methane (Decreto 1886 de 2015, Art. 58).")
+        .value("I", CoalCategory::I, "Non-gassy mines or faces: methane does not reach 0%")
+        .value("II", CoalCategory::II, "Weakly gassy mines or faces: methane 0.3% or less")
+        .value("III", CoalCategory::III, "Strongly gassy mines or faces: methane above 0.3%");
+
+    nb::enum_<SilicaType>(m, "SilicaType", "Form of the respirable crystalline silica.")
+        .value("Quartz", SilicaType::Quartz)
+        .value("Cristobalite", SilicaType::Cristobalite)
+        .value("Tridymite", SilicaType::Tridymite)
+        .value("Tripoli", SilicaType::Tripoli);
+
+    nb::class_<HeatInput>(m, "HeatInput", "Heat stress measurement.")
+        .def(nb::init<>())
+        .def_rw("wet_bulb_c", &HeatInput::wet_bulb_c)
+        .def_rw("globe_c", &HeatInput::globe_c)
+        .def_rw("dry_bulb_c", &HeatInput::dry_bulb_c)
+        .def_rw("air_velocity_ms", &HeatInput::air_velocity_ms)
+        .def_rw("metabolic_kcalh", &HeatInput::metabolic_kcalh,
+                "Chile only: sets the workload when workload is not given")
+        .def_rw("exposure_hours", &HeatInput::exposure_hours,
+                "Colombia only: stay time [h]")
+        .def_rw("solar", &HeatInput::solar)
+        .def_rw("workload", &HeatInput::workload)
+        .def_rw("work_fraction", &HeatInput::work_fraction);
+
+    nb::class_<ExhaustMeasurement>(m, "ExhaustMeasurement", "Gases in the diesel exhaust [ppm].")
+        .def(nb::init<>())
+        .def_rw("co_ppm", &ExhaustMeasurement::co_ppm)
+        .def_rw("no2_ppm", &ExhaustMeasurement::no2_ppm)
+        .def_rw("nox_ppm", &ExhaustMeasurement::nox_ppm)
+        .def_rw("so2_ppm", &ExhaustMeasurement::so2_ppm)
+        .def_rw("aldehydes_ppm", &ExhaustMeasurement::aldehydes_ppm);
+
+    nb::class_<AmbientDieselMeasurement>(m, "AmbientDieselMeasurement",
+        "Diesel gases in the workplace [ppm].")
+        .def(nb::init<>())
+        .def_rw("co_ppm", &AmbientDieselMeasurement::co_ppm)
+        .def_rw("nox_ppm", &AmbientDieselMeasurement::nox_ppm)
+        .def_rw("no2_ppm", &AmbientDieselMeasurement::no2_ppm)
+        .def_rw("formaldehyde_ppm", &AmbientDieselMeasurement::formaldehyde_ppm);
+
+    nb::enum_<WorkingKind>(m, "WorkingKind", "Kind of working for the duct distance.")
+        .value("Development", WorkingKind::Development)
+        .value("Preparation", WorkingKind::Preparation)
+        .value("Stope", WorkingKind::Stope);
+
+    nb::class_<AuxVentilationInput>(m, "AuxVentilationInput", "Auxiliary ventilation of a working.")
+        .def(nb::init<>())
+        .def_rw("single_access", &AuxVentilationInput::single_access,
+                "Single-access working (blind face)")
+        .def_rw("advance_m", &AuxVentilationInput::advance_m, "Advance of the working [m]")
+        .def_rw("has_auxiliary_fan", &AuxVentilationInput::has_auxiliary_fan)
+        .def_rw("duct_to_face_m", &AuxVentilationInput::duct_to_face_m,
+                "End of the duct to the face [m]")
+        .def_rw("working", &AuxVentilationInput::working)
+        .def_rw("emergency_pipe_to_face_m", &AuxVentilationInput::emergency_pipe_to_face_m,
+                "Emergency pipe to the face [m] (Mexico)");
+
+    m.def("altitude_factor_chile", &altitude_factor_chile, nb::arg("pressure_mmhg"),
+          "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760,\n"
+          "rounded to two decimals.");
+
     m.def("gas_limits", &gas_limits, nb::arg("standard"),
           nb::rv_policy::reference,
           "Full LMP table of the given standard.\n"
@@ -822,6 +1099,22 @@ NB_MODULE(_ventpy_core, m) {
              "upward (Art. 54, nums. 1 and 2); 6.0 m3/min per HP with CO in\n"
              "the exhaust <= 0.12% (Art. 54, par. 2, num. 1). Num. 2 allows\n"
              "4.0 m3/min per HP if CO in the exhaust is <= 0.08%.")
+        .def_static("peru_coal", &RegulatoryConfig::peru_coal,
+             "Peruvian preset for coal mines - DS 024-2016-EM, Art. 258 a).\n"
+             "4.5 m3/min per person up to 1500 m a.s.l., scaled by the Art. 247\n"
+             "percentages (6.3 / 7.65 / 9.0); doubled in gassy zones (Art. 259 a).")
+        .def_static("colombia_coal", &RegulatoryConfig::colombia_coal,
+             "Colombian preset for coal mines - Decreto 1886 de 2015.\n"
+             "Art. 54 airflows plus the coal rules: Art. 56 velocities, Art. 53\n"
+             "methane and the diesel factor by exhaust CO (Art. 54 par. 2).")
+        .def_static("chile_coal", &RegulatoryConfig::chile_coal,
+             "Chilean preset for coal mines - DS 132, Título V.\n"
+             "Same airflows and velocities as chile(): Título V sets none of its own\n"
+             "(Art. 266); adds the coal methane rules (Arts. 274, 279 and 285).")
+        .def_static("mexico_coal", &RegulatoryConfig::mexico_coal,
+             "Mexican preset for coal mines - NOM-032-STPS-2008.\n"
+             "3 m3/min per worker and 6 m3/min per brake HP (numeral 8.1.10.1 a),\n"
+             "velocity 0.5 to 8.0 m/s (8.1.10.2).")
         .def_static("mexico", &RegulatoryConfig::mexico,
              "Official Mexican preset - NOM-023-STPS-2012 (underground mines\n"
              "other than coal). 1.50 m3/min per worker, no altitude\n"
@@ -850,6 +1143,8 @@ NB_MODULE(_ventpy_core, m) {
              "Airflow per person above threshold 3 [m3/min] (Art. 247: 6.0).")
         .def_prop_ro("small_mining", &RegulatoryConfig::small_mining,
                      "Chilean small-scale mining regime (DS 132, Título XV)")
+        .def_prop_ro("coal", &RegulatoryConfig::coal,
+                     "Coal mine preset (peru_coal, chile_coal, colombia_coal, mexico_coal)")
         .def_prop_ro("diesel_hp_factor", &RegulatoryConfig::diesel_hp_factor,
              "HP x m3/min factor for diesel equipment (DS 024-2016-EM, Art. 252 lit. e: "
              "3.0; DS 132 Chile, Art. 132: 2.83 per effective brake HP).")
@@ -886,9 +1181,21 @@ NB_MODULE(_ventpy_core, m) {
         .def_rw("diesel_fleet", &VentilationInput::diesel_fleet,
                 "Diesel equipment fleet (DieselFleet)")
         .def_rw("coal_mine", &VentilationInput::coal_mine,
-                "Coal mine: only changes the maximum in stopes under Decreto 1886\n"
-                "(Art. 56 par. 2: 4.5 m/s); the other coal rules are not\n"
-                "implemented and the result warns about it")
+                "Coal mine under a general standard: only changes the maximum in\n"
+                "stopes under Decreto 1886 (Art. 56 par. 2: 4.5 m/s) and the result\n"
+                "says which coal standard to use (peru-coal, chile-coal, colombia-coal,\n"
+                "mexico-coal)")
+        .def_rw("ch4_percent", &VentilationInput::ch4_percent,
+                "Methane measured in the working [% vol]: with peru-coal, above 0.5%\n"
+                "the zone is gassy and the airflow per person doubles (Art. 259 a);\n"
+                "with colombia-coal and mexico-coal, above 1.0%, and with chile-coal\n"
+                "above 2% (DS 132, Art. 274), it only warns")
+        .def_rw("diesel_exhaust_co_ppm", &VentilationInput::diesel_exhaust_co_ppm,
+                "CO in the diesel exhaust [ppm]: with colombia and colombia-coal it\n"
+                "sets the factor per HP (Decreto 1886 de 2015, Art. 54 par. 2: 4 if\n"
+                "<= 800 ppm, 6 if <= 1200 ppm); ignored with other standards")
+        .def_rw("coal_airway", &VentilationInput::coal_airway,
+                "Coal airway for the minimum velocity of Decreto 1886 de 2015, Art. 56")
         .def_rw("simultaneity_factor", &VentilationInput::simultaneity_factor,
                 "Simultaneity factor [0-1], default 1.0. No standard provides\n"
                 "for it: with < 1.0 Q_Eq falls below the standard and a warning is raised")
@@ -1087,6 +1394,7 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("params") = CoverageParams{},
              nb::arg("config") = RegulatoryConfig::peru(),
              nb::arg("diesel") = true, nb::arg("coal_stope") = false,
+             nb::arg("coal_airway") = nb::none(),
              "Pure level: compares an already calculated requirement against the measurement.\n"
              "config sets the standard of the citation issued (by default, the Peruvian\n"
              "preset). diesel: diesel machinery operates in the zone (the minimum of\n"
@@ -1105,6 +1413,7 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("params") = CoverageParams{},
              nb::arg("config") = RegulatoryConfig::peru(),
              nb::arg("diesel") = true, nb::arg("coal_stope") = false,
+             nb::arg("coal_airway") = nb::none(),
              "Effective velocity limits [m/min]: (minimum, maximum).\n"
              "They start from the standard in config; params only tightens them. With no\n"
              "maximum in the standard or in params, the maximum is inf.");
@@ -1877,6 +2186,7 @@ NB_MODULE(_ventpy_core, m) {
           nb::arg("standard") = RegulatoryStandard::DS024_Peru,
           nb::arg("diesel") = false,
           nb::arg("blasting_agents") = false,
+          nb::arg("coal_airway") = nb::none(),
           "Minimum velocity for sizing a working [m/s]: the greater of\n"
           "the engineering value by working type and the minimum of the standard\n"
           "(Peru 20 m/min, 25 with ANFO; Chile 15; Mexico 15.24 with diesel).");
@@ -1884,6 +2194,7 @@ NB_MODULE(_ventpy_core, m) {
     m.def("min_air_velocity_mpm", &min_air_velocity_mpm,
           nb::arg("standard"), nb::arg("diesel") = false,
           nb::arg("blasting_agents") = false,
+          nb::arg("coal_airway") = nb::none(),
           "Minimum air velocity set by the standard [m/min], or None if\n"
           "it does not set one under those conditions.");
 

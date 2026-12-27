@@ -17,7 +17,7 @@
  *   de preparación y desarrollo (se suspenden los trabajos y se evacúa). Art. 58:
  *   categorías I (0 %), II (≤ 0.3 %) y III (> 0.3 %), que fija la autoridad
  *   minera: aquí solo indicativa.
- * - México, NOM-032-STPS-2008, 8.1.4 y 8.1.10.3: 1.0 % en frentes, 1.5 % en
+ * - México, NOM-032-STPS-2008, 8.1.4 y 8.1.10.1 c): 1.0 % en frentes, 1.5 % en
  *   regresos secundarios y generales.
  * - Chile, DS 132, Art. 274: 2 % en frentes de arranque y 0.75 % en galerías de
  *   retorno general. El retorno de tajo no tiene valor propio: 0.75 % como
@@ -60,8 +60,9 @@ public:
                     : "Decreto 1886 de 2015, Art. 53 (1.0% in the main air returns: stop "
                       "work and evacuate)"};
             case RegulatoryStandard::NOM023_Mexico:
+            case RegulatoryStandard::NOM032_Mexico:   // el carbón mexicano lo rige la NOM-032
                 if (site == MethaneSite::Face) {
-                    return {1.0, "NOM-032-STPS-2008, numerales 8.1.4 a) and b) and 8.1.10.3 "
+                    return {1.0, "NOM-032-STPS-2008, numerales 8.1.4 and 8.1.10.1 c) "
                                  "(1.0% at the faces)"};
                 }
                 return {1.5, "NOM-032-STPS-2008, numeral 8.1.4 c) (1.5% in secondary and "

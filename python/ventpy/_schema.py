@@ -9,11 +9,17 @@ import ventpy
 # ============================================================================
 # Whitelists (= campos def_rw expuestos en bindings/bindings.cpp)
 # ============================================================================
+# Nombre de norma -> preset oficial (los de carbón y pequeña minería incluidos)
 _STANDARDS = {
-    "peru": ventpy.RegulatoryStandard.DS024_Peru,
-    "chile": ventpy.RegulatoryStandard.DS132_Chile,
-    "colombia": ventpy.RegulatoryStandard.D1886_Colombia,
-    "mexico": ventpy.RegulatoryStandard.NOM023_Mexico,
+    "peru": ventpy.RegulatoryConfig.peru,
+    "chile": ventpy.RegulatoryConfig.chile,
+    "colombia": ventpy.RegulatoryConfig.colombia,
+    "mexico": ventpy.RegulatoryConfig.mexico,
+    "chile-small-mining": ventpy.RegulatoryConfig.chile_small_mining,
+    "peru-coal": ventpy.RegulatoryConfig.peru_coal,
+    "colombia-coal": ventpy.RegulatoryConfig.colombia_coal,
+    "mexico-coal": ventpy.RegulatoryConfig.mexico_coal,
+    "chile-coal": ventpy.RegulatoryConfig.chile_coal,
 }
 
 _ALLOWED_ATMOSPHERIC = frozenset({
@@ -52,7 +58,8 @@ _ALLOWED_INPUT = frozenset({
     "safety_factor", "atmospheric", "diesel_fleet", "blasting_params",
     "dust_params", "thermal_params", "production_t_per_shift",
     "timber_consumption_pct", "hot_levels", "coal_mine", "personnel",
-    "duct_params", "altitude_correction",
+    "duct_params", "altitude_correction", "ch4_percent",
+    "diesel_exhaust_co_ppm", "coal_airway",
 })
 
 _ALLOWED_PERSONNEL = frozenset({"num_workers", "activity", "exposure_hours"})
@@ -116,14 +123,15 @@ _ALLOWED_FAN_REQUEST = frozenset({
 # Helpers de presentación (regla 6: sin decisiones de física aquí)
 # ============================================================================
 def _standard(nombre):
-    """Standard name (key of _STANDARDS) -> RegulatoryConfig (official preset)."""
+    """Standard name (key of _STANDARDS, any case) -> RegulatoryConfig (official preset)."""
     try:
-        standard = _STANDARDS[nombre]
+        # «Peru» o « peru » escritos a mano valen igual que en la CLI
+        preset = _STANDARDS[nombre.strip().lower() if isinstance(nombre, str) else nombre]
     except KeyError:
         raise ValueError(
             f"unknown standard '{nombre}' (valid: {', '.join(sorted(_STANDARDS))})"
         )
-    return ventpy.RegulatoryConfig.for_standard(standard)
+    return preset()
 
 
 def _enum(cls, nombre, campo):
@@ -210,6 +218,7 @@ def _build_diesel_fleet(items):
 def _build_ventilation_input(data):
     builders = {
         "zone_type": lambda v: _enum(ventpy.ZoneType, v, "zone_type"),
+        "coal_airway": lambda v: _enum(ventpy.CoalAirway, v, "coal_airway"),
         "atmospheric": lambda v: _build(
             ventpy.AtmosphericParams, v, _ALLOWED_ATMOSPHERIC),
         "diesel_fleet": _build_diesel_fleet,

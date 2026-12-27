@@ -265,6 +265,7 @@ _STANDARD_LABELS = {
     RegulatoryStandard.DS132_Chile: "std.chile",
     RegulatoryStandard.D1886_Colombia: "std.colombia",
     RegulatoryStandard.NOM023_Mexico: "std.mexico",
+    RegulatoryStandard.NOM032_Mexico: "std.mexico_coal",
 }
 
 

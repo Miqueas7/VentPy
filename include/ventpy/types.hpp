@@ -44,6 +44,20 @@ enum class RegulatoryStandard {
     DS132_Chile,    ///< DS 132 Reglamento de Seguridad Minera (Chile)
     D1886_Colombia, ///< Decreto 1886 de 2015, mod. Decreto 944 de 2022 (Colombia)
     NOM023_Mexico,  ///< NOM-023-STPS-2012; gases por NOM-010-STPS-2014 (México)
+    NOM032_Mexico,  ///< NOM-032-STPS-2008, minas subterráneas de carbón (México)
+};
+
+/**
+ * @brief Vía de una mina de carbón por su velocidad mínima — Decreto 1886 de
+ *        2015, Art. 56 (velocidad media mínima en el área libre).
+ */
+enum class CoalAirway {
+    Trolley,     ///< Ventilación principal, vías con trolley: 1,0 m/s
+    Production,  ///< Ventilación principal, frentes de explotación: 0,5 m/s
+    AuxCoal,     ///< Auxiliar, vías en carbón: 0,3 m/s
+    AuxUp,       ///< Auxiliar, avance hacia arriba: 0,5 m/s
+    AuxDown,     ///< Auxiliar, avance hacia abajo: 0,2 m/s
+    AuxRock,     ///< Auxiliar, vías en roca: 0,2 m/s
 };
 
 /**

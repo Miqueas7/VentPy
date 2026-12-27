@@ -1,7 +1,7 @@
 """Example 6 - All the VentPy charts, ready for a report in Word.
 
 Generates one figure per chart of the `ventpy.visualization` module with
-synthetic cases (the same ones as examples 1 to 5 and 10) and saves them 16 cm wide,
+synthetic cases (the same ones as examples 1 to 5, 10 and 11) and saves them 16 cm wide,
 the usable width of an A4 page. Requires the `viz` extra (matplotlib, numpy).
 
 Usage:
@@ -231,6 +231,14 @@ forecast = tables.gas_forecast(gas)
 assert tables.first_gas_crossings(forecast)["Level 3300"]["CO"]["forecast"] == "03/02/2027 11:00"
 save("27_gas_forecast", viz.plot_gas_forecast(gas, forecast)[0])
 
-assert len(saved) == 27
+# Regulatory compliance of the measurements of example 11, against Peru.
+with open(Path(__file__).resolve().parent.parent / "11-compliance" / "compliance.csv",
+          newline="", encoding="utf-8") as f:
+    measurements = [{k: v or None for k, v in row.items()} for row in csv.DictReader(f)]
+compliance = tables.compliance_table(measurements, standard="peru", as_of="12/26/2026")
+assert sum(r["status"] == "non_compliant" for r in compliance) == 4
+save("28_compliance", viz.plot_compliance(compliance)[0])
+
+assert len(saved) == 28
 assert all(p.is_file() and p.stat().st_size > 10_000 for p in saved)
 print(f"OK: {len(saved)} figures in {out_dir}")

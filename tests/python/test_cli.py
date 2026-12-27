@@ -250,6 +250,15 @@ def test_fan_against_a_system_resistance(tmp_path, capsys):
     assert float(_read(salida)[0]["q_m3min"]) == pytest.approx(esperado.q_m3min)
 
 
+def test_fan_without_an_operating_point_gives_no_stall_verdict(tmp_path, capsys):
+    # Sin cruce con la curva no hay punto de operación: no se puede decir "OK".
+    code, out, _ = _run(capsys, ["fan", _csv(tmp_path, "curva.csv", _CURVA),
+                                 "--resistance", "50"])
+    linea = next(l for l in out.splitlines() if l.startswith("STALL MARGIN"))
+    assert code == 2
+    assert "OK" not in linea and "no operating point" in linea
+
+
 def test_fan_inside_a_network(tmp_path, capsys):
     ramales = [{k: v for k, v in r.items() if k != "fan_pressure_pa"} for r in _RAMALES]
     code, out, _ = _run(capsys, ["fan", _csv(tmp_path, "curva.csv", _CURVA),
@@ -350,6 +359,15 @@ def test_help_and_bad_arguments():
     assert cli.main([]) != 0
     # el 2 está reservado para «resultado no confiable»
     assert cli.main(["demand", "no_importa.csv", "--standard", "bolivia"]) == 1
+
+
+def test_compliance_help_lists_every_topic():
+    from ventpy.tables import _COMPLIANCE_TOPICS
+    sub = next(a for a in cli.build_parser()._actions if hasattr(a, "choices") and a.choices
+               and "compliance" in a.choices).choices["compliance"]
+    ayuda = next(a.help for a in sub._actions if a.dest == "file")
+    faltan = [t for t in _COMPLIANCE_TOPICS if t not in ayuda]
+    assert not faltan, faltan
 
 
 def test_coverage_status_labels_in_english():
@@ -560,3 +578,86 @@ def test_balance_with_a_date_instead_of_a_year_is_an_input_error(tmp_path, capsy
     code, _, err = _run(capsys, ["balance", archivo])
     assert code == 1
     assert "year" in err and "2027" in err
+
+
+# --- ventpy compliance ----------------------------------------------------------------
+_CUMPLIMIENTO = [
+    {"id": "B1", "topic": "air_balance", "q_in_m3min": 1000, "q_out_m3min": 880},
+    {"id": "D1", "topic": "diesel_exhaust", "co_ppm": 450, "no2_ppm": 90},
+]
+
+
+def test_cli_compliance(tmp_path, capsys):
+    salida = tmp_path / "out.csv"
+    code, out, _ = _run(capsys, ["compliance", _csv(tmp_path, "c.csv", _CUMPLIMIENTO),
+                                 "--as-of", "12/26/2026", "--out", str(salida)])
+    assert code == 2 and "non_compliant" in out
+    assert [r["status"] for r in _read(str(salida))] == [
+        "non_compliant", "compliant", "compliant"]
+    code, _, _ = _run(capsys, ["compliance", _csv(tmp_path, "d.csv", _CUMPLIMIENTO[1:])])
+    assert code == 0
+
+
+def test_cli_normas_de_carbon_en_demand(tmp_path, capsys):
+    code, _, err = _run(capsys, ["demand", _csv(tmp_path, "s.csv", [_FRENTE]),
+                                 "--standard", "peru-coal"])
+    assert code in (0, 2) and "invalid choice" not in err
+
+
+def test_cli_compliance_coma_decimal_y_miles(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    path.write_text("id;topic;fan_q_m3min;has_control_panel;co_ppm;velocity_ms\n"
+                    "F1;main_fan_panel;4.200;no;;\n"
+                    "E1;diesel_exhaust;;;1.200;\n"
+                    "V1;air_velocity;;;;0,5\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path)])
+    assert code == 2, err
+    assert "4200" in out and "1200" in out
+    assert " re " not in out and "req" in out
+
+
+
+def test_cli_compliance_gases_con_punto_y_coma(tmp_path, capsys):
+    path = tmp_path / "g.csv"
+    path.write_text("id;topic;gas;twa;hours_day;min_gap_min;total_mgm3\n"
+                    "G1;gas_exposure;CO;32,5;10;;\n"
+                    "P1;dust;;;;;9,5\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "chile"])
+    assert code == 2, err
+    assert "32.5" in out and "9.5" in out
+
+
+def test_cli_compliance_lecturas_de_metano_con_punto_y_coma(tmp_path, capsys):
+    path = tmp_path / "m.csv"
+    path.write_text("id;topic;interval_min;at_shift_start;before_blasting;ch4_percent\n"
+                    "M1;methane_monitoring;45,5;si;yes;\n"
+                    "M2;methane_monitoring;90;;;0,6\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "chile-coal"])
+    assert code == 2, err
+    assert "45.5" in out and "methane_monitoring" in out and "non_compliant" in out
+
+
+
+def test_cli_coal_airway_es_texto(tmp_path, capsys):
+    # nanobind acepta True en el CoalAirway opcional: la columna no debe tiparse bool
+    from ventpy import cli
+    assert cli._column_types()["coal_airway"] is not bool
+    path = tmp_path / "v.csv"
+    path.write_text("id,topic,velocity_ms,coal_airway\nV1,air_velocity,0.4,production\n",
+                    encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "colombia-coal"])
+    assert code == 2, err                       # 0.4 m/s = 24 m/min < 30 (Art. 56, producción)
+    assert "non_compliant" in out and " 30 m/min" in out
+
+
+def test_cli_punto_y_coma_no_lee_0_xxx_como_miles(tmp_path, capsys):
+    # un grupo de miles nunca empieza en 0: 0.025 con ';' es un error claro, no 25
+    for celda in ("S1;dust;0.025;", "V1;air_velocity;;0.250"):
+        path = tmp_path / "s.csv"
+        path.write_text("id;topic;silica_mgm3;velocity_ms\n" + celda + "\n", encoding="utf-8")
+        code, out, err = _run(capsys, ["compliance", str(path), "--standard", "peru"])
+        assert code == 1 and "decimal mark is the comma" in err
+    path.write_text("id;topic;silica_mgm3;velocity_ms\nS1;dust;0,025;\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path), "--standard", "peru"])
+    assert code == 0, err
+    assert "0.025" in out

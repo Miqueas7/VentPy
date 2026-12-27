@@ -14,7 +14,7 @@
 
 Cálculos de ventilación subterránea de alto rendimiento para Python, respaldados por un núcleo en C++20.
 
-VentPy ayuda a ingenieros de minas a estimar la demanda de ventilación en operaciones subterráneas mediante una API auditable que cubre personal, flotas diesel, voladura, polvo, carga térmica, correcciones atmosféricas, diseño de ductos/red y selección de ventilador, actualmente bajo los marcos regulatorios peruano (`DS 024-2016-EM` / `DS 023-2017-EM`), chileno (`DS 132` / `DS 594`), colombiano (`Decreto 1886 de 2015`) y mexicano (`NOM-023-STPS-2012` / `NOM-010-STPS-2014`). Los cálculos corren en un núcleo C++ tipado y probado en vez de una hoja de cálculo: cada resultado trae su criterio gobernante y su cita normativa, no solo un número.
+VentPy ayuda a ingenieros de minas a estimar la demanda de ventilación en operaciones subterráneas mediante una API auditable que cubre personal, flotas diesel, voladura, polvo, carga térmica, correcciones atmosféricas, diseño de ductos/red, selección de ventilador y el cumplimiento normativo de las mediciones, actualmente bajo los marcos regulatorios peruano (`DS 024-2016-EM` / `DS 023-2017-EM`), chileno (`DS 132` / `DS 594`), colombiano (`Decreto 1886 de 2015`) y mexicano (`NOM-023-STPS-2012` / `NOM-010-STPS-2014`; minas de carbón: `NOM-032-STPS-2008`), con preajustes para minas de carbón en Perú, Colombia y México. Los cálculos corren en un núcleo C++ tipado y probado en vez de una hoja de cálculo: cada resultado trae su criterio gobernante y su cita normativa, no solo un número.
 
 ## Qué hace VentPy
 
@@ -30,11 +30,14 @@ VentPy ayuda a ingenieros de minas a estimar la demanda de ventilación en opera
 - Balance de red de ventilación por el método de Hardy Cross, con detección automática de mallas
 - Curva de ventilador, punto de operación y margen de stall, independiente o acoplado a una red
 - Límites máximos permisibles (LMP) de gases regulados, por norma
+- Minas de carbón en Perú, Colombia y México: zonas gaseadas, factor diésel según el CO del escape y velocidad mínima por tipo de vía
+- Cumplimiento normativo de las mediciones en 13 temas (balance de aire, intervalo de aforo, panel del ventilador principal, reingreso, gases del escape y del ambiente diésel, ventilación auxiliar, polvo, metano, frecuencia de medición de metano, exposición a gases, velocidad del aire y carga térmica), cada comprobación con su límite, su margen y su artículo
+- Límites de exposición corregidos por jornada, y carga térmica por TGBH o temperatura efectiva, tal como los fija cada norma
 - Una interfaz de línea de comandos `ventpy` y un módulo opcional de gráficos (uno por cálculo, listo para informes en Word) con reportes HTML
 
 ## Soporte multi-norma
 
-VentPy trae preajustes oficiales para cuatro marcos regulatorios, cada constante citando su artículo:
+VentPy trae preajustes oficiales para los cuatro países, minas de carbón incluidas, cada constante citando su artículo:
 
 ```python
 import ventpy
@@ -59,11 +62,16 @@ Colombia: 90.0 m3/min (6.0 m3/min/person)
 Mexico:   23.0 m3/min (1.5 m3/min/person)
 ```
 
-- `RegulatoryConfig.peru()` — `DS 024-2016-EM` / `DS 023-2017-EM`.
-- `RegulatoryConfig.chile()` — `DS 132`, Reglamento de Seguridad Minera (los límites de gases también usan el `DS 594`).
-- `RegulatoryConfig.colombia()` — `Decreto 1886 de 2015`, Reglamento de Seguridad en las Labores Mineras Subterráneas (consolidado con el `Decreto 944 de 2022`). Un solo escalón de altitud a los 1.500 msnm; 6 m³/min por HP, o 4 si el CO en el escape no pasa de 0,08 %, caso en que se construye una configuración propia.
-- `RegulatoryConfig.mexico()` — `NOM-023-STPS-2012`, para minas subterráneas que no son de carbón. No escala por altitud; los límites de gases llegan por remisión a la `NOM-010-STPS-2014`. Las minas de carbón se rigen por la `NOM-032-STPS-2008`, que este preajuste no cubre.
-- `RegulatoryConfig.for_standard(standard)` — construye cualquiera de los cuatro preajustes a partir de un miembro del enum `RegulatoryStandard`; es lo que usa internamente el flag `--standard` de la CLI.
+- `RegulatoryConfig.peru()`: `DS 024-2016-EM` / `DS 023-2017-EM`.
+- `RegulatoryConfig.chile()`: `DS 132`, Reglamento de Seguridad Minera (los límites de gases también usan el `DS 594`).
+- `RegulatoryConfig.colombia()`: `Decreto 1886 de 2015`, Reglamento de Seguridad en las Labores Mineras Subterráneas (consolidado con el `Decreto 944 de 2022`). Un solo escalón de altitud a los 1.500 msnm; 6 m³/min por HP.
+- `RegulatoryConfig.mexico()`: `NOM-023-STPS-2012`, para minas subterráneas que no son de carbón. No escala por altitud; los límites de gases llegan por remisión a la `NOM-010-STPS-2014`. Las minas de carbón se rigen por la `NOM-032-STPS-2008`: usa `mexico_coal()`.
+- `RegulatoryConfig.chile_small_mining()`: `DS 132`, Título XV, para faenas de hasta 5.000 t/mes (3 m³/min por HP, Art. 627, y los aforos del Art. 628).
+- `RegulatoryConfig.chile_coal()`: `DS 132`, Título V. Los caudales y velocidades de `chile()` (Art. 266), el metano de los Arts. 274, 279 y 285, y el polvo de carbón bituminoso del `DS 594`, Art. 66 (1,7 mg/m³).
+- `RegulatoryConfig.peru_coal()`: `DS 024-2016-EM`, Arts. 258 y 259. 4,5 m³/min por persona hasta 1.500 msnm, aumentados con los porcentajes del Art. 247 (6,3 / 7,65 / 9,0), y el doble en zona gaseada (`ch4_percent` sobre 0,5 %).
+- `RegulatoryConfig.colombia_coal()`: `Decreto 1886 de 2015` para minas de carbón. 4 m³/min por HP si `diesel_exhaust_co_ppm` no pasa de 800 ppm (Art. 54 par. 2, también con `colombia()`), y la velocidad mínima del Art. 56 según `coal_airway`.
+- `RegulatoryConfig.mexico_coal()`: `NOM-032-STPS-2008`, norma propia (`RegulatoryStandard.NOM032_Mexico`). 3 m³/min por trabajador, 6 m³/min por HP y de 0,5 a 8,0 m/s; no toma ningún valor de la `NOM-023-STPS-2012`.
+- `RegulatoryConfig.for_standard(standard)` construye un preajuste a partir de un miembro del enum `RegulatoryStandard`. Las tablas y el flag `--standard` de la CLI reciben los nombres `peru`, `chile`, `colombia`, `mexico`, `chile-small-mining`, `chile-coal`, `peru-coal`, `colombia-coal` y `mexico-coal`.
 
 Donde una norma no regula un concepto (tiempo de dilución tras la voladura, fugas en ductos, velocidad mínima fuera del carbón en Colombia, oxígeno mínimo en labores en México), la cita impresa lo declara y atribuye el valor a criterio de ingeniería.
 
@@ -71,7 +79,7 @@ Agregar la norma de otro país es la contribución que más necesita VentPy — 
 
 ## Estado del proyecto
 
-VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (388 pruebas en C++ y 1398 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para los cuatro preajustes.
+VentPy se encuentra en **beta**. Los cálculos de personal, diesel, voladura, polvo, térmico, cobertura, red, ventilador y atmósfera están implementados, probados (428 pruebas en C++ y 1545 en Python, incluidas pruebas basadas en propiedades y de escala hasta 500 ramales) y expuestos a Python para todos los preajustes.
 
 > **En la 0.5.0 cambia la demanda.** El cálculo completo se comparó con cálculos publicados de los cuatro países y se retiraron cuatro criterios propios: el caudal por persona y por HP es el de la norma, sin corrección adicional por altitud (ahora es la opción `altitude_correction`); la velocidad mínima solo cuenta en frentes con sección dada, como término propio `q_velocity_m3min`, nunca en el total de mina; en frentes, tajos y rampas el personal se suma al diésel; y con el Decreto 1886 de 2015 y la NOM-023-STPS-2012 la dilución de gases de voladura se informa pero no se suma. También cambian tres valores por defecto: la supresión de polvo con agua solo cuenta si se declara en `DustParams.water_suppression` (antes venía activa, al 70 %); el caudal por velocidad mínima usa la velocidad de la norma y no un valor de ingeniería por tipo de labor; y el piso térmico de 30 m/min se mantiene sobre 29 °C. Si calculaste una demanda con la 0.4.0 o anterior, vuelve a calcularla. El detalle está en el [registro de cambios](https://github.com/Miqueas7/VentPy/blob/master/CHANGELOG.md).
 >
@@ -129,7 +137,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Diez ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit (con la tendencia de los aforos periódicos), un ventilador acoplado a una red, dimensionamiento de ducto, los 27 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire, las temperaturas de roca y aire, el metano y la energía de los ventiladores de un plan de minado, y un pronóstico de gases a corto plazo) y diseño de ventilador por semejanza.
+Once ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit (con la tendencia de los aforos periódicos), un ventilador acoplado a una red, dimensionamiento de ducto, los 28 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire, las temperaturas de roca y aire, el metano y la energía de los ventiladores de un plan de minado, y un pronóstico de gases a corto plazo), diseño de ventilador por semejanza y el cumplimiento normativo de las mediciones de una mina.
 
 ## Cálculo por tablas
 
@@ -152,20 +160,52 @@ print(result[["scenario", "governing_factor", "q_total_m3min"]])
 
 Una columna desconocida o una fila inválida detiene la corrida antes de calcular, y el error lista las filas por número. `coverage_table`, `network_table` y `balance_table` (el plan de minado año por año, con el primer año en déficit) funcionan igual; ver [`examples/09-tables`](https://github.com/Miqueas7/VentPy/tree/master/examples/09-tables).
 
+## Cumplimiento normativo
+
+`tables.compliance_table` verifica mediciones contra una norma: una fila por medición, con un `id`, un `topic` y las columnas de ese tema. Devuelve una fila por comprobación con `measured`, `limit`, `comparison`, `status`, `margin`, `citation` y `notes`.
+
+```python
+from ventpy import tables
+
+rows = [
+    {"id": "MINE", "topic": "air_balance", "q_in_m3min": 5200, "q_out_m3min": 4600},
+    {"id": "FAN-1", "topic": "main_fan_panel", "fan_q_m3min": 3400, "has_control_panel": "no"},
+    {"id": "RP-450", "topic": "auxiliary_ventilation", "single_access": "yes",
+     "advance_m": 85, "has_auxiliary_fan": "yes", "duct_to_face_m": 12},
+]
+for r in tables.compliance_table(rows, standard="peru"):
+    margin = "-" if r["margin"] is None else f"{r['margin']:.1%}"
+    print(f"{r['id']:<7} {r['check']:<24} {r['status']:<14} {margin}")
+```
+
+Salida:
+
+```
+MINE    balance                  non_compliant  -15.4%
+FAN-1   control_panel            non_compliant  -
+RP-450  auxiliary_fan_required   compliant      -
+RP-450  duct_to_face             compliant      20.0%
+```
+
+`status` es `compliant` (cumple), `non_compliant` (no cumple), `not_regulated` (la norma no fija el valor, y la cita lo dice) o `insufficient_data` (una celda vacía es «no medido», nunca un cumplimiento). Los 13 temas y sus columnas están en el docstring de `compliance_table` y en [`examples/11-compliance`](https://github.com/Miqueas7/VentPy/tree/master/examples/11-compliance). `shift_factor`, `heat_index` y `heat_limit` también se usan por separado.
+
 Desde la 0.5.0 los avisos, los errores y la CLI de VentPy están solo en inglés; los nombres oficiales de las normas no se traducen. Las equivalencias están en [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 
 ## Interfaz de línea de comandos
 
-Instalar VentPy también instala el comando `ventpy`, una capa de presentación delgada sobre la misma API pública (sin lógica de cálculo propia) con 6 subcomandos. La entrada es una tabla CSV o Excel y `--out result.csv` guarda el resultado como tabla:
+Instalar VentPy también instala el comando `ventpy`, una capa de presentación delgada sobre la misma API pública (sin lógica de cálculo propia) con 13 subcomandos; `ventpy -h` los lista todos. La entrada es una tabla CSV o Excel y `--out result.csv` guarda el resultado como tabla:
 
-- `ventpy demand <scenarios.csv> [--fleet fleet.csv] [--standard peru|chile|colombia|mexico] [--out ARCHIVO]` — demanda total de ventilación, una fila por escenario
-- `ventpy gas-limits [--standard peru|chile|colombia|mexico] [--gas GAS] [--out ARCHIVO]` — límites máximos permisibles (LMP) de gases regulados
-- `ventpy coverage <zones.csv> [--stations stations.csv] [--standard ...] [--out ARCHIVO]` — análisis de déficit/cobertura de un levantamiento de zonas
-- `ventpy network <branches.csv> [--singularities ARCHIVO] [--standard ...] [--out ARCHIVO]` — balance de una red de ventilación (Hardy Cross)
-- `ventpy fan <curve.csv> (--resistance R | --branches branches.csv --fan-branch ID) [--out ARCHIVO]` — punto de operación de un ventilador (independiente o acoplado a una red)
-- `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out ARCHIVO]` — diámetro y velocidad de un ventilador por semejanza, con el motor y el gráfico de sus curvas
+- `ventpy demand <scenarios.csv> [--fleet fleet.csv] [--standard NORMA] [--out ARCHIVO]`: demanda total de ventilación, una fila por escenario
+- `ventpy gas-limits [--standard NORMA] [--gas GAS] [--out ARCHIVO]`: límites máximos permisibles (LMP) de gases regulados
+- `ventpy coverage <zones.csv> [--stations stations.csv] [--standard ...] [--out ARCHIVO]`: análisis de déficit/cobertura de un levantamiento de zonas
+- `ventpy network <branches.csv> [--singularities ARCHIVO] [--standard ...] [--out ARCHIVO]`: balance de una red de ventilación (Hardy Cross)
+- `ventpy fan <curve.csv> (--resistance R | --branches branches.csv --fan-branch ID) [--out ARCHIVO]`: punto de operación de un ventilador (independiente o acoplado a una red)
+- `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out ARCHIVO]`: diámetro y velocidad de un ventilador por semejanza, con el motor y el gráfico de sus curvas
+- `ventpy compliance <measurements.csv> [--standard NORMA] [--as-of MM/DD/YYYY] [--out ARCHIVO]`: cumplimiento normativo de las mediciones, una fila por comprobación
 
-Los códigos de salida son significativos: `0` éxito, `1` entrada inválida, `2` un resultado calculado pero no confiable (una red que no convergió, una zona en déficit, un punto de operación de ventilador fuera de su curva de catálogo). Ver la ayuda de cada subcomando (`ventpy <subcomando> -h`).
+`NORMA` es una de `peru` (la que va por defecto), `chile`, `colombia`, `mexico`, `chile-small-mining`, `chile-coal`, `peru-coal`, `colombia-coal` y `mexico-coal`.
+
+Los códigos de salida son significativos: `0` éxito, `1` entrada inválida, `2` un resultado calculado pero no confiable (una red que no convergió, una zona en déficit, un punto de operación de ventilador fuera de su curva de catálogo, una comprobación que no cumple). Ver la ayuda de cada subcomando (`ventpy <subcomando> -h`).
 
 ```
 $ ventpy gas-limits --standard peru --gas CO
@@ -181,9 +221,9 @@ regulation_ref: DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)
 
 ## API principal
 
-VentPy expone 110 nombres públicos (`ventpy.__all__`). Puntos de entrada principales:
+VentPy expone 133 nombres públicos (`ventpy.__all__`). Puntos de entrada principales:
 
-- `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.for_standard(...)`)
+- `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.chile_small_mining()`, `.chile_coal()`, `.peru_coal()`, `.colombia_coal()`, `.mexico_coal()`, `.for_standard(...)`), `regulation_reference(topic, config)` / `RegulatoryTopic`
 - `VentilationGovernor`, `VentilationInput`
 - `DieselFleet`, `AtmosphericParams`, `PersonnelParams`, `BlastingParams`, `DustParams`, `ThermalParams`
 
@@ -203,6 +243,12 @@ Cobertura y límites de gases:
 - `project_methane` / `MethaneProjection` / `methane_specific_emission` (emisión de metano y caudal de dilución de una mina de carbón, año por año, y la emisión específica a partir de un aforo del retorno)
 - `project_fan_energy` / `FanEnergyParams` / `FanEnergyProjection` (potencia, energía y costo de un ventilador en un año del plan, con el escenario de variador de frecuencia por las leyes de afinidad)
 - `forecast_gas` / `GasForecast` (pronóstico a corto plazo de lecturas de gas a intervalos regulares por el suavizado exponencial de Holt, con su banda de predicción; no es un sistema de alarma)
+
+Cumplimiento, jornada y carga térmica:
+
+- `ComplianceCalculator` / `ComplianceCheck` / `ComplianceStatus` (una comprobación por tema, con su límite, su margen y su cita), `tables.compliance_table`
+- `shift_factor` / `ShiftFactor` (límites corregidos por jornada), `altitude_factor_chile`
+- `heat_index` / `heat_limit` / `Workload` / `workload_from_metabolic_chile` (TGBH o temperatura efectiva y su límite)
 
 Utilidades:
 
@@ -224,6 +270,7 @@ Utilidades:
 | Cobertura | `plot_coverage`, `plot_station_velocities`, `plot_balance_by_year`, `plot_gauging_trend`, `plot_temperature_by_year`, `plot_methane_by_year`, `plot_energy_by_year`, `plot_gas_forecast` |
 | Ventilador y ducto | `plot_fan_operating_point`, `plot_fan_altitude`, `plot_duct_options` |
 | Red | `plot_system_curves`, `plot_pressure_losses`, `plot_network`, `plot_pressure_profile` |
+| Cumplimiento | `plot_compliance` |
 
 ```python
 import ventpy
@@ -246,7 +293,7 @@ from ventpy import visualization as viz
 viz.set_default_style(viz.VentPyStyle.report(primary="#1C1917", accent="#C2410C"))
 ```
 
-[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) arma los 27 gráficos con los casos de los ejemplos 1 a 5, 9 y 10. El renderizado requiere `matplotlib` 3.8 o posterior, incluido en el extra `viz` (`pip install ventpy[viz]`).
+[`examples/06-charts`](https://github.com/Miqueas7/VentPy/tree/master/examples/06-charts) arma los 28 gráficos con los casos de los ejemplos 1 a 5 y 9 a 11. El renderizado requiere `matplotlib` 3.8 o posterior, incluido en el extra `viz` (`pip install ventpy[viz]`).
 
 ## Contribuir
 
@@ -257,7 +304,7 @@ Ver [`CONTRIBUTING.md`](https://github.com/Miqueas7/VentPy/blob/master/CONTRIBUT
 Si VentPy te sirve en tu trabajo, cítalo así (los metadatos están en [`CITATION.cff`](https://github.com/Miqueas7/VentPy/blob/master/CITATION.cff)):
 
 > Quintanilla Ventura, M. (2026). *VentPy: underground mine ventilation demand, coverage and network calculations*
-> (versión 0.5.0) [Software]. https://doi.org/10.5281/zenodo.25163537
+> (versión 0.5.1) [Software]. https://doi.org/10.5281/zenodo.25163537
 
 Cada resultado indica además su criterio y la norma que cita; cita también esa norma original.
 

@@ -83,6 +83,9 @@ def _column_types():
     types = {"scenario": _TEXT, "standard": _TEXT, "zone_name": _TEXT, "fan_id": _TEXT,
              "year": _TEXT, "date": _TEXT, "q_measured_m3min": float,
              "q_supplied_m3min": float, "q_required_m3min": float, "q_fan_m3min": float}
+    # tabla de cumplimiento: sus columnas no son campos de un struct
+    types.update({c: float for c in tables._COMPLIANCE_NUMERIC})
+    types.update({c: bool for c in tables._COMPLIANCE_FLAGS})
     roots = (ventpy.VentilationInput(), ventpy.DieselEquipment(), ventpy.AirflowStation(),
              ventpy.NetworkBranch(), ventpy.AirwaySingularity(), ventpy.FanCurvePoint())
     for root in roots:
@@ -98,11 +101,13 @@ def _column_types():
                 inner_kind = _field_kind(inner, field, inner_value)
                 if inner_kind is not None:
                     types[f"{name}.{field}"] = inner_kind
+    # nanobind acepta True en un enum opcional (coal_airway): las columnas de texto mandan
+    types.update({c: _TEXT for c in tables._COMPLIANCE_TEXT})
     return types
 
 
 _EXCEL_DATE = r"^(\d{4})-(\d{2})-(\d{2}) 00:00:00$"
-_THOUSANDS = re.compile(r"[+-]?\d{1,3}(\.\d{3})+(,\d*)?")
+_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d*)?")   # un grupo de miles no empieza en 0
 
 
 def _cell(kind, text, decimal_comma):
@@ -369,12 +374,16 @@ def _print_fan_table(report):
         f"CATALOG PEAK:    Q_peak = {report['q_peak_m3min']:.2f} m3/min  "
         f"P_peak = {report['pressure_peak_pa']:.2f} Pa"
     )
-    veredicto = "OK (outside the stall zone)" if report["stall_ok"] \
-        else "STALL RISK (insufficient margin)"
-    print(
-        f"STALL MARGIN: actual = {report['stall_margin_actual'] * 100.0:.1f} %  "
-        f"required >= {report['stall_margin_required'] * 100.0:.1f} %  -> {veredicto}"
-    )
+    if not report["converged"]:   # sin cruce con la curva no hay margen que juzgar
+        print(f"STALL MARGIN: no verdict (no operating point)  "
+              f"required >= {report['stall_margin_required'] * 100.0:.1f} %")
+    else:
+        veredicto = "OK (outside the stall zone)" if report["stall_ok"] \
+            else "STALL RISK (insufficient margin)"
+        print(
+            f"STALL MARGIN: actual = {report['stall_margin_actual'] * 100.0:.1f} %  "
+            f"required >= {report['stall_margin_required'] * 100.0:.1f} %  -> {veredicto}"
+        )
     print(
         f"converged={report['converged']}  "
         f"in_curve_range={report['in_curve_range']}  "
@@ -549,6 +558,26 @@ def cmd_methane(args):
             rows, style=getattr(viz.VentPyStyle, args.theme)(), lang=args.lang)
         viz.savefig(args.plot, fig=fig)
     return 0   # a projection: a year in deficit is a finding, not an unreliable result
+
+
+def cmd_compliance(args):
+    rows = tables.compliance_table(_read_table(args.file), args.standard, args.as_of)
+    print(f"REGULATORY COMPLIANCE ({args.standard})")
+    header = (f"{'ID':<8} {'TOPIC':<22} {'CHECK':<24} {'MEASURED':>10} {'LIMIT':>10} "
+              f"{'UNIT':<7} STATUS")
+    print(header)
+    print("-" * len(header))
+    number = lambda x: "-" if x is None else f"{x:.4g}"
+    for row in rows:
+        print(f"{row['id'][:8]:<8} {row['topic']:<22} {row['check']:<24} "
+              f"{number(row['measured']):>10} {row['comparison'][:3]:>3}"
+              f"{number(row['limit']):>7} {row['unit']:<7} {row['status']}")
+    print()
+    counts = {s: sum(r["status"] == s for r in rows)
+              for s in ("compliant", "non_compliant", "not_regulated", "insufficient_data")}
+    print("SUMMARY: " + ", ".join(f"{n} {s}" for s, n in counts.items()))
+    _write_table(args.out, rows)
+    return 2 if counts["non_compliant"] else 0
 
 
 def cmd_energy(args):
@@ -831,7 +860,8 @@ def build_parser():
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
     commands = list(_OLD_NAMES) + [
-        "fan-design", "balance", "temperature", "methane", "energy", "trend", "gas-forecast"]
+        "fan-design", "balance", "temperature", "methane", "energy", "trend", "gas-forecast",
+        "compliance"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -1030,6 +1060,17 @@ def build_parser():
     trend.add_argument("--lang", choices=("en", "es"), default="en",
                        help="Language of the chart (default: en)")
     trend.set_defaults(func=cmd_trend)
+
+    compliance = command("compliance", "Regulatory compliance of measurements, topic by topic")
+    compliance.add_argument(
+        "file", help="Measurements table: 'id', 'topic' (air_balance, survey_interval, "
+                     "main_fan_panel, reentry, diesel_exhaust, diesel_ambient, "
+                     "auxiliary_ventilation, dust, methane, methane_monitoring, air_velocity, "
+                     "heat or gas_exposure) and the columns of each topic")
+    _add_standard(compliance, "Regulatory standard to check against (default: peru)")
+    compliance.add_argument("--as-of", default=None, metavar="MM/DD/YYYY",
+                            help="Date the survey months are counted to (default: today)")
+    compliance.set_defaults(func=cmd_compliance)
 
     return parser
 
