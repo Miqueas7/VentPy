@@ -555,6 +555,26 @@ def cmd_methane(args):
     return 0   # a projection: a year in deficit is a finding, not an unreliable result
 
 
+def cmd_compliance(args):
+    rows = tables.compliance_table(_read_table(args.file), args.standard, args.as_of)
+    print(f"REGULATORY COMPLIANCE ({args.standard})")
+    header = (f"{'ID':<8} {'TOPIC':<22} {'CHECK':<24} {'MEASURED':>10} {'LIMIT':>10} "
+              f"{'UNIT':<7} STATUS")
+    print(header)
+    print("-" * len(header))
+    number = lambda x: "-" if x is None else f"{x:.4g}"
+    for row in rows:
+        print(f"{row['id'][:8]:<8} {row['topic']:<22} {row['check']:<24} "
+              f"{number(row['measured']):>10} {row['comparison'][:2]:>2}"
+              f"{number(row['limit']):>8} {row['unit']:<7} {row['status']}")
+    print()
+    counts = {s: sum(r["status"] == s for r in rows)
+              for s in ("compliant", "non_compliant", "not_regulated", "insufficient_data")}
+    print("SUMMARY: " + ", ".join(f"{n} {s}" for s, n in counts.items()))
+    _write_table(args.out, rows)
+    return 2 if counts["non_compliant"] else 0
+
+
 def cmd_energy(args):
     rows = tables.energy_table(_read_table(args.file), args.currency)
     print("PROJECTION (engineering criterion): ventilation energy and cost of the plan; "
@@ -835,7 +855,8 @@ def build_parser():
     parser.add_argument(
         "--version", action="version", version=f"ventpy {ventpy.__version__}")
     commands = list(_OLD_NAMES) + [
-        "fan-design", "balance", "temperature", "methane", "energy", "trend", "gas-forecast"]
+        "fan-design", "balance", "temperature", "methane", "energy", "trend", "gas-forecast",
+        "compliance"]
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{" + ",".join(commands) + "}")
 
@@ -1034,6 +1055,17 @@ def build_parser():
     trend.add_argument("--lang", choices=("en", "es"), default="en",
                        help="Language of the chart (default: en)")
     trend.set_defaults(func=cmd_trend)
+
+    compliance = command("compliance", "Regulatory compliance of measurements, topic by topic")
+    compliance.add_argument(
+        "file", help="Measurements table: 'id', 'topic' (air_balance, survey_interval, "
+                     "main_fan_panel, reentry, diesel_exhaust, diesel_ambient, "
+                     "auxiliary_ventilation, dust, methane, air_velocity or heat) and the "
+                     "columns of each topic")
+    _add_standard(compliance, "Regulatory standard to check against (default: peru)")
+    compliance.add_argument("--as-of", default=None, metavar="MM/DD/YYYY",
+                            help="Date the survey months are counted to (default: today)")
+    compliance.set_defaults(func=cmd_compliance)
 
     return parser
 

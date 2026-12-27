@@ -569,3 +569,27 @@ def test_balance_with_a_date_instead_of_a_year_is_an_input_error(tmp_path, capsy
     code, _, err = _run(capsys, ["balance", archivo])
     assert code == 1
     assert "year" in err and "2027" in err
+
+
+# --- ventpy compliance ----------------------------------------------------------------
+_CUMPLIMIENTO = [
+    {"id": "B1", "topic": "air_balance", "q_in_m3min": 1000, "q_out_m3min": 880},
+    {"id": "D1", "topic": "diesel_exhaust", "co_ppm": 450, "no2_ppm": 90},
+]
+
+
+def test_cli_compliance(tmp_path, capsys):
+    salida = tmp_path / "out.csv"
+    code, out, _ = _run(capsys, ["compliance", _csv(tmp_path, "c.csv", _CUMPLIMIENTO),
+                                 "--as-of", "12/26/2026", "--out", str(salida)])
+    assert code == 2 and "non_compliant" in out
+    assert [r["status"] for r in _read(str(salida))] == [
+        "non_compliant", "compliant", "compliant"]
+    code, _, _ = _run(capsys, ["compliance", _csv(tmp_path, "d.csv", _CUMPLIMIENTO[1:])])
+    assert code == 0
+
+
+def test_cli_normas_de_carbon_en_demand(tmp_path, capsys):
+    code, _, err = _run(capsys, ["demand", _csv(tmp_path, "s.csv", [_FRENTE]),
+                                 "--standard", "peru-coal"])
+    assert code in (0, 2) and "invalid choice" not in err
