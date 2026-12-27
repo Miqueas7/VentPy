@@ -3,7 +3,8 @@
 The measurements of a synthetic metal mine come from one CSV file: one row per
 measurement and one topic per row (air balance, survey interval, main fan
 panel, re-entry after blasting, diesel exhaust and ambient gases, auxiliary
-ventilation, dust, methane, air velocity and heat). One call checks all of them
+ventilation, dust, methane, air velocity and heat), plus gas exposure and
+how often methane is read in a coal mine. One call checks all of them
 against a standard and returns one row per check with its limit, margin and
 citation. Synthetic data, not a real mine.
 
@@ -95,6 +96,38 @@ coal = tables.compliance_table([
 show(coal, "colombia-coal")
 assert [r["status"] for r in coal] == ["non_compliant", "compliant", "non_compliant",
                                        "compliant"]
+
+# Gas exposure and total dust against DS 594 (Chile): the CO average of a 10-h
+# shift against the LPP times Fj, NO2 peaks against the LPT (Art. 60), the
+# lowest oxygen reading, and total dust times Fj.
+gases = tables.compliance_table([
+    {"id": "G-01", "topic": "gas_exposure", "gas": "co", "twa": 32, "hours_day": 10},
+    {"id": "G-02", "topic": "gas_exposure", "gas": "no2", "peak": 6,
+     "excursions_per_day": 2, "min_gap_min": 90},
+    {"id": "G-03", "topic": "gas_exposure", "gas": "o2", "lowest": 19.0},
+    {"id": "P-01", "topic": "dust", "total_mgm3": 6, "hours_day": 10},
+], standard="chile", as_of=AS_OF)
+show(gases, "chile")
+g = {(r["id"], r["check"]): r for r in gases}
+# LPP 44 ppm x Fj (8/10 x 14/16 = 0.70) = 30.8 ppm.
+assert abs(g[("G-01", "twa")]["limit"] - 30.8) < 1e-9
+assert g[("G-01", "twa")]["status"] == "non_compliant"
+assert g[("G-02", "excursion_peak")]["status"] == "non_compliant"     # 6 > LPT 5 ppm
+assert g[("G-02", "excursions_per_day")]["status"] == "compliant"
+assert g[("G-03", "min")]["status"] == "non_compliant"                 # 19.0 < 19.5 %
+assert abs(g[("P-01", "total")]["limit"] - 5.6) < 1e-9                 # 8 mg/m3 x 0.70
+
+# How often methane is read in a coal mine: every 30 min in Chile (DS 132,
+# Art. 279) and, in Colombia, by the category of the mine (Decreto 1886, Art. 60).
+for standard, row, expected in (
+        ("chile-coal", {"interval_min": 45}, "non_compliant"),
+        ("colombia-coal", {"interval_min": 150, "coal_category": "II",
+                           "at_shift_start": True, "before_blasting": True},
+         "non_compliant")):
+    reading = tables.compliance_table([{"id": "L-01", "topic": "methane_monitoring", **row}],
+                                      standard=standard, as_of=AS_OF)
+    show(reading, standard)
+    assert {r["check"]: r["status"] for r in reading}["interval"] == expected
 
 out_dir = HERE / (sys.argv[1] if len(sys.argv) > 1 else "output")
 out_dir.mkdir(exist_ok=True)

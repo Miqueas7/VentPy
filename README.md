@@ -31,7 +31,7 @@ VentPy helps mining engineers estimate ventilation demand for underground operat
 - Fan curve, operating point and stall margin, standalone or coupled to a network
 - Permissible exposure limits (LMP) for regulated gases, by standard
 - Coal mines under Peru, Colombia and Mexico: gassy zones, the diesel factor by exhaust CO and the minimum velocity by coal airway
-- Regulatory compliance of measurements in 11 topics (air balance, survey interval, main fan panel, re-entry, diesel exhaust and ambient gases, auxiliary ventilation, dust, methane, air velocity and heat stress), each check with its limit, margin and article
+- Regulatory compliance of measurements in 13 topics (air balance, survey interval, main fan panel, re-entry, diesel exhaust and ambient gases, auxiliary ventilation, dust, methane, methane monitoring, gas exposure, air velocity and heat stress), each check with its limit, margin and article
 - Exposure limits corrected for the shift, and heat stress by WBGT or effective temperature, as each standard fixes them
 - A `ventpy` command-line interface and an optional charts module (one chart per calculation, ready for Word reports) with HTML reporting
 
@@ -67,10 +67,11 @@ Mexico:   23.0 m3/min (1.5 m3/min/person)
 - `RegulatoryConfig.colombia()`: `Decreto 1886 de 2015`, Reglamento de Seguridad en las Labores Mineras Subterráneas (as amended by `Decreto 944 de 2022`). A single altitude step at 1,500 masl; 6 m³/min per HP.
 - `RegulatoryConfig.mexico()`: `NOM-023-STPS-2012`, for underground mines other than coal. No altitude scale; gas limits come by reference from `NOM-010-STPS-2014`. Coal mines fall under `NOM-032-STPS-2008`: use `mexico_coal()`.
 - `RegulatoryConfig.chile_small_mining()`: `DS 132`, Título XV, for operations of up to 5,000 t/month (3 m³/min per HP, Art. 627, and the surveys of Art. 628).
+- `RegulatoryConfig.chile_coal()`: `DS 132`, Título V. The airflow and velocities of `chile()` (Art. 266), the methane of Arts. 274, 279 and 285, and the bituminous coal dust of `DS 594`, Art. 66 (1.7 mg/m³).
 - `RegulatoryConfig.peru_coal()`: `DS 024-2016-EM`, Arts. 258 and 259. 4.5 m³/min per person up to 1,500 masl, raised by the percentages of Art. 247 (6.3 / 7.65 / 9.0), and doubled in a gassy zone (`ch4_percent` above 0.5%).
 - `RegulatoryConfig.colombia_coal()`: `Decreto 1886 de 2015` for coal mines. 4 m³/min per HP when `diesel_exhaust_co_ppm` does not exceed 800 ppm (Art. 54 par. 2, also under `colombia()`), and the minimum velocity of Art. 56 by `coal_airway`.
 - `RegulatoryConfig.mexico_coal()`: `NOM-032-STPS-2008`, its own standard (`RegulatoryStandard.NOM032_Mexico`). 3 m³/min per worker, 6 m³/min per HP and 0.5 to 8.0 m/s; no value is taken from `NOM-023-STPS-2012`.
-- `RegulatoryConfig.for_standard(standard)` builds a preset from a `RegulatoryStandard` enum member. The tables and the `--standard` flag of the CLI take the names `peru`, `chile`, `colombia`, `mexico`, `chile-small-mining`, `peru-coal`, `colombia-coal` and `mexico-coal`.
+- `RegulatoryConfig.for_standard(standard)` builds a preset from a `RegulatoryStandard` enum member. The tables and the `--standard` flag of the CLI take the names `peru`, `chile`, `colombia`, `mexico`, `chile-small-mining`, `chile-coal`, `peru-coal`, `colombia-coal` and `mexico-coal`.
 
 Where a standard does not regulate a concept (post-blast dilution time, duct leakage, minimum velocity outside coal mines in Colombia, minimum oxygen in workings in Mexico), the printed citation says so and attributes the value to engineering criteria.
 
@@ -186,7 +187,7 @@ RP-450  auxiliary_fan_required   compliant      -
 RP-450  duct_to_face             compliant      20.0%
 ```
 
-`status` is `compliant`, `non_compliant`, `not_regulated` (the standard fixes no value, and the citation says so) or `insufficient_data` (an empty cell is "not measured", never a pass). The 11 topics and their columns are in the docstring of `compliance_table` and in [`examples/11-compliance`](https://github.com/Miqueas7/VentPy/tree/master/examples/11-compliance). `shift_factor`, `heat_index` and `heat_limit` are also available on their own.
+`status` is `compliant`, `non_compliant`, `not_regulated` (the standard fixes no value, and the citation says so) or `insufficient_data` (an empty cell is "not measured", never a pass). The 13 topics and their columns are in the docstring of `compliance_table` and in [`examples/11-compliance`](https://github.com/Miqueas7/VentPy/tree/master/examples/11-compliance). `shift_factor`, `heat_index` and `heat_limit` are also available on their own.
 
 Since 0.5.0 the warnings, the errors and the CLI of VentPy are in English only; the official names of the standards are not translated. The Spanish equivalents are in [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 
@@ -202,7 +203,7 @@ Installing VentPy also installs the `ventpy` command, a thin presentation layer 
 - `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out FILE]`: fan size and speed by similarity, with the motor and the chart of its curves
 - `ventpy compliance <measurements.csv> [--standard STANDARD] [--as-of MM/DD/YYYY] [--out FILE]`: regulatory compliance of the measurements, one row per check
 
-`STANDARD` is one of `peru` (the default), `chile`, `colombia`, `mexico`, `chile-small-mining`, `peru-coal`, `colombia-coal` and `mexico-coal`.
+`STANDARD` is one of `peru` (the default), `chile`, `colombia`, `mexico`, `chile-small-mining`, `chile-coal`, `peru-coal`, `colombia-coal` and `mexico-coal`.
 
 Exit codes are meaningful: `0` success, `1` invalid input, `2` a calculated-but-unreliable result (a network that did not converge, a zone in deficit, a fan operating point outside its catalog curve, a non-compliant check). See each subcommand's help (`ventpy <subcommand> -h`).
 
@@ -222,7 +223,7 @@ regulation_ref: DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)
 
 VentPy exposes 133 public names (`ventpy.__all__`). Main entry points:
 
-- `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.chile_small_mining()`, `.peru_coal()`, `.colombia_coal()`, `.mexico_coal()`, `.for_standard(...)`), `regulation_reference(topic, config)` / `RegulatoryTopic`
+- `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.chile_small_mining()`, `.chile_coal()`, `.peru_coal()`, `.colombia_coal()`, `.mexico_coal()`, `.for_standard(...)`), `regulation_reference(topic, config)` / `RegulatoryTopic`
 - `VentilationGovernor`, `VentilationInput`
 - `DieselFleet`, `AtmosphericParams`, `PersonnelParams`, `BlastingParams`, `DustParams`, `ThermalParams`
 

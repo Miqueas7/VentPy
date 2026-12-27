@@ -31,7 +31,7 @@ VentPy ayuda a ingenieros de minas a estimar la demanda de ventilación en opera
 - Curva de ventilador, punto de operación y margen de stall, independiente o acoplado a una red
 - Límites máximos permisibles (LMP) de gases regulados, por norma
 - Minas de carbón en Perú, Colombia y México: zonas gaseadas, factor diésel según el CO del escape y velocidad mínima por tipo de vía
-- Cumplimiento normativo de las mediciones en 11 temas (balance de aire, intervalo de aforo, panel del ventilador principal, reingreso, gases del escape y del ambiente diésel, ventilación auxiliar, polvo, metano, velocidad del aire y carga térmica), cada comprobación con su límite, su margen y su artículo
+- Cumplimiento normativo de las mediciones en 13 temas (balance de aire, intervalo de aforo, panel del ventilador principal, reingreso, gases del escape y del ambiente diésel, ventilación auxiliar, polvo, metano, frecuencia de medición de metano, exposición a gases, velocidad del aire y carga térmica), cada comprobación con su límite, su margen y su artículo
 - Límites de exposición corregidos por jornada, y carga térmica por TGBH o temperatura efectiva, tal como los fija cada norma
 - Una interfaz de línea de comandos `ventpy` y un módulo opcional de gráficos (uno por cálculo, listo para informes en Word) con reportes HTML
 
@@ -67,10 +67,11 @@ Mexico:   23.0 m3/min (1.5 m3/min/person)
 - `RegulatoryConfig.colombia()`: `Decreto 1886 de 2015`, Reglamento de Seguridad en las Labores Mineras Subterráneas (consolidado con el `Decreto 944 de 2022`). Un solo escalón de altitud a los 1.500 msnm; 6 m³/min por HP.
 - `RegulatoryConfig.mexico()`: `NOM-023-STPS-2012`, para minas subterráneas que no son de carbón. No escala por altitud; los límites de gases llegan por remisión a la `NOM-010-STPS-2014`. Las minas de carbón se rigen por la `NOM-032-STPS-2008`: usa `mexico_coal()`.
 - `RegulatoryConfig.chile_small_mining()`: `DS 132`, Título XV, para faenas de hasta 5.000 t/mes (3 m³/min por HP, Art. 627, y los aforos del Art. 628).
+- `RegulatoryConfig.chile_coal()`: `DS 132`, Título V. Los caudales y velocidades de `chile()` (Art. 266), el metano de los Arts. 274, 279 y 285, y el polvo de carbón bituminoso del `DS 594`, Art. 66 (1,7 mg/m³).
 - `RegulatoryConfig.peru_coal()`: `DS 024-2016-EM`, Arts. 258 y 259. 4,5 m³/min por persona hasta 1.500 msnm, aumentados con los porcentajes del Art. 247 (6,3 / 7,65 / 9,0), y el doble en zona gaseada (`ch4_percent` sobre 0,5 %).
 - `RegulatoryConfig.colombia_coal()`: `Decreto 1886 de 2015` para minas de carbón. 4 m³/min por HP si `diesel_exhaust_co_ppm` no pasa de 800 ppm (Art. 54 par. 2, también con `colombia()`), y la velocidad mínima del Art. 56 según `coal_airway`.
 - `RegulatoryConfig.mexico_coal()`: `NOM-032-STPS-2008`, norma propia (`RegulatoryStandard.NOM032_Mexico`). 3 m³/min por trabajador, 6 m³/min por HP y de 0,5 a 8,0 m/s; no toma ningún valor de la `NOM-023-STPS-2012`.
-- `RegulatoryConfig.for_standard(standard)` construye un preajuste a partir de un miembro del enum `RegulatoryStandard`. Las tablas y el flag `--standard` de la CLI reciben los nombres `peru`, `chile`, `colombia`, `mexico`, `chile-small-mining`, `peru-coal`, `colombia-coal` y `mexico-coal`.
+- `RegulatoryConfig.for_standard(standard)` construye un preajuste a partir de un miembro del enum `RegulatoryStandard`. Las tablas y el flag `--standard` de la CLI reciben los nombres `peru`, `chile`, `colombia`, `mexico`, `chile-small-mining`, `chile-coal`, `peru-coal`, `colombia-coal` y `mexico-coal`.
 
 Donde una norma no regula un concepto (tiempo de dilución tras la voladura, fugas en ductos, velocidad mínima fuera del carbón en Colombia, oxígeno mínimo en labores en México), la cita impresa lo declara y atribuye el valor a criterio de ingeniería.
 
@@ -186,7 +187,7 @@ RP-450  auxiliary_fan_required   compliant      -
 RP-450  duct_to_face             compliant      20.0%
 ```
 
-`status` es `compliant` (cumple), `non_compliant` (no cumple), `not_regulated` (la norma no fija el valor, y la cita lo dice) o `insufficient_data` (una celda vacía es «no medido», nunca un cumplimiento). Los 11 temas y sus columnas están en el docstring de `compliance_table` y en [`examples/11-compliance`](https://github.com/Miqueas7/VentPy/tree/master/examples/11-compliance). `shift_factor`, `heat_index` y `heat_limit` también se usan por separado.
+`status` es `compliant` (cumple), `non_compliant` (no cumple), `not_regulated` (la norma no fija el valor, y la cita lo dice) o `insufficient_data` (una celda vacía es «no medido», nunca un cumplimiento). Los 13 temas y sus columnas están en el docstring de `compliance_table` y en [`examples/11-compliance`](https://github.com/Miqueas7/VentPy/tree/master/examples/11-compliance). `shift_factor`, `heat_index` y `heat_limit` también se usan por separado.
 
 Desde la 0.5.0 los avisos, los errores y la CLI de VentPy están solo en inglés; los nombres oficiales de las normas no se traducen. Las equivalencias están en [`GLOSSARY_ES_EN.md`](https://github.com/Miqueas7/VentPy/blob/master/GLOSSARY_ES_EN.md).
 
@@ -202,7 +203,7 @@ Instalar VentPy también instala el comando `ventpy`, una capa de presentación 
 - `ventpy fan-design <family.csv> --flow Q --pressure P --catalog-diameter D --catalog-speed N [--plot fan.png] [--out ARCHIVO]`: diámetro y velocidad de un ventilador por semejanza, con el motor y el gráfico de sus curvas
 - `ventpy compliance <measurements.csv> [--standard NORMA] [--as-of MM/DD/YYYY] [--out ARCHIVO]`: cumplimiento normativo de las mediciones, una fila por comprobación
 
-`NORMA` es una de `peru` (la que va por defecto), `chile`, `colombia`, `mexico`, `chile-small-mining`, `peru-coal`, `colombia-coal` y `mexico-coal`.
+`NORMA` es una de `peru` (la que va por defecto), `chile`, `colombia`, `mexico`, `chile-small-mining`, `chile-coal`, `peru-coal`, `colombia-coal` y `mexico-coal`.
 
 Los códigos de salida son significativos: `0` éxito, `1` entrada inválida, `2` un resultado calculado pero no confiable (una red que no convergió, una zona en déficit, un punto de operación de ventilador fuera de su curva de catálogo, una comprobación que no cumple). Ver la ayuda de cada subcomando (`ventpy <subcomando> -h`).
 
@@ -222,7 +223,7 @@ regulation_ref: DS 024-2016-EM, Anexo 15, row 33 (via Art. 246)
 
 VentPy expone 133 nombres públicos (`ventpy.__all__`). Puntos de entrada principales:
 
-- `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.chile_small_mining()`, `.peru_coal()`, `.colombia_coal()`, `.mexico_coal()`, `.for_standard(...)`), `regulation_reference(topic, config)` / `RegulatoryTopic`
+- `RegulatoryConfig` (`.peru()`, `.chile()`, `.colombia()`, `.mexico()`, `.chile_small_mining()`, `.chile_coal()`, `.peru_coal()`, `.colombia_coal()`, `.mexico_coal()`, `.for_standard(...)`), `regulation_reference(topic, config)` / `RegulatoryTopic`
 - `VentilationGovernor`, `VentilationInput`
 - `DieselFleet`, `AtmosphericParams`, `PersonnelParams`, `BlastingParams`, `DustParams`, `ThermalParams`
 

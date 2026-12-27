@@ -12,8 +12,16 @@ mines and compliance are new paths.
 
 ### Added
 
-**Coal mines.** Three presets, also as standard names in every table and in
-the CLI (`--standard peru-coal|colombia-coal|mexico-coal`):
+**Coal mines.** Four presets, also as standard names in every table and in
+the CLI (`--standard chile-coal|peru-coal|colombia-coal|mexico-coal`):
+
+- `RegulatoryConfig.chile_coal()`: DS 132, Título V. Airflow and velocities are
+  those of `chile()`, because Art. 266 applies the whole regulation to coal
+  mines. It adds the methane limits of Art. 274 (2 % at coal-winning faces,
+  0.75 % in the general return), 1.5 % before blasting (Art. 285) and the
+  bituminous coal dust of DS 594, Art. 66 (1.7 mg/m3 respirable, x Fj x Fa;
+  the table has no anthracite row, so `anthracite=True` is `not_regulated`).
+  `ch4_percent` warns above the face limit of each standard (2 % in Chile).
 
 - `RegulatoryConfig.peru_coal()`: 4.5 m3/min per person up to 1500 m a.s.l.
   (DS 024-2016-EM, Art. 258 a), raised by the percentages of the Art. 247 scale:
@@ -66,12 +74,12 @@ of DS 594, Art. 96 (Chile); WBGT of NOM-015-STPS-2001 (Mexico); effective
 temperature and permitted hours of Decreto 1886 de 2015, Arts. 217 and 218
 (Colombia).
 
-**Regulatory compliance.** `ComplianceCalculator` checks 11 topics and returns
+**Regulatory compliance.** `ComplianceCalculator` checks 13 topics and returns
 `ComplianceCheck` items with the measured value, the limit, the comparison,
 the `ComplianceStatus`, the margin, the citation and notes: `air_balance`,
 `survey_interval`, `main_fan_panel`, `reentry`, `diesel_exhaust`,
-`diesel_ambient`, `auxiliary_ventilation`, `dust`, `methane`, `air_velocity`
-and `heat`. Where the standard fixes no value the status is `not_regulated`
+`diesel_ambient`, `auxiliary_ventilation`, `dust`, `methane`,
+`methane_monitoring`, `gas_exposure`, `air_velocity` and `heat`. Where the standard fixes no value the status is `not_regulated`
 and the citation says so; an empty cell is `insufficient_data`, never a pass.
 
 - Each limit comes from the standard's own table: respirable coal dust
@@ -80,11 +88,31 @@ and the citation says so; an empty cell is `insufficient_data`, never a pass.
   `Tripoli`); under `colombia-coal` and `mexico-coal` the methane limit is the
   value at which work stops, so reaching it is `non_compliant`;
   NOM-032-STPS-2008 surveys every 7 days (8.1.11.1). Under `chile` the methane
-  check is `not_regulated`: DS 132 fixes methane limits only for coal mines
-  (Título V, Arts. 274 and 285) and VentPy has no Chilean coal preset. The
+  check is `not_regulated` and points to `chile-coal`: DS 132 fixes methane
+  limits only for coal mines (Título V, Arts. 274 and 285). The
   30 m duct distance of DS 132, Art. 141 applies to development drifts, not
   to stopes. The Peruvian WBGT limit cites Art. 104 and Anexo 13 with
   Guía N.º 2.
+- `gas_exposure` (`GasExposureMeasurement`): the 8-h average against the gas
+  table of each standard times its shift factor (Fj, Brief and Scala,
+  NOM-010 10.4.1; Peru 1.0 with a note), the STEL and the ceiling as printed,
+  the oxygen minimum and maximum, and the excursions of DS 594, Art. 60 in
+  Chile (up to 5 times the LPP, or the LPT if there is one; 4 a day; one an
+  hour). Peru, Colombia and Mexico allow 4 STEL exposures a day, 60 min
+  apart. Methane in % (the explosive limits of Chile and Colombia) goes to
+  the `methane` topic; in ppm (DS 024-2016-EM Anexo 15, NOM-010-STPS-2014) it
+  is checked as an exposure. The Chilean CO LPP stays at 44 ppm (DS 594,
+  Art. 66); the 40 ppm of DS 132, Art. 135 is the diesel stop threshold of
+  `diesel_ambient`.
+- `methane_monitoring` (`CoalCategory`: `I`, `II`, `III`): how often methane
+  is read. Decreto 1886 de 2015, Art. 60, by the category of Art. 58 (I at
+  shift start and before blasting; II also at least every 2 h; III
+  continuous); DS 132, Art. 279, every 30 min; DS 024-2016-EM, Art. 259 b),
+  every hour in a gassy zone; NOM-032-STPS-2008, 8.2.13.2, at the start,
+  during and at the end of each shift. Outside coal mines it is
+  `not_regulated`.
+- `DustMeasurement.total_mgm3`: total dust in Chile, DS 594, Art. 66,
+  8 mg/m3 x Fj x Fa.
 - `tables.compliance_table(rows, standard="peru", as_of=None)`: one row per
   measurement in, one row per check out (`id`, `topic`, `check`, `measured`,
   `limit`, `unit`, `comparison`, `status`, `margin`, `citation`, `notes`). A
@@ -108,9 +136,9 @@ and the citation says so; an empty cell is `insufficient_data`, never a pass.
 - `RegulatoryStandard` has a fifth member, `NOM032_Mexico`, and
   `RegulatoryConfig.for_standard(RegulatoryStandard.NOM032_Mexico)` returns
   `mexico_coal()`. C++ code with a `switch` over the enum needs the new case.
-- `coal_mine = True` under a general preset (Peru, Colombia or Mexico) keeps
-  its result and its warning now names the coal standard to use
-  (`peru-coal`, `colombia-coal` or `mexico-coal`) instead of saying the coal
+- `coal_mine = True` under a general preset (Peru, Chile, Colombia or Mexico)
+  keeps its result and its warning now names the coal standard to use
+  (`chile-coal`, `peru-coal`, `colombia-coal` or `mexico-coal`) instead of saying the coal
   rules are not implemented.
 - The heat stress referral of the thermal demand (`RegulatoryTopic.ThermalStressReferral`)
   now names `heat_index` and `heat_limit`, and under DS 024-2016-EM also

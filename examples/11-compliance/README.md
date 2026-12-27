@@ -26,6 +26,8 @@ The table covers the 11 topics:
 | `air_velocity` | `velocity_ms`, `zone_type`, `diesel` |
 | `heat` | `wet_bulb_c`, `globe_c`, `dry_bulb_c`, `air_velocity_ms`, `solar`, `workload`, `work_fraction` |
 
+After the CSV, the script checks two more topics with rows written in the code: `gas_exposure` and total dust against DS 594 (Chile: the CO average of a 10-h shift against 44 ppm x Fj = 30.8 ppm, NO2 peaks against the LPT, the lowest oxygen reading), and `methane_monitoring` under `chile-coal` (every 30 min, DS 132, Art. 279) and `colombia-coal` (category II: every 2 h, at shift start and before blasting, Decreto 1886 de 2015, Art. 60).
+
 The docstring of `compliance_table` lists every column of each topic. A
 cell of another topic must stay empty: filling it is an error of the row.
 

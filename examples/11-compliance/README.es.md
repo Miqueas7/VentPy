@@ -26,6 +26,8 @@ La tabla cubre los 11 temas:
 | `air_velocity` | `velocity_ms`, `zone_type`, `diesel` |
 | `heat` | `wet_bulb_c`, `globe_c`, `dry_bulb_c`, `air_velocity_ms`, `solar`, `workload`, `work_fraction` |
 
+Después del CSV, el script revisa dos temas más con filas escritas en el código: `gas_exposure` y el polvo total contra el DS 594 (Chile: el promedio de CO de una jornada de 10 h contra 44 ppm × Fj = 30,8 ppm, los picos de NO2 contra el LPT y la lectura más baja de oxígeno), y `methane_monitoring` con `chile-coal` (cada 30 min, DS 132, Art. 279) y `colombia-coal` (categoría II: cada 2 h, al inicio del turno y antes de la voladura, Decreto 1886 de 2015, Art. 60).
+
 El docstring de `compliance_table` lista todas las columnas de cada tema. La
 celda de otro tema tiene que quedar vacía: llenarla es un error de la fila.
 
