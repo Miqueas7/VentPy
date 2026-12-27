@@ -64,3 +64,60 @@ def test_dataframe_entra_y_sale():
     pd = pytest.importorskip("pandas")
     out = tables.compliance_table(pd.DataFrame(FILAS[:2]), as_of="12/26/2026")
     assert isinstance(out, pd.DataFrame) and list(out.columns) == COLUMNAS
+
+
+# --- revisión temprana ----------------------------------------------------------------
+import math
+
+import ventpy
+
+
+def test_mediciones_negativas_son_error():
+    for fila in ({"id": "E", "topic": "diesel_exhaust", "co_ppm": -5},
+                 {"id": "D", "topic": "dust", "respirable_mgm3": -1},
+                 {"id": "S", "topic": "survey_interval", "survey": "general",
+                  "months_elapsed": -3},
+                 {"id": "X", "topic": "auxiliary_ventilation", "single_access": True,
+                  "advance_m": -5, "has_auxiliary_fan": False},
+                 {"id": "F", "topic": "main_fan_panel", "fan_q_m3min": -10,
+                  "has_control_panel": False},
+                 {"id": "H", "topic": "heat", "wet_bulb_c": -300, "globe_c": 20,
+                  "workload": "light"}):
+        with pytest.raises(ValueError, match="row 1"):
+            tables.compliance_table([fila], standard="peru")
+    with pytest.raises(ValueError, match="row 1"):
+        tables.compliance_table([{"id": "M", "topic": "methane", "ch4_percent": -2}],
+                                standard="colombia-coal")
+
+
+def test_colombia_calor_sin_limite_hasta_28():
+    out = tables.compliance_table([{"id": "H", "topic": "heat", "wet_bulb_c": 26,
+                                    "dry_bulb_c": 30, "air_velocity_ms": 0.5,
+                                    "exposure_hours": 12}], standard="colombia")
+    assert out[0]["status"] == "compliant" and "no stay limit" in out[0]["notes"]
+    assert math.isinf(ventpy.heat_limit("colombia", "moderate", index_c=28).max_hours)
+
+
+def test_colombia_carbon_velocidad_sin_via_es_dato_insuficiente():
+    out = tables.compliance_table([{"id": "V", "topic": "air_velocity", "velocity_ms": 1.0}],
+                                  standard="colombia-coal")
+    fila = next(r for r in out if r["check"] == "min")
+    assert fila["status"] == "insufficient_data" and "coal_airway" in fila["notes"]
+
+
+def test_calor_con_nan_es_dato_insuficiente():
+    h = ventpy.HeatInput()
+    h.wet_bulb_c, h.dry_bulb_c, h.air_velocity_ms, h.exposure_hours = math.nan, 30, 0.5, 2
+    c = ventpy.ComplianceCalculator.heat(h, ventpy.RegulatoryConfig.colombia())[0]
+    assert c.status == ventpy.ComplianceStatus.InsufficientData
+
+
+def test_jornada_de_24_horas_es_error():
+    with pytest.raises(ValueError):
+        ventpy.shift_factor("chile", 24)
+
+
+def test_celdas_de_texto_vacias_son_vacias():
+    out = tables.compliance_table([{"id": "D", "topic": "dust", "respirable_mgm3": "1.0",
+                                    "q_in_m3min": "", "misfire": " "}], standard="peru")
+    assert {r["check"] for r in out} == {"respirable"}

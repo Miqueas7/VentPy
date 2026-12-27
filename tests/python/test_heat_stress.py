@@ -26,7 +26,7 @@ def test_tgbh_necesita_el_globo():
 def test_colombia_temperatura_efectiva():
     r = ventpy.heat_index("colombia", 26, None, dry_bulb_c=32, air_velocity_ms=1.0)
     assert r.index_c == pytest.approx(0.7 * 26 + 0.3 * 32 - 1.0)              # 26.8
-    assert ventpy.heat_limit("colombia", "moderate", index_c=28).max_hours == 8
+    assert ventpy.heat_limit("colombia", "moderate", index_c=28).max_hours == float("inf")   # Art. 218: sin límite
     assert ventpy.heat_limit("colombia", "moderate", index_c=29.4).max_hours == 4   # fila superior
     assert ventpy.heat_limit("colombia", "moderate", index_c=31).max_hours == 2
     assert ventpy.heat_limit("colombia", "moderate", index_c=32).max_hours == 0

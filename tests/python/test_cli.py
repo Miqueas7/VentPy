@@ -593,3 +593,15 @@ def test_cli_normas_de_carbon_en_demand(tmp_path, capsys):
     code, _, err = _run(capsys, ["demand", _csv(tmp_path, "s.csv", [_FRENTE]),
                                  "--standard", "peru-coal"])
     assert code in (0, 2) and "invalid choice" not in err
+
+
+def test_cli_compliance_coma_decimal_y_miles(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    path.write_text("id;topic;fan_q_m3min;has_control_panel;co_ppm;velocity_ms\n"
+                    "F1;main_fan_panel;4.200;no;;\n"
+                    "E1;diesel_exhaust;;;1.200;\n"
+                    "V1;air_velocity;;;;0,5\n", encoding="utf-8")
+    code, out, err = _run(capsys, ["compliance", str(path)])
+    assert code == 2, err
+    assert "4200" in out and "1200" in out
+    assert " re " not in out and "req" in out

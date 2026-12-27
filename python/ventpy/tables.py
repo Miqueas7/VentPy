@@ -77,6 +77,8 @@ def _value(value):
         value = value.item()          # escalares de NumPy
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return None
+    if isinstance(value, str) and not value.strip():
+        return None                   # celda en blanco de csv.DictReader
     return value
 
 
@@ -1241,6 +1243,16 @@ _COMPLIANCE_TOPICS = {
               "exposure_hours", "solar", "workload", "work_fraction"},
              lambda r, c, _: _heat(r, c)),
 }
+
+# Tipos de las columnas para quien lee el CSV (la CLI): la coma decimal y el punto de
+# miles solo se interpretan en columnas numéricas.
+_COMPLIANCE_FLAGS = {"has_control_panel", "gases_below_limits", "misfire", "no_smoke",
+                     "single_access", "has_auxiliary_fan", "before_blasting", "diesel",
+                     "blasting_agents", "solar"}
+_COMPLIANCE_TEXT = {"id", "topic", "survey", "last_survey", "initiation", "working", "site",
+                    "coal_airway", "zone_type", "workload"}
+_COMPLIANCE_NUMERIC = {c for cols, _ in _COMPLIANCE_TOPICS.values() for c in cols} \
+    - _COMPLIANCE_FLAGS - _COMPLIANCE_TEXT
 
 
 def _nan(x):

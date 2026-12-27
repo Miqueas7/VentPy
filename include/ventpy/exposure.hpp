@@ -35,9 +35,9 @@ struct ShiftFactor {
 namespace detail {
 
 inline void check_hours(double hours_day, std::optional<double> hours_week) {
-    if (!(hours_day > 0.0 && hours_day <= 24.0)) {
+    if (!(hours_day > 0.0 && hours_day < 24.0)) {
         throw std::invalid_argument(
-            "Domain error [VentPy]: hours_day must be in (0, 24].");
+            "Domain error [VentPy]: hours_day must be in (0, 24).");
     }
     if (hours_week && !(*hours_week > 0.0 && *hours_week <= 168.0)) {
         throw std::invalid_argument(

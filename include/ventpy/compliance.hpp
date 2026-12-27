@@ -100,6 +100,21 @@ inline bool is_mexico(RegulatoryStandard s) {
     return s == RegulatoryStandard::NOM023_Mexico || s == RegulatoryStandard::NOM032_Mexico;
 }
 
+/// Una medición negativa no existe (salvo una temperatura): error, nunca un cumplimiento.
+inline void require_physical(const ComplianceCheck& c, double measured) {
+    if (c.unit != "C" && measured < 0.0) {
+        throw std::invalid_argument("Domain error [VentPy]: " + c.topic + " " + c.check +
+                                    " must be >= 0 " + c.unit + ".");
+    }
+}
+
+inline void require_non_negative(std::optional<double> v, const char* what) {
+    if (v && *v < 0.0) {
+        throw std::invalid_argument(std::string("Domain error [VentPy]: ") + what +
+                                    " must be >= 0.");
+    }
+}
+
 /// Comprobación de un máximo (`strict`: la norma dice «menor que»).
 inline ComplianceCheck check_max(std::string topic, std::string check,
                                  std::optional<double> measured, double limit,
@@ -114,6 +129,7 @@ inline ComplianceCheck check_max(std::string topic, std::string check,
     c.citation = std::move(citation);
     c.notes = std::move(notes);
     if (!measured || std::isnan(*measured)) return c;
+    require_physical(c, *measured);
     c.measured = *measured;
     c.margin = (limit - *measured) / limit;
     const bool ok = strict ? *measured < limit : *measured <= limit + 1e-9;
@@ -135,6 +151,7 @@ inline ComplianceCheck check_min(std::string topic, std::string check,
     c.citation = std::move(citation);
     c.notes = std::move(notes);
     if (!measured || std::isnan(*measured)) return c;
+    require_physical(c, *measured);
     c.measured = *measured;
     c.margin = (*measured - limit) / limit;
     c.status = *measured >= limit - 1e-9 ? ComplianceStatus::Compliant
@@ -274,6 +291,7 @@ public:
         std::optional<double> fan_q_m3min, std::optional<bool> has_control_panel,
         const RegulatoryConfig& config) {
         const std::string topic = "main_fan_panel", check = "control_panel";
+        detail::require_non_negative(fan_q_m3min, "fan_q_m3min");
         if (config.standard() != RegulatoryStandard::DS024_Peru) {
             return {detail::not_regulated(topic, check, fan_q_m3min, "m3/min",
                 regulation_name(config) + " requires no control panel by fan size")};
@@ -499,6 +517,7 @@ public:
         const AuxVentilationInput& in, const RegulatoryConfig& config) {
         const std::string topic = "auxiliary_ventilation";
         const auto s = config.standard();
+        detail::require_non_negative(in.advance_m, "advance_m");
         std::vector<ComplianceCheck> out;
 
         if (in.single_access || in.advance_m || in.has_auxiliary_fan) {
@@ -713,7 +732,19 @@ public:
         if (velocity_ms && !std::isnan(*velocity_ms)) v = *velocity_ms * 60.0;
         const auto ref = regulation_reference(RegulatoryTopic::AirVelocityLimits, config);
         std::vector<ComplianceCheck> out;
-        if (const auto vmin = min_air_velocity_mpm(s, diesel, blasting_agents, coal_airway)) {
+        if (s == RegulatoryStandard::D1886_Colombia && config.coal() && !coal_airway) {
+            ComplianceCheck c;
+            c.topic = topic;
+            c.check = "min";
+            c.unit = "m/min";
+            c.comparison = ">=";
+            if (v) c.measured = *v;
+            c.citation = ref;
+            c.notes = "give coal_airway: Decreto 1886 de 2015, Art. 56 fixes a minimum for "
+                      "each coal airway";
+            out.push_back(c);
+        } else if (const auto vmin = min_air_velocity_mpm(s, diesel, blasting_agents,
+                                                          coal_airway)) {
             out.push_back(detail::check_min(topic, "min", v, *vmin, "m/min", ref));
         } else {
             out.push_back(detail::not_regulated(topic, "min", v, "m/min", ref,
@@ -740,8 +771,11 @@ public:
         missing.topic = topic;
         missing.check = co ? "exposure_time" : "wbgt";
         missing.unit = co ? "h" : "C";
-        const bool idx_ok = in.wet_bulb_c && (co ? (in.dry_bulb_c && in.air_velocity_ms)
-                                                 : in.globe_c.has_value());
+        const auto given = [](const std::optional<double>& v) {
+            return v && !std::isnan(*v);
+        };
+        const bool idx_ok = given(in.wet_bulb_c) &&
+            (co ? (given(in.dry_bulb_c) && given(in.air_velocity_ms)) : given(in.globe_c));
         if (!idx_ok) {
             missing.notes = co ? "give wet_bulb_c, dry_bulb_c and air_velocity_ms"
                                : "give wet_bulb_c and globe_c";
@@ -754,11 +788,23 @@ public:
             std::string note = "effective temperature " +
                 std::to_string(std::round(idx.index_c * 10.0) / 10.0).substr(0, 4) + " C";
             for (const auto& n : lim.notes) note += "; " + n;
+            if (std::isinf(lim.max_hours)) {
+                detail::require_non_negative(in.exposure_hours, "exposure_hours");
+                ComplianceCheck c = detail::check_required(topic, "exposure_time", true,
+                    lim.citation, note + "; 28 C or less: no stay limit (Art. 218)");
+                c.measured = in.exposure_hours ? *in.exposure_hours
+                                               : std::numeric_limits<double>::quiet_NaN();
+                c.limit = std::numeric_limits<double>::quiet_NaN();
+                c.unit = "h";
+                c.comparison = "<=";
+                return {c};
+            }
             ComplianceCheck c = detail::check_max(topic, "exposure_time", in.exposure_hours,
                 lim.max_hours, "h", false, lim.citation, note);
             if (!in.exposure_hours) c.notes = note + "; give exposure_hours";
             if (lim.max_hours == 0.0 && in.exposure_hours) {
-                c.margin = -1.0;
+                c.margin = *in.exposure_hours > 0.0 ? -1.0
+                                                    : std::numeric_limits<double>::quiet_NaN();
                 c.status = *in.exposure_hours > 0.0 ? ComplianceStatus::NonCompliant
                                                     : ComplianceStatus::Compliant;
             }

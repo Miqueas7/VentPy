@@ -60,6 +60,12 @@ struct HeatLimitResult {
     std::optional<double> air_velocity_ms = std::nullopt,
     bool solar = false
 ) {
+    for (const auto temp : {std::optional<double>{wet_bulb_c}, globe_c, dry_bulb_c}) {
+        if (temp && !(*temp >= -50.0 && *temp <= 70.0)) {
+            throw std::invalid_argument(
+                "Domain error [VentPy]: temperatures must be between -50 and 70 C.");
+        }
+    }
     HeatIndexResult r;
     if (standard == RegulatoryStandard::D1886_Colombia) {
         if (!dry_bulb_c || !air_velocity_ms) {
@@ -67,7 +73,7 @@ struct HeatLimitResult {
                 "Domain error [VentPy]: the effective temperature of Decreto 1886 "
                 "de 2015 (Art. 217) needs dry_bulb_c and air_velocity_ms.");
         }
-        if (*air_velocity_ms < 0.0) {
+        if (!(*air_velocity_ms >= 0.0)) {
             throw std::invalid_argument(
                 "Domain error [VentPy]: air_velocity_ms must be >= 0.");
         }
@@ -214,8 +220,9 @@ struct HeatLimitResult {
             r.citation = "Decreto 1886 de 2015, Art. 218 (stay time: 28 C no "
                          "limit, 29 C 6 h, 30 C 4 h, 31 C 2 h, 32 C 0 h)";
             r.limit_c = 32.0;
-            r.max_hours = te <= 28.0 ? 8.0 : te <= 29.0 ? 6.0 : te <= 30.0 ? 4.0
-                        : te <= 31.0 ? 2.0 : 0.0;
+            // Hasta 28 C el Art. 218 no limita la permanencia: infinito, no 8 h.
+            r.max_hours = te <= 28.0 ? std::numeric_limits<double>::infinity()
+                        : te <= 29.0 ? 6.0 : te <= 30.0 ? 4.0 : te <= 31.0 ? 2.0 : 0.0;
             r.allowed = r.max_hours > 0.0;
             if (te > 28.0 && std::fmod(te, 1.0) != 0.0) {
                 r.notes.push_back("between two values of the table the upper row "

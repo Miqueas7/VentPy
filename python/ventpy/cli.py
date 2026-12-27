@@ -83,6 +83,9 @@ def _column_types():
     types = {"scenario": _TEXT, "standard": _TEXT, "zone_name": _TEXT, "fan_id": _TEXT,
              "year": _TEXT, "date": _TEXT, "q_measured_m3min": float,
              "q_supplied_m3min": float, "q_required_m3min": float, "q_fan_m3min": float}
+    # tabla de cumplimiento: sus columnas no son campos de un struct
+    types.update({c: float for c in tables._COMPLIANCE_NUMERIC})
+    types.update({c: bool for c in tables._COMPLIANCE_FLAGS})
     roots = (ventpy.VentilationInput(), ventpy.DieselEquipment(), ventpy.AirflowStation(),
              ventpy.NetworkBranch(), ventpy.AirwaySingularity(), ventpy.FanCurvePoint())
     for root in roots:
@@ -565,8 +568,8 @@ def cmd_compliance(args):
     number = lambda x: "-" if x is None else f"{x:.4g}"
     for row in rows:
         print(f"{row['id'][:8]:<8} {row['topic']:<22} {row['check']:<24} "
-              f"{number(row['measured']):>10} {row['comparison'][:2]:>2}"
-              f"{number(row['limit']):>8} {row['unit']:<7} {row['status']}")
+              f"{number(row['measured']):>10} {row['comparison'][:3]:>3}"
+              f"{number(row['limit']):>7} {row['unit']:<7} {row['status']}")
     print()
     counts = {s: sum(r["status"] == s for r in rows)
               for s in ("compliant", "non_compliant", "not_regulated", "insufficient_data")}
