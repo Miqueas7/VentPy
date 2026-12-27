@@ -19,7 +19,9 @@ the CLI (`--standard peru-coal|colombia-coal|mexico-coal`):
   (DS 024-2016-EM, Art. 258 a), raised by the percentages of the Art. 247 scale:
   6.3 / 7.65 / 9.0 m3/min. A zone with `ch4_percent` above 0.5 % is gassy and
   its airflow per person doubles (Art. 259 a), with a warning to measure the
-  methane of the return every hour (Art. 259 b).
+  methane of the return every hour (Art. 259 b), to remove an explosion hazard
+  at once (Art. 259 c) and to evacuate the mine until conditions are normal
+  (Art. 259 d).
 - `RegulatoryConfig.colombia_coal()`: with `diesel_exhaust_co_ppm` at or below
   800 ppm the diesel factor is 4 m3/min per HP (Decreto 1886 de 2015, Art. 54
   par. 2 num. 2), also under `colombia()`; above 1200 ppm the decree fixes no factor, 6 is used and a
@@ -45,13 +47,15 @@ the CLI (`--standard peru-coal|colombia-coal|mexico-coal`):
 
 **Exposure limits by shift.** `shift_factor(standard, hours_day=8,
 hours_week=None, brief_scala=False)` returns a `ShiftFactor` (`factor`,
-`method`, `citation`, `notes`): Fj of DS 594, Art. 62 (Chile); Brief and Scala
+`method`, `citation`, `notes`): Fj of DS 594, Art. 62 (Chile: above 8 h a day,
+or 0.90 for 8 h days over 45 h a week); Brief and Scala
 of Decreto 1886 de 2015, Art. 39 par. 2 (Colombia); NOM-010-STPS-2014, numeral
 10.4.1 (Mexico, 6 to 12 h a day and 30 to 60 h a week, a `ValueError` outside).
 DS 024-2016-EM asks for the correction and fixes no method: the factor is 1.0
 with a note, and `brief_scala=True` applies Brief and Scala as an engineering
 criterion. A factor above 1 would relax the limit and is never applied.
-`altitude_factor_chile(pressure_mmhg)` gives Fa = P/760 (DS 594, Art. 63).
+`altitude_factor_chile(pressure_mmhg)` gives Fa = P/760 rounded to two
+decimals (DS 594, Art. 63).
 
 **Heat stress.** `heat_index(standard, wet_bulb_c, globe_c=None,
 dry_bulb_c=None, air_velocity_ms=None, solar=False)` and `heat_limit(standard,
@@ -73,10 +77,14 @@ and the citation says so; an empty cell is `insufficient_data`, never a pass.
 - Each limit comes from the standard's own table: respirable coal dust
   0.9 mg/m3, or 0.4 mg/m3 with `anthracite=True` (`peru-coal`, `mexico-coal`);
   crystalline silica by `SilicaType` (`Quartz`, `Cristobalite`, `Tridymite`,
-  `Tripoli`); methane before blasting 1.5 % in Chile (DS 132, Art. 285); under
-  `colombia-coal` and `mexico-coal` the methane limit is the value at which
-  work stops, so reaching it is `non_compliant`; NOM-032-STPS-2008 surveys
-  every 7 days (8.1.11.1).
+  `Tripoli`); under `colombia-coal` and `mexico-coal` the methane limit is the
+  value at which work stops, so reaching it is `non_compliant`;
+  NOM-032-STPS-2008 surveys every 7 days (8.1.11.1). Under `chile` the methane
+  check is `not_regulated`: DS 132 fixes methane limits only for coal mines
+  (Título V, Arts. 274 and 285) and VentPy has no Chilean coal preset. The
+  30 m duct distance of DS 132, Art. 141 applies to development drifts, not
+  to stopes. The Peruvian WBGT limit cites Art. 104 and Anexo 13 with
+  Guía N.º 2.
 - `tables.compliance_table(rows, standard="peru", as_of=None)`: one row per
   measurement in, one row per check out (`id`, `topic`, `check`, `measured`,
   `limit`, `unit`, `comparison`, `status`, `margin`, `citation`, `notes`). A

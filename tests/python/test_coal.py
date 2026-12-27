@@ -117,6 +117,8 @@ def test_peru_zona_gaseada_dobla_el_escalado():
     assert r.q_personnel_m3min == 63.0
     avisos = _demanda("peru-coal", ch4_percent=0.6).warnings
     assert any("Art. 259" in w for w in avisos)
+    gas = next(w for w in avisos if "Gassy zone" in w)
+    assert "c)" in gas and "d)" in gas and "evacuat" in gas        # Art. 259 c) y d)
 
 
 def test_colombia_carbon_factor_diesel_por_co_del_escape():

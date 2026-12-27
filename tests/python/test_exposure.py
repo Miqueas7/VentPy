@@ -12,6 +12,8 @@ def test_chile_fj():
     assert ventpy.shift_factor("chile", 9).factor == 0.83           # 0.8333 a dos decimales
     assert ventpy.shift_factor("chile", 8, 48).factor == 0.90       # Art. 62 inc. 2
     assert ventpy.shift_factor("chile", 8, 45).factor == 1.0
+    corta = ventpy.shift_factor("chile", 7, 46)                     # inc. 2: solo jornadas de 8 h
+    assert corta.factor == 1.0 and corta.method == "none"
     assert ventpy.shift_factor("chile-small-mining", 12).factor == 0.50
     assert "Art. 62" in ventpy.shift_factor("chile", 12).citation
     assert ventpy.altitude_factor_chile(456.0) == pytest.approx(0.60)

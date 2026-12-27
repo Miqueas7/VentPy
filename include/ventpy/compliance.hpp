@@ -521,9 +521,10 @@ public:
     /**
      * @brief Ventilación auxiliar. Perú: obligatoria en labores de una vía con
      * más de 60 m de avance; ducto a 15 m o menos del frente en desarrollo y
-     * preparación (DS 024, Art. 246 f). Chile: tubería a 30 m o menos (DS 132,
-     * Art. 141). Colombia: obligatoria en frentes ciegos de más de 10 m
-     * (Decreto 1886, Art. 61 num. 4). México: ducto a menos de 30 m y tubería
+     * preparación (DS 024, Art. 246 f). Chile: tubería a 30 m o menos en las
+     * galerías en desarrollo (DS 132, Art. 141; en tajos no rige). Colombia:
+     * obligatoria en frentes ciegos de más de 10 m (Decreto 1886, Art. 61
+     * num. 4). México: ducto a menos de 30 m y tubería
      * de emergencia a menos de 5 m (NOM-023, 8.4.4 c y e); la NOM-032 no fija
      * distancias (8.1.10.18).
      */
@@ -577,7 +578,7 @@ public:
                 out.push_back(detail::check_max(topic, chk, in.duct_to_face_m, 15.0, "m", false,
                     "DS 024-2016-EM, Art. 246 lit. f (ducts not farther than 15 m from "
                     "the face in development and preparation)"));
-            } else if (s == RegulatoryStandard::DS132_Chile) {
+            } else if (s == RegulatoryStandard::DS132_Chile && in.working != WorkingKind::Stope) {
                 out.push_back(detail::check_max(topic, chk, in.duct_to_face_m, 30.0, "m", false,
                     "DS 132, Art. 141 (end of the duct not farther than 30 m from the face)"));
             } else if (s == RegulatoryStandard::NOM023_Mexico) {
@@ -588,6 +589,9 @@ public:
                     s == RegulatoryStandard::DS024_Peru
                         ? "DS 024-2016-EM, Art. 246 lit. f fixes the 15 m only in "
                           "development and preparation, not in stopes"
+                    : s == RegulatoryStandard::DS132_Chile
+                        ? "DS 132, Art. 141 fixes the 30 m only in development drifts, "
+                          "not in stopes"
                     : s == RegulatoryStandard::D1886_Colombia
                         ? "Decreto 1886 de 2015 fixes no duct distance to the face (Art. "
                           "55 tolerates diffusion only up to 10 m)"
@@ -729,13 +733,21 @@ public:
     /// Metano [% vol] en un sitio. Colombia y México carbón: límites de
     /// `MethaneCalculator::limit`; antes de disparar, < 0,5 % (Decreto 1886,
     /// Art. 162) o ≤ 0,5 % (NOM-032). Perú carbón: sobre 0,5 % la zona es
-    /// grisutosa (Art. 259), sin límite de paralización. Chile: Art. 274.
+    /// grisutosa (Art. 259), sin límite de paralización. Chile: los Arts. 274
+    /// y 285 son del Título V (minas de carbón) y VentPy no tiene preset de
+    /// carbón para Chile, así que con `chile()` el metano no está regulado.
     [[nodiscard]] static std::vector<ComplianceCheck> methane(
         MethaneSite site, std::optional<double> ch4_percent, bool before_blasting,
         const RegulatoryConfig& config) {
         const std::string topic = "methane";
         const auto s = config.standard();
-        if (!config.coal() && s != RegulatoryStandard::DS132_Chile) {
+        if (!config.coal() && s == RegulatoryStandard::DS132_Chile) {
+            return {detail::not_regulated(topic, "ch4", ch4_percent, "%",
+                "DS 132, Título V (Arts. 274 and 285) sets methane limits only for "
+                "coal mines",
+                "applies to coal mines: VentPy has no Chilean coal preset")};
+        }
+        if (!config.coal()) {
             const char* name = s == RegulatoryStandard::DS024_Peru ? "peru-coal"
                              : s == RegulatoryStandard::D1886_Colombia ? "colombia-coal"
                              : "mexico-coal";
@@ -746,12 +758,16 @@ public:
         if (s == RegulatoryStandard::DS024_Peru) {
             std::string note;
             if (ch4_percent && *ch4_percent > 0.5) {
-                note = "gassy zone: the airflow per person doubles (Art. 259 a)";
+                note = "gassy zone: the airflow per person doubles (Art. 259 a); measure "
+                       "the return methane every hour (b); if there is an explosion "
+                       "hazard, remove it at once (c) and evacuate the mine until "
+                       "conditions are normal (d)";
             }
             return {detail::not_regulated(topic, "ch4", ch4_percent, "%",
                 "DS 024-2016-EM, Art. 259 (more than 0.5% classifies the zone as gassy; "
                 "no stop limit)", note)};
         }
+        // shortcut: sin preset chileno de carbón este caso no se alcanza; queda listo para él.
         if (before_blasting && s == RegulatoryStandard::DS132_Chile) {
             return {detail::check_max(topic, "ch4", ch4_percent, 1.5, "%", false,
                 "DS 132, Art. 285 (blasting only if methane does not exceed 1.5%)")};

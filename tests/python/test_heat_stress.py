@@ -16,6 +16,12 @@ def test_tgbh_interior_y_exterior():
     assert "Art. 96" in ventpy.heat_index("chile", 25, 35).citation
 
 
+def test_cita_peru_tabla_1_nombra_el_anexo_13():
+    # Art. 104: los valores son los del Anexo N.º 13; la Guía N.º 2 es el método
+    cita = ventpy.heat_limit("peru", "moderate", 0.8).citation
+    assert "Art. 104" in cita and "Anexo 13" in cita and "Guía N.º 2" in cita
+
+
 def test_tgbh_necesita_el_globo():
     with pytest.raises(ValueError):
         ventpy.heat_index("chile", 25, None)

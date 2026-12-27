@@ -196,7 +196,8 @@ def test_metano():
     assert g.status == S.NotRegulated and "gassy" in g.notes
     n = C.methane(M.Face, 0.6, False, cfg("colombia"))[0]
     assert n.status == S.NotRegulated and "colombia-coal" in n.notes
-    assert st(C.methane(M.Face, 2.1, False, cfg("chile"))) == {"ch4": S.NonCompliant}   # Art. 274
+    ch = C.methane(M.Face, 2.1, False, cfg("chile"))[0]       # Art. 274: Título V, solo carbón
+    assert ch.status == S.NotRegulated and "Título V" in ch.citation
     assert C.methane(M.Face, None, False, cfg("colombia-coal"))[0].status == S.InsufficientData
 
 
@@ -253,9 +254,23 @@ def test_silice_por_tipo():
     assert C.dust(D(silica_mgm3=0.02, silica_type=ST.Tripoli), cfg("mexico"))[0].limit == 0.025
 
 
-def test_metano_chile_antes_de_tronar():
+def test_metano_chile_antes_de_tronar_es_de_carbon():
+    # DS 132, Art. 285 también está en el Título V (minas de carbón)
     c = C.methane(M.Face, 1.6, True, cfg("chile"))[0]
-    assert c.limit == 1.5 and c.status == S.NonCompliant and "285" in c.citation
+    assert c.status == S.NotRegulated and "285" in c.citation and "coal" in c.citation
+
+
+def test_ducto_chile_solo_en_galerias_en_desarrollo():
+    # DS 132, Art. 141: «En las galerías en desarrollo»; en tajos no fija distancia
+    t = C.auxiliary_ventilation(X(duct_to_face_m=40, working=W.Stope), cfg("chile"))[0]
+    assert t.status == S.NotRegulated and "Art. 141" in t.citation
+    assert st(C.auxiliary_ventilation(X(duct_to_face_m=31, working=W.Preparation),
+                                      cfg("chile")))["duct_to_face"] == S.NonCompliant
+
+
+def test_zona_gaseada_peru_nombra_los_cuatro_literales():
+    n = C.methane(M.Face, 0.6, False, cfg("peru-coal"))[0].notes
+    assert "Art. 259 a" in n and all(f"{x})" in n for x in "bcd") and "evacuat" in n
 
 
 def test_aforo_semanal_nom032():

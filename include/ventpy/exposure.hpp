@@ -105,8 +105,8 @@ inline ShiftFactor brief_scala(double hours_day, std::optional<double> hours_wee
                 throw std::invalid_argument(
                     "Domain error [VentPy]: DS 594, Art. 62 gives no factor for "
                     "days of up to 8 h and more than 48 h a week.");
-            } else if (hours_week && *hours_week > 45.0) {
-                r.factor = 0.90;
+            } else if (hours_week && *hours_week > 45.0 && hours_day == 8.0) {
+                r.factor = 0.90;   // inc. 2: «Para una jornada de 8 horas diarias»
                 r.method = "chile_fj";
             } else {
                 r.method = "none";

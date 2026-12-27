@@ -89,10 +89,22 @@ TEST(Compliance, AuditoriaNormativa) {
     d.silica_mgm3 = 0.08;
     d.silica_type = SilicaType::Tripoli;
     EXPECT_DOUBLE_EQ(ComplianceCalculator::dust(d, RegulatoryConfig::peru())[0].limit, 0.1);
-    const auto cl = ComplianceCalculator::methane(MethaneSite::Face, 1.6, true,
-                                                  RegulatoryConfig::chile());
-    EXPECT_DOUBLE_EQ(cl[0].limit, 1.5);          // DS 132, Art. 285
-    EXPECT_EQ(cl[0].status, S::NonCompliant);
+    // DS 132, Arts. 274 y 285: son del Título V (minas de carbón); con chile() no rigen.
+    for (bool antes : {false, true}) {
+        const auto cl = ComplianceCalculator::methane(MethaneSite::Face, 2.1, antes,
+                                                      RegulatoryConfig::chile());
+        EXPECT_EQ(cl[0].status, S::NotRegulated);
+        EXPECT_NE(cl[0].citation.find("Título V"), std::string::npos);
+    }
+    // DS 132, Art. 141: los 30 m rigen «en las galerías en desarrollo», no en tajos.
+    AuxVentilationInput x;
+    x.duct_to_face_m = 40.0;
+    x.working = WorkingKind::Stope;
+    EXPECT_EQ(ComplianceCalculator::auxiliary_ventilation(x, RegulatoryConfig::chile())[0].status,
+              S::NotRegulated);
+    x.working = WorkingKind::Development;
+    EXPECT_EQ(ComplianceCalculator::auxiliary_ventilation(x, RegulatoryConfig::chile())[0].status,
+              S::NonCompliant);
     EXPECT_EQ(ComplianceCalculator::methane(MethaneSite::Face, 1.0, false,
                                             RegulatoryConfig::colombia_coal())[0].status,
               S::NonCompliant);                  // «a partir de» 1,0 %

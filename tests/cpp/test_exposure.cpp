@@ -17,6 +17,10 @@ TEST(Exposure, ChileFj) {
     EXPECT_DOUBLE_EQ(shift_factor(RegulatoryStandard::DS132_Chile, 8.0, 48.0).factor, 0.9);
     EXPECT_THROW((void)shift_factor(RegulatoryStandard::DS132_Chile, 8.0, 50.0),
                  std::invalid_argument);
+    // Art. 62 inc. 2: el 0,90 es solo «para una jornada de 8 horas diarias».
+    const auto corta = shift_factor(RegulatoryStandard::DS132_Chile, 7.0, 46.0);
+    EXPECT_DOUBLE_EQ(corta.factor, 1.0);
+    EXPECT_EQ(corta.method, "none");
 }
 
 TEST(Exposure, ChileFaConDosDecimales) {

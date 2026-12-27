@@ -202,8 +202,9 @@ struct HeatLimitResult {
             r.limit_c = limit[row][col];
             r.action_level_c = action[row][col];
             r.allowed = !std::isnan(r.limit_c);
-            r.citation = "DS 024-2016-EM, Art. 104, Guía N.º 2, Tabla 1 (WBGT limit "
-                         "value and action level by workload and work fraction)";
+            r.citation = "DS 024-2016-EM, Art. 104 and Anexo 13 (Guía N.º 2, Tabla 1: "
+                         "WBGT limit value and action level by workload and work "
+                         "fraction)";
             if (!r.allowed) {
                 r.notes.push_back("the table does not allow this workload with "
                                   "this work fraction");

@@ -532,7 +532,9 @@ private:
                 result.warnings.push_back(
                     "Gassy zone: methane " + oss.str() + "% > 0.5% - airflow per "
                     "person doubled (DS 024-2016-EM, Art. 259 a); measure the "
-                    "methane of the return air every hour (Art. 259 b)");
+                    "methane of the return air every hour (Art. 259 b); if there is "
+                    "an explosion hazard, remove it at once (c) and evacuate the "
+                    "mine until conditions are normal (d)");
             } else if (config_.standard() != RegulatoryStandard::DS024_Peru && ch4 > 1.0) {
                 const auto [limit, ref] = MethaneCalculator::limit(MethaneSite::Face, config_);
                 (void)limit;
