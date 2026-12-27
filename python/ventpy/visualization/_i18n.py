@@ -609,6 +609,28 @@ _ROWS = [
     ("profile.leg", "Leg", "Tramo"),
     ("profile.end", "At the last node", "En el último nodo"),
     ("profile.legs", "Legs", "Tramos"),
+    ("compliance.eyebrow", "Regulatory compliance", "Cumplimiento normativo"),
+    ("compliance.title", "Compliance margin of each check", "Margen de cumplimiento de cada comprobación"),
+    ("compliance.subtitle", "Margin to the limit of the standard, in %: negative is not compliant",
+     "Margen al límite de la norma, en %: negativo no cumple"),
+    ("compliance.cite", "Margin = (limit − measured)/limit for maximums and (measured − limit)/limit "
+     "for minimums; the article of each check is in the table",
+     "Margen = (límite − medido)/límite en los máximos y (medido − límite)/límite en los mínimos; "
+     "el artículo de cada comprobación está en la tabla"),
+    ("compliance.axis", "Margin to the limit [%]", "Margen al límite [%]"),
+    ("compliance.failing", "Checks not compliant", "Comprobaciones que no cumplen"),
+    ("compliance.all_ok", "Checks compliant", "Comprobaciones que cumplen"),
+    ("compliance.of_checks", " of {total}", " de {total}"),
+    ("compliance.not_regulated_line", "Not regulated: {n}", "No reguladas: {n}"),
+    ("compliance.no_data_line", "No data: {n}", "Sin dato: {n}"),
+    ("compliance.not_regulated", "Not regulated", "No regulado"),
+    ("compliance.no_data", "No data", "Sin dato"),
+    ("compliance.insufficient_data", "No data", "Sin dato"),
+    ("compliance.met", "Met", "Se cumple"),
+    ("compliance.not_met", "Not met", "No se cumple"),
+    ("compliance.compliant", "Compliant", "Cumple"),
+    ("compliance.non_compliant", "Not compliant", "No cumple"),
+    ("compliance.checks_row", "Checks", "Comprobaciones"),
 ]
 
 TEXTS: dict[str, dict[str, str]] = {
