@@ -79,3 +79,76 @@ def test_reingreso():
     assert st(C.reentry(30, True, I.Other, False, False, cfg("mexico")))["no_smoke"] == S.NonCompliant
     assert st(C.reentry(30, True, I.Other, False, True, cfg("mexico-coal")))["wait_time"] == S.Compliant
     assert st(C.reentry(None, None, I.Other, False, None, cfg("colombia")))["wait_time"] == S.InsufficientData
+
+
+# ---------------------------------------------------------------- Tarea 6
+def mk(cls, **campos):
+    obj = cls()
+    for k, v in campos.items():
+        setattr(obj, k, v)
+    return obj
+
+
+def E(**k):
+    return mk(ventpy.ExhaustMeasurement, **k)
+
+
+def A(**k):
+    return mk(ventpy.AmbientDieselMeasurement, **k)
+
+
+def X(**k):
+    return mk(ventpy.AuxVentilationInput, **k)
+
+
+W = ventpy.WorkingKind
+
+
+def test_escape():
+    assert st(C.diesel_exhaust(E(co_ppm=500, no2_ppm=100), cfg("peru"))) == {
+        "co": S.NonCompliant, "no2": S.Compliant}                     # CO «por debajo de» 500
+    assert st(C.diesel_exhaust(E(co_ppm=2000, nox_ppm=1001), cfg("chile"))) == {
+        "co": S.Compliant, "nox": S.NonCompliant}
+    m = {c.check: c for c in C.diesel_exhaust(
+        E(co_ppm=100, no2_ppm=900, so2_ppm=900, aldehydes_ppm=11), cfg("mexico"))}
+    assert m["co"].limit == 2500 and m["aldehydes"].status == S.NonCompliant
+    assert m["so2"].status == S.Compliant and "8.11.6" in m["co"].citation
+    k = {c.check: c for c in C.diesel_exhaust(E(co_ppm=100), cfg("mexico-coal"))}
+    assert k["co"].limit == 25 and k["co"].status == S.NonCompliant and "0.0025" in k["co"].notes
+    assert "13.5.15" in k["co"].citation
+    assert C.diesel_exhaust(E(co_ppm=100), cfg("colombia"))[0].status == S.NotRegulated
+    assert st(C.diesel_exhaust(E(so2_ppm=10), cfg("peru"))) == {"so2": S.NotRegulated}
+    assert C.diesel_exhaust(E(), cfg("peru"))[0].status == S.InsufficientData
+
+
+def test_ambiente():
+    assert st(C.diesel_ambient(A(co_ppm=41, nox_ppm=20, formaldehyde_ppm=1.6), cfg("chile"))) == {
+        "co": S.NonCompliant, "nox": S.Compliant, "formaldehyde": S.Compliant}
+    assert st(C.diesel_ambient(A(co_ppm=25, no2_ppm=3.1), cfg("peru"))) == {
+        "co": S.Compliant, "no2": S.NonCompliant}
+    assert st(C.diesel_ambient(A(co_ppm=51), cfg("mexico-coal")))["co"] == S.NonCompliant
+    assert st(C.diesel_ambient(A(co_ppm=51), cfg("mexico")))["co"] == S.NotRegulated
+    assert st(C.diesel_ambient(A(co_ppm=51), cfg("colombia")))["co"] == S.NotRegulated
+
+
+def test_auxiliar():
+    r = st(C.auxiliary_ventilation(X(single_access=True, advance_m=61, has_auxiliary_fan=False,
+                                     duct_to_face_m=15, working=W.Development), cfg("peru")))
+    assert r == {"auxiliary_fan_required": S.NonCompliant, "duct_to_face": S.Compliant}
+    assert st(C.auxiliary_ventilation(X(single_access=True, advance_m=60, has_auxiliary_fan=False),
+                                      cfg("peru")))["auxiliary_fan_required"] == S.Compliant
+    assert st(C.auxiliary_ventilation(X(duct_to_face_m=20, working=W.Stope),
+                                      cfg("peru")))["duct_to_face"] == S.NotRegulated
+    assert st(C.auxiliary_ventilation(X(duct_to_face_m=16, working=W.Preparation),
+                                      cfg("peru")))["duct_to_face"] == S.NonCompliant
+    assert st(C.auxiliary_ventilation(X(duct_to_face_m=30, working=W.Development),
+                                      cfg("chile")))["duct_to_face"] == S.Compliant
+    assert st(C.auxiliary_ventilation(X(duct_to_face_m=30, emergency_pipe_to_face_m=5,
+                                        working=W.Development), cfg("mexico"))) == {
+        "duct_to_face": S.NonCompliant, "emergency_pipe_to_face": S.NonCompliant}
+    assert st(C.auxiliary_ventilation(X(single_access=True, advance_m=11, has_auxiliary_fan=False,
+                                        working=W.Development),
+                                      cfg("colombia")))["auxiliary_fan_required"] == S.NonCompliant
+    assert st(C.auxiliary_ventilation(X(duct_to_face_m=10, working=W.Development),
+                                      cfg("mexico-coal")))["duct_to_face"] == S.NotRegulated
+    assert C.auxiliary_ventilation(X(), cfg("peru"))[0].status == S.InsufficientData

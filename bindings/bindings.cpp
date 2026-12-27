@@ -886,7 +886,49 @@ NB_MODULE(_ventpy_core, m) {
              nb::arg("minutes_since_blast").none(), nb::arg("gases_below_limits").none(),
              nb::arg("initiation"), nb::arg("misfire"), nb::arg("no_smoke").none(),
              nb::arg("config"),
-             "Re-entry after blasting: waiting time, gases and smoke by standard.");
+             "Re-entry after blasting: waiting time, gases and smoke by standard.")
+        .def_static("diesel_exhaust", &ComplianceCalculator::diesel_exhaust,
+             nb::arg("measurement"), nb::arg("config"),
+             "Diesel exhaust gases against the standard (one check per gas given).")
+        .def_static("diesel_ambient", &ComplianceCalculator::diesel_ambient,
+             nb::arg("measurement"), nb::arg("config"),
+             "Diesel gases in the workplace against the stop limits of the standard.")
+        .def_static("auxiliary_ventilation", &ComplianceCalculator::auxiliary_ventilation,
+             nb::arg("input"), nb::arg("config"),
+             "Auxiliary ventilation: when it is required and the duct distance to the face.");
+
+    nb::class_<ExhaustMeasurement>(m, "ExhaustMeasurement", "Gases in the diesel exhaust [ppm].")
+        .def(nb::init<>())
+        .def_rw("co_ppm", &ExhaustMeasurement::co_ppm)
+        .def_rw("no2_ppm", &ExhaustMeasurement::no2_ppm)
+        .def_rw("nox_ppm", &ExhaustMeasurement::nox_ppm)
+        .def_rw("so2_ppm", &ExhaustMeasurement::so2_ppm)
+        .def_rw("aldehydes_ppm", &ExhaustMeasurement::aldehydes_ppm);
+
+    nb::class_<AmbientDieselMeasurement>(m, "AmbientDieselMeasurement",
+        "Diesel gases in the workplace [ppm].")
+        .def(nb::init<>())
+        .def_rw("co_ppm", &AmbientDieselMeasurement::co_ppm)
+        .def_rw("nox_ppm", &AmbientDieselMeasurement::nox_ppm)
+        .def_rw("no2_ppm", &AmbientDieselMeasurement::no2_ppm)
+        .def_rw("formaldehyde_ppm", &AmbientDieselMeasurement::formaldehyde_ppm);
+
+    nb::enum_<WorkingKind>(m, "WorkingKind", "Kind of working for the duct distance.")
+        .value("Development", WorkingKind::Development)
+        .value("Preparation", WorkingKind::Preparation)
+        .value("Stope", WorkingKind::Stope);
+
+    nb::class_<AuxVentilationInput>(m, "AuxVentilationInput", "Auxiliary ventilation of a working.")
+        .def(nb::init<>())
+        .def_rw("single_access", &AuxVentilationInput::single_access,
+                "Single-access working (blind face)")
+        .def_rw("advance_m", &AuxVentilationInput::advance_m, "Advance of the working [m]")
+        .def_rw("has_auxiliary_fan", &AuxVentilationInput::has_auxiliary_fan)
+        .def_rw("duct_to_face_m", &AuxVentilationInput::duct_to_face_m,
+                "End of the duct to the face [m]")
+        .def_rw("working", &AuxVentilationInput::working)
+        .def_rw("emergency_pipe_to_face_m", &AuxVentilationInput::emergency_pipe_to_face_m,
+                "Emergency pipe to the face [m] (Mexico)");
 
     m.def("altitude_factor_chile", &altitude_factor_chile, nb::arg("pressure_mmhg"),
           "Fa of DS 594, Art. 63: local barometric pressure [mm Hg] / 760.");

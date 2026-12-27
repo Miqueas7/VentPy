@@ -27,3 +27,23 @@ TEST(Compliance, BalanceAforosPanelReingreso) {
                                                    std::nullopt, RegulatoryConfig::colombia());
     EXPECT_EQ(col[0].status, S::NonCompliant);   // falla: 30 min
 }
+
+TEST(Compliance, EscapeAmbienteAuxiliar) {
+    ExhaustMeasurement e;
+    e.co_ppm = 500.0;   // Perú: «por debajo de» 500
+    EXPECT_EQ(ComplianceCalculator::diesel_exhaust(e, RegulatoryConfig::peru())[0].status,
+              S::NonCompliant);
+    e.co_ppm = 100.0;
+    EXPECT_EQ(ComplianceCalculator::diesel_exhaust(e, RegulatoryConfig::mexico_coal())[0].status,
+              S::NonCompliant);   // NOM-032: 0,0025 %
+    AmbientDieselMeasurement a;
+    a.co_ppm = 41.0;
+    EXPECT_EQ(ComplianceCalculator::diesel_ambient(a, RegulatoryConfig::chile())[0].status,
+              S::NonCompliant);
+    AuxVentilationInput x;
+    x.duct_to_face_m = 30.0;
+    EXPECT_EQ(ComplianceCalculator::auxiliary_ventilation(x, RegulatoryConfig::mexico())[0].status,
+              S::NonCompliant);   // «menor de 30 m»
+    EXPECT_EQ(ComplianceCalculator::auxiliary_ventilation(x, RegulatoryConfig::chile())[0].status,
+              S::Compliant);
+}

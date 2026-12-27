@@ -43,6 +43,30 @@ enum class SurveyKind { InletOutlet, General };
 /// Sistema de iniciación de la voladura (el DS 132, Art. 585, distingue la guía corriente).
 enum class Initiation { Fuse, Other };
 
+/// Gases medidos en el escape diésel [ppm].
+struct ExhaustMeasurement {
+    std::optional<double> co_ppm, no2_ppm, nox_ppm, so2_ppm, aldehydes_ppm;
+};
+
+/// Gases diésel medidos en el ambiente de la labor [ppm].
+struct AmbientDieselMeasurement {
+    std::optional<double> co_ppm, nox_ppm, no2_ppm, formaldehyde_ppm;
+};
+
+/// Tipo de labor para la distancia del ducto al frente (Perú la fija solo en
+/// desarrollo y preparación).
+enum class WorkingKind { Development, Preparation, Stope };
+
+/// Ventilación auxiliar de una labor.
+struct AuxVentilationInput {
+    std::optional<bool> single_access;          ///< Labor de una sola vía (frente ciego)
+    std::optional<double> advance_m;            ///< Avance de la labor [m]
+    std::optional<bool> has_auxiliary_fan;
+    std::optional<double> duct_to_face_m;       ///< Extremo del ducto al frente [m]
+    WorkingKind working = WorkingKind::Development;
+    std::optional<double> emergency_pipe_to_face_m;  ///< Tubería de emergencia (México)
+};
+
 namespace detail {
 
 inline bool is_mexico(RegulatoryStandard s) {
@@ -309,6 +333,225 @@ public:
                 }
                 break;
             }
+        }
+        return out;
+    }
+
+    /**
+     * @brief Gases del escape diésel. Perú: CO bajo 500 ppm y NO2 ≤ 100 ppm
+     * (DS 024, Art. 254 c y d). Chile: CO 2.000 y NOx 1.000 ppm (DS 132,
+     * Art. 135 b). México: CO 0,25 %, NO2 0,10 %, SO2 0,10 % y aldehídos
+     * 0,001 % (NOM-023, 8.11.6 e); carbón, CO 0,0025 % tal como lo escribe la
+     * NOM-032 (13.5.15 e). Colombia no fija límites de escape.
+     */
+    [[nodiscard]] static std::vector<ComplianceCheck> diesel_exhaust(
+        const ExhaustMeasurement& m, const RegulatoryConfig& config) {
+        const std::string topic = "diesel_exhaust";
+        const auto s = config.standard();
+        struct Row { const char* check; std::optional<double> value; };
+        const Row rows[] = {{"co", m.co_ppm}, {"no2", m.no2_ppm}, {"nox", m.nox_ppm},
+                            {"so2", m.so2_ppm}, {"aldehydes", m.aldehydes_ppm}};
+        std::vector<ComplianceCheck> out;
+        for (const Row& r : rows) {
+            if (!r.value) continue;
+            const std::string gas = r.check;
+            std::optional<double> lim;
+            bool strict = false;
+            std::string ref, notes;
+            if (s == RegulatoryStandard::DS024_Peru) {
+                if (gas == "co") { lim = 500.0; strict = true;
+                    ref = "DS 024-2016-EM, Art. 254 lit. c (CO in the exhaust below 500 ppm)"; }
+                if (gas == "no2") { lim = 100.0;
+                    ref = "DS 024-2016-EM, Art. 254 lit. d (NO2 in the exhaust not above 100 ppm)"; }
+            } else if (s == RegulatoryStandard::DS132_Chile) {
+                if (gas == "co") { lim = 2000.0;
+                    ref = "DS 132, Art. 135 lit. b (stop the equipment if CO in the exhaust exceeds 2000 ppm)"; }
+                if (gas == "nox") { lim = 1000.0;
+                    ref = "DS 132, Art. 135 lit. b (stop the equipment if NOx in the exhaust exceeds 1000 ppm)"; }
+            } else if (detail::is_mexico(s)) {
+                const bool coal = s == RegulatoryStandard::NOM032_Mexico;
+                ref = coal ? "NOM-032-STPS-2008, numeral 13.5.15 e) (fortnightly exhaust "
+                             "measurement within 30 cm)"
+                           : "NOM-023-STPS-2012, numeral 8.11.6 e) (monthly exhaust "
+                             "measurement within 30 cm)";
+                if (gas == "co") {
+                    lim = coal ? 25.0 : 2500.0;
+                    if (coal) notes = "CO 0.0025% (25 ppm) as printed in the standard";
+                }
+                if (gas == "no2" || gas == "so2") lim = 1000.0;   // 0,10 %
+                if (gas == "aldehydes") lim = 10.0;               // 0,001 %
+                if (!lim) ref.clear();
+            }
+            if (lim) {
+                out.push_back(detail::check_max(topic, gas, r.value, *lim, "ppm", strict,
+                                                ref, notes));
+            } else {
+                out.push_back(detail::not_regulated(topic, gas, r.value, "ppm",
+                    s == RegulatoryStandard::D1886_Colombia
+                        ? "Decreto 1886 de 2015 fixes no exhaust limits (the exhaust CO "
+                          "only sets the diesel factor, Art. 54 par. 2)"
+                        : regulation_name(config) + " fixes no exhaust limit for this gas"));
+            }
+        }
+        if (out.empty()) {
+            ComplianceCheck c;
+            c.topic = topic;
+            c.check = "co";
+            c.unit = "ppm";
+            c.notes = "no exhaust gas given";
+            out.push_back(c);
+        }
+        return out;
+    }
+
+    /**
+     * @brief Gases diésel en el ambiente de la labor. Perú: CO 25 y NO2 3 ppm
+     * (DS 024, Art. 254 e, con el Anexo 15). Chile: CO 40, NOx 20 y aldehído
+     * fórmico 1,6 ppm (DS 132, Art. 135 a). México carbón: CO 50 ppm
+     * (NOM-032, 8.1.12.13). Colombia y la NOM-023: los límites generales de
+     * `gas_limits`.
+     */
+    [[nodiscard]] static std::vector<ComplianceCheck> diesel_ambient(
+        const AmbientDieselMeasurement& m, const RegulatoryConfig& config) {
+        const std::string topic = "diesel_ambient";
+        const auto s = config.standard();
+        struct Row { const char* check; std::optional<double> value; };
+        const Row rows[] = {{"co", m.co_ppm}, {"nox", m.nox_ppm}, {"no2", m.no2_ppm},
+                            {"formaldehyde", m.formaldehyde_ppm}};
+        std::vector<ComplianceCheck> out;
+        for (const Row& r : rows) {
+            if (!r.value) continue;
+            const std::string gas = r.check;
+            std::optional<double> lim;
+            std::string ref;
+            if (s == RegulatoryStandard::DS024_Peru) {
+                if (gas == "co") lim = 25.0;
+                if (gas == "no2") lim = 3.0;
+                ref = "DS 024-2016-EM, Art. 254 lit. e (suspend the equipment if the "
+                      "workplace exceeds the TWA of Anexo 15)";
+            } else if (s == RegulatoryStandard::DS132_Chile) {
+                if (gas == "co") lim = 40.0;
+                if (gas == "nox") lim = 20.0;
+                if (gas == "formaldehyde") lim = 1.6;
+                ref = "DS 132, Art. 135 lit. a (stop the equipment if the workplace "
+                      "exceeds CO 40, NOx 20 or formaldehyde 1.6 ppm)";
+            } else if (s == RegulatoryStandard::NOM032_Mexico && gas == "co") {
+                lim = 50.0;
+                ref = "NOM-032-STPS-2008, numeral 8.1.12.13 (no personnel exposed above "
+                      "50 ppm CO)";
+            }
+            if (lim) {
+                out.push_back(detail::check_max(topic, gas, r.value, *lim, "ppm", false, ref));
+            } else {
+                out.push_back(detail::not_regulated(topic, gas, r.value, "ppm",
+                    regulation_name(config) + " fixes no diesel stop limit for this gas "
+                    "in the workplace (compare with gas_limits)"));
+            }
+        }
+        if (out.empty()) {
+            ComplianceCheck c;
+            c.topic = topic;
+            c.check = "co";
+            c.unit = "ppm";
+            c.notes = "no workplace gas given";
+            out.push_back(c);
+        }
+        return out;
+    }
+
+    /**
+     * @brief Ventilación auxiliar. Perú: obligatoria en labores de una vía con
+     * más de 60 m de avance; ducto a 15 m o menos del frente en desarrollo y
+     * preparación (DS 024, Art. 246 f). Chile: tubería a 30 m o menos (DS 132,
+     * Art. 141). Colombia: obligatoria en frentes ciegos de más de 10 m
+     * (Decreto 1886, Art. 61 num. 4). México: ducto a menos de 30 m y tubería
+     * de emergencia a menos de 5 m (NOM-023, 8.4.4 c y e); la NOM-032 no fija
+     * distancias (8.1.10.18).
+     */
+    [[nodiscard]] static std::vector<ComplianceCheck> auxiliary_ventilation(
+        const AuxVentilationInput& in, const RegulatoryConfig& config) {
+        const std::string topic = "auxiliary_ventilation";
+        const auto s = config.standard();
+        std::vector<ComplianceCheck> out;
+
+        if (in.single_access || in.advance_m || in.has_auxiliary_fan) {
+            const char* req = "auxiliary_fan_required";
+            std::optional<double> threshold;
+            std::string ref;
+            if (s == RegulatoryStandard::DS024_Peru) {
+                threshold = 60.0;
+                ref = "DS 024-2016-EM, Art. 246 lit. f (auxiliary ventilation in "
+                      "single-access workings advanced more than 60 m)";
+            } else if (s == RegulatoryStandard::D1886_Colombia) {
+                threshold = 10.0;
+                ref = "Decreto 1886 de 2015, Art. 61 num. 4 (auxiliary ventilation in "
+                      "blind faces of more than 10 m)";
+            }
+            if (!threshold) {
+                out.push_back(detail::not_regulated(topic, req, in.advance_m, "m",
+                    regulation_name(config) + " fixes no advance from which auxiliary "
+                    "ventilation is required"));
+            } else if (!in.single_access || !in.advance_m) {
+                out.push_back(detail::check_required(topic, req, std::nullopt, ref,
+                    "give single_access and advance_m"));
+            } else if (!*in.single_access || *in.advance_m <= *threshold) {
+                ComplianceCheck c = detail::check_required(topic, req, true, ref,
+                    "not required by the standard at this advance");
+                c.measured = *in.advance_m;
+                c.limit = *threshold;
+                c.unit = "m";
+                out.push_back(c);
+            } else {
+                ComplianceCheck c = detail::check_required(topic, req, in.has_auxiliary_fan, ref);
+                out.push_back(c);
+            }
+        }
+
+        if (in.duct_to_face_m) {
+            const char* chk = "duct_to_face";
+            if (s == RegulatoryStandard::DS024_Peru && in.working != WorkingKind::Stope) {
+                out.push_back(detail::check_max(topic, chk, in.duct_to_face_m, 15.0, "m", false,
+                    "DS 024-2016-EM, Art. 246 lit. f (ducts not farther than 15 m from "
+                    "the face in development and preparation)"));
+            } else if (s == RegulatoryStandard::DS132_Chile) {
+                out.push_back(detail::check_max(topic, chk, in.duct_to_face_m, 30.0, "m", false,
+                    "DS 132, Art. 141 (end of the duct not farther than 30 m from the face)"));
+            } else if (s == RegulatoryStandard::NOM023_Mexico) {
+                out.push_back(detail::check_max(topic, chk, in.duct_to_face_m, 30.0, "m", true,
+                    "NOM-023-STPS-2012, numeral 8.4.4 c) (duct less than 30 m from the face)"));
+            } else {
+                out.push_back(detail::not_regulated(topic, chk, in.duct_to_face_m, "m",
+                    s == RegulatoryStandard::DS024_Peru
+                        ? "DS 024-2016-EM, Art. 246 lit. f fixes the 15 m only in "
+                          "development and preparation, not in stopes"
+                    : s == RegulatoryStandard::D1886_Colombia
+                        ? "Decreto 1886 de 2015 fixes no duct distance to the face (Art. "
+                          "55 asks for diffusion within 10 m)"
+                        : "NOM-032-STPS-2008, numeral 8.1.10.18, fixes no duct distance "
+                          "to the face"));
+            }
+        }
+
+        if (in.emergency_pipe_to_face_m) {
+            const char* chk = "emergency_pipe_to_face";
+            if (s == RegulatoryStandard::NOM023_Mexico) {
+                out.push_back(detail::check_max(topic, chk, in.emergency_pipe_to_face_m, 5.0,
+                    "m", true,
+                    "NOM-023-STPS-2012, numeral 8.4.4 e) (emergency pipe less than 5 m "
+                    "from the face)"));
+            } else {
+                out.push_back(detail::not_regulated(topic, chk, in.emergency_pipe_to_face_m,
+                    "m", regulation_name(config) + " fixes no emergency pipe distance"));
+            }
+        }
+
+        if (out.empty()) {
+            ComplianceCheck c;
+            c.topic = topic;
+            c.check = "duct_to_face";
+            c.unit = "m";
+            c.notes = "no auxiliary ventilation data given";
+            out.push_back(c);
         }
         return out;
     }

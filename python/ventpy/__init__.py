@@ -196,6 +196,10 @@ from ventpy._ventpy_core import (
     ComplianceCalculator,
     SurveyKind,
     Initiation,
+    ExhaustMeasurement,
+    AmbientDieselMeasurement,
+    WorkingKind,
+    AuxVentilationInput,
 )
 from ventpy._norms import (shift_factor, altitude_factor_chile, heat_index,
                            heat_limit, workload_from_metabolic_chile)
@@ -351,6 +355,10 @@ __all__ = [
     "ComplianceCalculator",
     "SurveyKind",
     "Initiation",
+    "ExhaustMeasurement",
+    "AmbientDieselMeasurement",
+    "WorkingKind",
+    "AuxVentilationInput",
     "dilution_target_ppm",
 
     # Utility functions
