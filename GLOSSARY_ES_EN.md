@@ -6,7 +6,7 @@ Referencia de uso: McPherson, *Subsurface Ventilation Engineering*, y el vocabul
 ## Regla de las normas
 
 Los nombres oficiales no se traducen: «DS 024-2016-EM», «Art. 247», «Anexo 38», «inc. 3», «DS 132»,
-«Decreto 1886 de 2015», «NOM-023-STPS-2012», «LMP». Solo se traduce la explicación que los acompaña.
+«Decreto 1886 de 2015», «NOM-023-STPS-2012», «NOM-032-STPS-2008», «Guía N.º 2», «LMP». Solo se traduce la explicación que los acompaña.
 
 ## Aire y demanda
 
@@ -114,3 +114,30 @@ Los nombres oficiales no se traducen: «DS 024-2016-EM», «Art. 247», «Anexo 
 | fundamento normativo | regulatory basis | |
 | franja de la norma | band of the standard | |
 | labores de explotación, desarrollo y preparación | mining, development and preparation workings | DS 024-2016-EM, Art. 248 |
+
+## Cumplimiento normativo, carbón y jornada (0.5.1)
+
+| Español | Inglés | Nota |
+|---|---|---|
+| cumplimiento normativo | regulatory compliance | igual que la API (`compliance_table`, `ventpy compliance`) |
+| comprobación | check | columna `check` |
+| cumple / no cumple | compliant / non-compliant | en las tablas, `compliant` / `non_compliant` |
+| la norma no lo fija | not regulated | `not_regulated`; la cita dice «fixes no …» |
+| dato insuficiente | insufficient data | `insufficient_data`; una celda vacía nunca cumple |
+| margen | margin | |
+| balance de aire | air balance | tema `air_balance` |
+| intervalo entre aforos | survey interval | tema `survey_interval` |
+| panel de control | control panel | DS 024-2016-EM, Art. 251 |
+| tiro fallado | misfire | |
+| escape diésel / ambiente de la labor | diesel exhaust / ambient | temas `diesel_exhaust` y `diesel_ambient` |
+| tubería de emergencia | emergency pipe | NOM-023-STPS-2012, 8.4.4 e |
+| polvo inhalable | inhalable dust | |
+| zona gaseada | gassy zone | DS 024-2016-EM, Art. 259 |
+| vía (de una mina de carbón) | airway | `coal_airway`, Decreto 1886 de 2015, Art. 56 |
+| vía con trole | trolley airway | `CoalAirway.Trolley` |
+| jornada | shift | igual que «guardia»; el límite corregido es «limit … for the shift» (`shift_factor`) |
+| temperatura efectiva | effective temperature | Decreto 1886 de 2015, Art. 217 |
+| tiempo de permanencia | permitted exposure time | Decreto 1886 de 2015, Art. 218 |
+| valor límite / nivel de acción | limit value / action level | Guía N.º 2 del DS 024-2016-EM |
+| carga de trabajo | workload | `Workload` |
+| fracción de trabajo en el ciclo | work fraction | `work_fraction` |

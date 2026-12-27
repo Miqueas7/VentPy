@@ -6,6 +6,103 @@ Todas las versiones publicadas de VentPy. El formato sigue
 
 ## [0.5.1] — 2026-12-26
 
+The values the four standards fix and 0.5.0 only named are now calculated or
+checked. The results of 0.5.0 under the general presets do not change: coal
+mines and compliance are new paths.
+
+### Added
+
+**Coal mines.** Three presets, also as standard names in every table and in
+the CLI (`--standard peru-coal|colombia-coal|mexico-coal`):
+
+- `RegulatoryConfig.peru_coal()`: 4.5 m3/min per person up to 1500 m a.s.l.
+  (DS 024-2016-EM, Art. 258 a), raised by the percentages of the Art. 247 scale:
+  6.3 / 7.65 / 9.0 m3/min. A zone with `ch4_percent` above 0.5 % is gassy and
+  its airflow per person doubles (Art. 259 a), with a warning to measure the
+  methane of the return every hour (Art. 259 b).
+- `RegulatoryConfig.colombia_coal()`: with `diesel_exhaust_co_ppm` at or below
+  800 ppm the diesel factor is 4 m3/min per HP (Decreto 1886 de 2015, Art. 54
+  par. 2 num. 2); above 1200 ppm the decree fixes no factor, 6 is used and a
+  warning says so. The new `coal_airway` (`CoalAirway`: `Trolley`, `Production`,
+  `AuxCoal`, `AuxUp`, `AuxDown`, `AuxRock`) sets the minimum velocity of
+  Art. 56, in the demand and in the coverage; without it a warning says no
+  Art. 56 minimum was applied. Stopes take the 4.5 m/s maximum of Art. 56
+  par. 2 without `coal_mine`.
+- `RegulatoryConfig.mexico_coal()`, with its own standard
+  `RegulatoryStandard.NOM032_Mexico` (NOM-032-STPS-2008), because NOM-023-STPS-2012
+  excludes coal mines (numeral 2.2 b). 3 m3/min per worker of the largest shift
+  and 6 m3/min per brake HP (8.1.10.1 a), no altitude scale, 0.5 to 8.0 m/s
+  (8.1.10.2). Its gas table is the one of NOM-010-STPS-2014, referenced by
+  NOM-032-STPS-2008 numeral 3, with a 50 ppm CO ceiling (8.1.12.13) and 19.5 %
+  minimum oxygen (8.1.11.3). Where NOM-032-STPS-2008 fixes no value the citation
+  says so; no value is taken from NOM-023-STPS-2012.
+- New `VentilationInput` fields, also table columns: `ch4_percent`,
+  `diesel_exhaust_co_ppm` and `coal_airway`. Under a standard that does not use
+  them they are ignored with a warning.
+- `chile-small-mining` is accepted as a standard name in the tables and the CLI.
+- `RegulatoryTopic` and `regulation_reference(topic, config)` are available in
+  Python.
+
+**Exposure limits by shift.** `shift_factor(standard, hours_day=8,
+hours_week=None, brief_scala=False)` returns a `ShiftFactor` (`factor`,
+`method`, `citation`, `notes`): Fj of DS 594, Art. 62 (Chile); Brief and Scala
+of Decreto 1886 de 2015, Art. 39 par. 2 (Colombia); NOM-010-STPS-2014, numeral
+10.4.1 (Mexico, 6 to 12 h a day and 30 to 60 h a week, a `ValueError` outside).
+DS 024-2016-EM asks for the correction and fixes no method: the factor is 1.0
+with a note, and `brief_scala=True` applies Brief and Scala as an engineering
+criterion. A factor above 1 would relax the limit and is never applied.
+`altitude_factor_chile(pressure_mmhg)` gives Fa = P/760 (DS 594, Art. 63).
+
+**Heat stress.** `heat_index(standard, wet_bulb_c, globe_c=None,
+dry_bulb_c=None, air_velocity_ms=None, solar=False)` and `heat_limit(standard,
+workload, work_fraction=1.0, index_c=None)`, with `Workload` and
+`workload_from_metabolic_chile(kcal_h)`: WBGT and the Tabla 1 of Guía N.º 2 of
+DS 024-2016-EM (Art. 104), with its limit value and action level (Peru); WBGT
+of DS 594, Art. 96 (Chile); WBGT of NOM-015-STPS-2001 (Mexico); effective
+temperature and permitted hours of Decreto 1886 de 2015, Arts. 217 and 218
+(Colombia).
+
+**Regulatory compliance.** `ComplianceCalculator` checks 11 topics and returns
+`ComplianceCheck` items with the measured value, the limit, the comparison,
+the `ComplianceStatus`, the margin, the citation and notes: `air_balance`,
+`survey_interval`, `main_fan_panel`, `reentry`, `diesel_exhaust`,
+`diesel_ambient`, `auxiliary_ventilation`, `dust`, `methane`, `air_velocity`
+and `heat`. Where the standard fixes no value the status is `not_regulated`
+and the citation says so; an empty cell is `insufficient_data`, never a pass.
+
+- `tables.compliance_table(rows, standard="peru", as_of=None)`: one row per
+  measurement in, one row per check out (`id`, `topic`, `check`, `measured`,
+  `limit`, `unit`, `comparison`, `status`, `margin`, `citation`, `notes`). A
+  cell of another topic is a row error. Survey months are counted by calendar
+  from `last_survey` (MM/DD/YYYY) to `as_of`.
+- `ventpy compliance <table> [--standard ...] [--as-of MM/DD/YYYY] [--out FILE]`
+  prints the checks and a summary; the exit code is 2 when a check is
+  `non_compliant`.
+- `visualization.plot_compliance`: the margin of each check as a bar, green if
+  compliant and red if not; checks with no limit or no data are labelled at
+  zero.
+- `examples/11-compliance` checks a synthetic mine against Peru, Chile and
+  `colombia-coal`, and `examples/06-charts` draws the compliance chart (28
+  charts).
+
+- The ten examples have their README in Spanish too (`README.es.md`), with a
+  language selector at the top of each one.
+
+### Changed
+
+- `RegulatoryStandard` has a fifth member, `NOM032_Mexico`, and
+  `RegulatoryConfig.for_standard(RegulatoryStandard.NOM032_Mexico)` returns
+  `mexico_coal()`. C++ code with a `switch` over the enum needs the new case.
+- `coal_mine = True` under a general preset (Peru, Colombia or Mexico) keeps
+  its result and its warning now names the coal standard to use
+  (`peru-coal`, `colombia-coal` or `mexico-coal`) instead of saying the coal
+  rules are not implemented.
+- The heat stress referral of the thermal demand (`RegulatoryTopic.ThermalStressReferral`)
+  now names `heat_index` and `heat_limit`, and under DS 024-2016-EM also
+  Guía N.º 2. Only the citation text changes; no airflow changes. This closes
+  the Peruvian thermal floor above 29 C: the standard is silent and the floor
+  stays as an engineering criterion, as in 0.5.0.
+
 ### Fixed
 
 - `FanCalculator.operating_point`: without an operating point (the system curve
@@ -15,11 +112,6 @@ Todas las versiones publicadas de VentPy. El formato sigue
 - `ventpy fan`: when the system curve does not cross the fan curve there is no
   operating point, and the `STALL MARGIN` line now says `no verdict (no operating
   point)` instead of `OK` with a 0.0 % margin. The exit code was already 2.
-
-### Added
-
-- The ten examples have their README in Spanish too (`README.es.md`), with a
-  language selector at the top of each one.
 
 ## [0.5.0] — 2026-12-26
 
