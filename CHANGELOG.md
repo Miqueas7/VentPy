@@ -21,6 +21,7 @@ the CLI (`--standard chile-coal|peru-coal|colombia-coal|mexico-coal`):
   0.75 % in the general return), 1.5 % before blasting (Art. 285) and the
   bituminous coal dust of DS 594, Art. 66 (1.7 mg/m3 respirable, x Fj x Fa;
   the table has no anthracite row, so `anthracite=True` is `not_regulated`).
+  Art. 274 fixes no value for a stope return: that site is `not_regulated`.
   `ch4_percent` warns above the face limit of each standard (2 % in Chile).
 
 - `RegulatoryConfig.peru_coal()`: 4.5 m3/min per person up to 1500 m a.s.l.
@@ -86,28 +87,33 @@ and the citation says so; an empty cell is `insufficient_data`, never a pass.
   0.9 mg/m3, or 0.4 mg/m3 with `anthracite=True` (`peru-coal`, `mexico-coal`);
   crystalline silica by `SilicaType` (`Quartz`, `Cristobalite`, `Tridymite`,
   `Tripoli`); under `colombia-coal` and `mexico-coal` the methane limit is the
-  value at which work stops, so reaching it is `non_compliant`;
+  value at which work stops, so reaching it is `non_compliant` with margin 0
+  (also the 500 ppm CO of the Peruvian diesel exhaust);
   NOM-032-STPS-2008 surveys every 7 days (8.1.11.1). Under `chile` the methane
   check is `not_regulated` and points to `chile-coal`: DS 132 fixes methane
   limits only for coal mines (Título V, Arts. 274 and 285). The
   30 m duct distance of DS 132, Art. 141 applies to development drifts, not
   to stopes. The Peruvian WBGT limit cites Art. 104 and Anexo 13 with
-  Guía N.º 2.
+  Guía N.º 2. In Chile an inhalable value is `not_regulated`: DS 594, Art. 66
+  fixes total dust and the respirable fraction. `anthracite` under `peru`,
+  `mexico` or `chile`, and `coal_airway` outside Colombia, leave a note naming
+  where they apply and do not change the verdict.
 - `gas_exposure` (`GasExposureMeasurement`): the 8-h average against the gas
   table of each standard times its shift factor (Fj, Brief and Scala,
   NOM-010 10.4.1; Peru 1.0 with a note), the STEL and the ceiling as printed,
   the oxygen minimum and maximum, and the excursions of DS 594, Art. 60 in
   Chile (up to 5 times the LPP, or the LPT if there is one; 4 a day; one an
   hour). Peru, Colombia and Mexico allow 4 STEL exposures a day, 60 min
-  apart. Methane in % (the explosive limits of Chile and Colombia) goes to
-  the `methane` topic; in ppm (DS 024-2016-EM Anexo 15, NOM-010-STPS-2014) it
-  is checked as an exposure. The Chilean CO LPP stays at 44 ppm (DS 594,
+  apart. Methane goes to the `methane` topic under a coal preset and where the
+  table is in % (the explosive limits of Chile and Colombia); in ppm under
+  `peru` or `mexico` (DS 024-2016-EM Anexo 15, NOM-010-STPS-2014) it is checked
+  as an exposure, with a note that 1 % = 10,000 ppm. The Chilean CO LPP stays at 44 ppm (DS 594,
   Art. 66); the 40 ppm of DS 132, Art. 135 is the diesel stop threshold of
   `diesel_ambient`.
 - `methane_monitoring` (`CoalCategory`: `I`, `II`, `III`): how often methane
   is read. Decreto 1886 de 2015, Art. 60, by the category of Art. 58 (I at
   shift start and before blasting; II also at least every 2 h; III
-  continuous); DS 132, Art. 279, every 30 min; DS 024-2016-EM, Art. 259 b),
+  continuous, so an interval given there is `not_regulated`); DS 132, Art. 279, every 30 min; DS 024-2016-EM, Art. 259 b),
   every hour in a gassy zone; NOM-032-STPS-2008, 8.2.13.2, at the start,
   during and at the end of each shift. Outside coal mines it is
   `not_regulated`.
@@ -123,7 +129,8 @@ and the citation says so; an empty cell is `insufficient_data`, never a pass.
   `non_compliant`.
 - `visualization.plot_compliance`: the margin of each check as a bar, green if
   compliant and red if not; checks with no limit or no data are labelled at
-  zero.
+  zero. A strict limit reached reads "0 %" in red. The axis stops at
+  +/-200 %; a longer bar is cut at the edge and its label keeps the true value.
 - `examples/11-compliance` checks a synthetic mine against Peru, Chile and
   `colombia-coal`, and `examples/06-charts` draws the compliance chart (28
   charts).
@@ -155,6 +162,10 @@ and the citation says so; an empty cell is `insufficient_data`, never a pass.
 - `ventpy fan`: when the system curve does not cross the fan curve there is no
   operating point, and the `STALL MARGIN` line now says `no verdict (no operating
   point)` instead of `OK` with a 0.0 % margin. The exit code was already 2.
+- Tables with `;`: a value such as `0.025` (a point where the comma is the
+  decimal mark) is now a row error that says so; it was read as 25.
+- `tables.*` read the standard name in any case and with spaces around it
+  (`"Peru"`, `" PERU "`), as the CLI already did.
 
 ## [0.5.0] — 2026-12-26
 
