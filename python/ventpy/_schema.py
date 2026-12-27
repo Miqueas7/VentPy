@@ -9,11 +9,16 @@ import ventpy
 # ============================================================================
 # Whitelists (= campos def_rw expuestos en bindings/bindings.cpp)
 # ============================================================================
+# Nombre de norma -> preset oficial (los de carbón y pequeña minería incluidos)
 _STANDARDS = {
-    "peru": ventpy.RegulatoryStandard.DS024_Peru,
-    "chile": ventpy.RegulatoryStandard.DS132_Chile,
-    "colombia": ventpy.RegulatoryStandard.D1886_Colombia,
-    "mexico": ventpy.RegulatoryStandard.NOM023_Mexico,
+    "peru": ventpy.RegulatoryConfig.peru,
+    "chile": ventpy.RegulatoryConfig.chile,
+    "colombia": ventpy.RegulatoryConfig.colombia,
+    "mexico": ventpy.RegulatoryConfig.mexico,
+    "chile-small-mining": ventpy.RegulatoryConfig.chile_small_mining,
+    "peru-coal": ventpy.RegulatoryConfig.peru_coal,
+    "colombia-coal": ventpy.RegulatoryConfig.colombia_coal,
+    "mexico-coal": ventpy.RegulatoryConfig.mexico_coal,
 }
 
 _ALLOWED_ATMOSPHERIC = frozenset({
@@ -118,12 +123,12 @@ _ALLOWED_FAN_REQUEST = frozenset({
 def _standard(nombre):
     """Standard name (key of _STANDARDS) -> RegulatoryConfig (official preset)."""
     try:
-        standard = _STANDARDS[nombre]
+        preset = _STANDARDS[nombre]
     except KeyError:
         raise ValueError(
             f"unknown standard '{nombre}' (valid: {', '.join(sorted(_STANDARDS))})"
         )
-    return ventpy.RegulatoryConfig.for_standard(standard)
+    return preset()
 
 
 def _enum(cls, nombre, campo):

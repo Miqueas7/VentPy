@@ -47,6 +47,7 @@ from ventpy._ventpy_core import (
     # Enums
     ZoneType,
     RegulatoryStandard,
+    RegulatoryTopic,
     ActivityLevel,
     ExplosiveType,
     DuctType,
@@ -164,6 +165,7 @@ from ventpy._ventpy_core import (
     # LMP (limites maximos permisibles) por norma
     gas_limits,
     lmp_for,
+    regulation_reference,
     dilution_target_ppm,
 
     # Utility functions
@@ -199,6 +201,7 @@ __all__ = [
     # Enums
     "ZoneType",
     "RegulatoryStandard",
+    "RegulatoryTopic",
     "ActivityLevel",
     "ExplosiveType",
     "DuctType",
@@ -316,6 +319,7 @@ __all__ = [
     # LMP (limites maximos permisibles) por norma
     "gas_limits",
     "lmp_for",
+    "regulation_reference",
     "dilution_target_ppm",
 
     # Utility functions

@@ -44,6 +44,7 @@ enum class RegulatoryStandard {
     DS132_Chile,    ///< DS 132 Reglamento de Seguridad Minera (Chile)
     D1886_Colombia, ///< Decreto 1886 de 2015, mod. Decreto 944 de 2022 (Colombia)
     NOM023_Mexico,  ///< NOM-023-STPS-2012; gases por NOM-010-STPS-2014 (México)
+    NOM032_Mexico,  ///< NOM-032-STPS-2008, minas subterráneas de carbón (México)
 };
 
 /**

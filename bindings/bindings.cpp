@@ -58,7 +58,28 @@ NB_MODULE(_ventpy_core, m) {
         .value("D1886_Colombia", RegulatoryStandard::D1886_Colombia,
                "Decreto 1886 de 2015, amended by Decreto 944 de 2022 (Colombia)")
         .value("NOM023_Mexico", RegulatoryStandard::NOM023_Mexico,
-               "NOM-023-STPS-2012; gases per NOM-010-STPS-2014 (Mexico)");
+               "NOM-023-STPS-2012; gases per NOM-010-STPS-2014 (Mexico)")
+        .value("NOM032_Mexico", RegulatoryStandard::NOM032_Mexico,
+               "NOM-032-STPS-2008, underground coal mines (Mexico)");
+
+    nb::enum_<RegulatoryTopic>(m, "RegulatoryTopic",
+        "Ventilation topic whose legal basis depends on the active standard.")
+        .value("PersonnelFlow", RegulatoryTopic::PersonnelFlow)
+        .value("PersonnelAltitudeScale", RegulatoryTopic::PersonnelAltitudeScale)
+        .value("DieselHpFactor", RegulatoryTopic::DieselHpFactor)
+        .value("BlastingDilution", RegulatoryTopic::BlastingDilution)
+        .value("BlastingDilutionTimeLimit", RegulatoryTopic::BlastingDilutionTimeLimit)
+        .value("DustRespirableLimit", RegulatoryTopic::DustRespirableLimit)
+        .value("DustLimitBasis", RegulatoryTopic::DustLimitBasis)
+        .value("DustSilicaReferral", RegulatoryTopic::DustSilicaReferral)
+        .value("ThermalBalance", RegulatoryTopic::ThermalBalance)
+        .value("ThermalWithVelocityFloor", RegulatoryTopic::ThermalWithVelocityFloor)
+        .value("ThermalInfeasibleWithFloor", RegulatoryTopic::ThermalInfeasibleWithFloor)
+        .value("ThermalInfeasibleNoFloor", RegulatoryTopic::ThermalInfeasibleNoFloor)
+        .value("ThermalStressReferral", RegulatoryTopic::ThermalStressReferral)
+        .value("AirVelocityLimits", RegulatoryTopic::AirVelocityLimits)
+        .value("CoverageZone", RegulatoryTopic::CoverageZone)
+        .value("CoverageMine", RegulatoryTopic::CoverageMine);
 
     nb::enum_<GasType>(m, "GasType",
         "Gases regulated underground.")
@@ -749,6 +770,11 @@ NB_MODULE(_ventpy_core, m) {
         .def_ro("regulation_ref", &GasLimit::regulation_ref,
                 "Exact regulatory citation");
 
+    m.def("regulation_reference",
+          nb::overload_cast<RegulatoryTopic, const RegulatoryConfig&>(&regulation_reference),
+          nb::arg("topic"), nb::arg("config"),
+          "Regulatory citation of a topic under the given configuration.");
+
     m.def("gas_limits", &gas_limits, nb::arg("standard"),
           nb::rv_policy::reference,
           "Full LMP table of the given standard.\n"
@@ -822,6 +848,18 @@ NB_MODULE(_ventpy_core, m) {
              "upward (Art. 54, nums. 1 and 2); 6.0 m3/min per HP with CO in\n"
              "the exhaust <= 0.12% (Art. 54, par. 2, num. 1). Num. 2 allows\n"
              "4.0 m3/min per HP if CO in the exhaust is <= 0.08%.")
+        .def_static("peru_coal", &RegulatoryConfig::peru_coal,
+             "Peruvian preset for coal mines - DS 024-2016-EM, Art. 258 a).\n"
+             "4.5 m3/min per person up to 1500 m a.s.l., scaled by the Art. 247\n"
+             "percentages (6.3 / 7.65 / 9.0); doubled in gassy zones (Art. 259 a).")
+        .def_static("colombia_coal", &RegulatoryConfig::colombia_coal,
+             "Colombian preset for coal mines - Decreto 1886 de 2015.\n"
+             "Art. 54 airflows plus the coal rules: Art. 56 velocities, Art. 53\n"
+             "methane and the diesel factor by exhaust CO (Art. 54 par. 2).")
+        .def_static("mexico_coal", &RegulatoryConfig::mexico_coal,
+             "Mexican preset for coal mines - NOM-032-STPS-2008.\n"
+             "3 m3/min per worker and 6 m3/min per brake HP (numeral 8.1.10.1 a),\n"
+             "velocity 0.5 to 8.0 m/s (8.1.10.2).")
         .def_static("mexico", &RegulatoryConfig::mexico,
              "Official Mexican preset - NOM-023-STPS-2012 (underground mines\n"
              "other than coal). 1.50 m3/min per worker, no altitude\n"
@@ -850,6 +888,8 @@ NB_MODULE(_ventpy_core, m) {
              "Airflow per person above threshold 3 [m3/min] (Art. 247: 6.0).")
         .def_prop_ro("small_mining", &RegulatoryConfig::small_mining,
                      "Chilean small-scale mining regime (DS 132, Título XV)")
+        .def_prop_ro("coal", &RegulatoryConfig::coal,
+                     "Coal mine preset (peru_coal, colombia_coal, mexico_coal)")
         .def_prop_ro("diesel_hp_factor", &RegulatoryConfig::diesel_hp_factor,
              "HP x m3/min factor for diesel equipment (DS 024-2016-EM, Art. 252 lit. e: "
              "3.0; DS 132 Chile, Art. 132: 2.83 per effective brake HP).")

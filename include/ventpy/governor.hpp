@@ -299,7 +299,8 @@ public:
             result.q_blasting_m3min > 0.0 && !annex38 &&
             !input.blasting_params->empirical_dilution &&
             (config_.standard() == RegulatoryStandard::D1886_Colombia ||
-             config_.standard() == RegulatoryStandard::NOM023_Mexico);
+             config_.standard() == RegulatoryStandard::NOM023_Mexico ||
+             config_.standard() == RegulatoryStandard::NOM032_Mexico);
         if (blasting_info_only) {
             result.warnings.push_back(
                 "Q_Exp = " +
@@ -415,17 +416,23 @@ public:
             }
         }
 
-        if (input.coal_mine) {
+        // Con preset de carbón las reglas de carbón ya rigen; con la norma general
+        // se avisa qué preset usar.
+        if (input.coal_mine && !config_.coal()) {
             result.warnings.push_back(
                 config_.standard() == RegulatoryStandard::D1886_Colombia
-                    ? "Coal mine: VentPy applies only the 4.5 m/s maximum in "
-                      "stopes (Decreto 1886 de 2015, Art. 56 par. 2); methane, "
-                      "coal minimums and other coal rules are not implemented"
+                    ? "Coal mine: only the 4.5 m/s maximum in stopes is applied "
+                      "(Decreto 1886 de 2015, Art. 56 par. 2); use the "
+                      "colombia-coal standard for the other coal rules"
                     : config_.standard() == RegulatoryStandard::NOM023_Mexico
                     ? "Coal mine: underground coal mines fall under "
-                      "NOM-032-STPS-2008 (numeral 8.1.10.1: 3 m3/min per worker "
-                      "and 6 m3/min per brake HP), which VentPy does not "
-                      "implement; this result uses the NOM-023-STPS-2012 factors"
+                      "NOM-032-STPS-2008 (numeral 8.1.10.1: 3 m3/min per worker and "
+                      "6 m3/min per brake HP; NOM-023-STPS-2012 excludes them, "
+                      "numeral 2.2 b); this result uses the NOM-023 factors - use "
+                      "the mexico-coal standard"
+                    : config_.standard() == RegulatoryStandard::DS024_Peru
+                    ? "Coal mine: this result uses the general DS 024-2016-EM "
+                      "factors; use the peru-coal standard (Arts. 258 and 259)"
                     : "Coal mine: VentPy implements no coal-specific rule for "
                       "this standard; methane and other coal rules are not "
                       "implemented");

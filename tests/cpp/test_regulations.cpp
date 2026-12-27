@@ -371,3 +371,30 @@ TEST(RegulatoryConstructor, SoloLaNormaTomaSuPreset) {
     EXPECT_DOUBLE_EQ(RegulatoryConfig().diesel_hp_factor(), 3.0);
     EXPECT_EQ(RegulatoryConfig().standard(), RegulatoryStandard::DS024_Peru);
 }
+
+// Normas de carbón (0.5.1): presets propios; la NOM-032 nunca cita la NOM-023.
+TEST(RegulatoryPresets, Carbon_PresetsYCitas) {
+    const auto p = RegulatoryConfig::peru_coal();
+    EXPECT_TRUE(p.coal());
+    EXPECT_EQ(p.standard(), RegulatoryStandard::DS024_Peru);
+    EXPECT_DOUBLE_EQ(p.min_flow_per_person(), 4.5);
+    EXPECT_DOUBLE_EQ(p.flow_above_threshold_1(), 6.3);
+    EXPECT_DOUBLE_EQ(p.flow_above_threshold_2(), 7.65);
+    EXPECT_DOUBLE_EQ(p.flow_above_threshold_3(), 9.0);
+    EXPECT_NE(regulation_reference(RegulatoryTopic::PersonnelFlow, p).find("Art. 258"),
+              std::string::npos);
+    EXPECT_TRUE(RegulatoryConfig::colombia_coal().coal());
+    const auto m = RegulatoryConfig::mexico_coal();
+    EXPECT_TRUE(m.coal());
+    EXPECT_EQ(m.standard(), RegulatoryStandard::NOM032_Mexico);
+    EXPECT_DOUBLE_EQ(m.min_flow_per_person(), 3.0);
+    EXPECT_DOUBLE_EQ(m.flow_above_threshold_3(), 3.0);
+    EXPECT_DOUBLE_EQ(m.diesel_hp_factor(), 6.0);
+    EXPECT_TRUE(RegulatoryConfig::for_standard(RegulatoryStandard::NOM032_Mexico).coal());
+    for (int t = 0; t <= static_cast<int>(RegulatoryTopic::CoverageMine); ++t) {
+        EXPECT_EQ(regulation_reference(static_cast<RegulatoryTopic>(t), m).find("NOM-023"),
+                  std::string::npos) << t;
+    }
+    EXPECT_FALSE(RegulatoryConfig::peru().coal());
+    EXPECT_FALSE(RegulatoryConfig::mexico().coal());
+}

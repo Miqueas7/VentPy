@@ -60,6 +60,7 @@ public:
                     : "Decreto 1886 de 2015, Art. 53 (1.0% in the main air returns: stop "
                       "work and evacuate)"};
             case RegulatoryStandard::NOM023_Mexico:
+            case RegulatoryStandard::NOM032_Mexico:   // el carbón mexicano lo rige la NOM-032
                 if (site == MethaneSite::Face) {
                     return {1.0, "NOM-032-STPS-2008, numerales 8.1.4 a) and b) and 8.1.10.3 "
                                  "(1.0% at the faces)"};
