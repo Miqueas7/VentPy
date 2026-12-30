@@ -7,6 +7,8 @@ VentPy code:
   law).
 - A bridge network (not reducible to series/parallel), solved separately with
   scipy.optimize on Kirchhoff's laws.
+- Two worked examples published by McPherson (2009), Ch. 7: a nine-airway
+  segment reduced to one resistance and a ten-branch Hardy Cross network.
 - A fan with a quadratic curve coupled to a series network.
 - The ISA standard atmosphere (ISO 2533:1975) and the diesel factor per HP of
   each standard, calculated by hand.
@@ -112,7 +114,34 @@ q = solve([branch("F", "S", "A", Rb["F"], P), branch("AB", "A", "B", Rb["AB"]),
 for name, value in zip(["F", "AB", "AC", "BC", "BD", "CD"], ref):
     record("Bridge", f"Q {name} [m3/s]", value, q[name], TOL_NETWORK)
 
-# --- 4. Fan with a quadratic curve p = a - b Q^2 in a series network of total
+# --- 4. Worked examples of McPherson, "Subsurface Ventilation Engineering"
+#        (2009), Ch. 7. Tolerance: half a unit of the last digit he prints.
+# Fig. 7.2 (pp. 7-8, 7-9): nine airways, R_equ = 0.548 Ns2/m8. S is added here to
+# close the circuit; VentPy gives Q, and the resistance is P / Q^2.
+P72 = 1000.0
+q = solve([branch("8", "S", "C", 0.12, P72), branch("5", "C", "A", 0.15),
+           branch("2", "A", "E", 0.1), branch("1", "E", "F", 0.6),
+           branch("3", "F", "B", 0.1), branch("4", "A", "B", 0.3),
+           branch("6", "B", "D", 0.17), branch("7", "C", "D", 10.0),
+           branch("9", "D", "S", 0.13)])
+record("McPherson 7.2", "R equ [Ns2/m8]", 0.548, P72 / q["8"] ** 2, 0.0005 / 0.548)
+
+# Fig. 7.5 (pp. 7-17 to 7-24): fan of 2000 Pa, not reducible to series/parallel.
+# VentPy has no fixed-flow branch, so branch 3 carries the regulator he obtains
+# (11.4) plus its own 0.05. Branch 5 is 0.15 as in Fig. 7.5(a); Fig. 7.5(e)
+# prints 0.1, but its 317 Pa at 45.95 m3/s match 0.15.
+# (from, to, R, published Q [m3/s])
+fig75 = {"1": ("X", "A", 0.1, 45.95), "2": ("A", "B", 0.2, 20.85),
+         "3": ("B", "D", 0.05 + 11.4, 10.0), "4": ("D", "F", 0.3, 28.30),
+         "5": ("F", "X", 0.15, 45.95), "6": ("A", "C", 0.25, 25.10),
+         "7": ("B", "C", 0.6, 10.85), "8": ("E", "D", 0.12, 18.30),
+         "9": ("E", "F", 0.9, 17.65), "10": ("C", "E", 0.8, 35.95)}
+q = solve([branch(i, a, z, r, 2000.0 if i == "5" else 0.0)
+           for i, (a, z, r, _) in fig75.items()])
+for i, (_, _, _, published) in fig75.items():
+    record("McPherson 7.5", f"Q branch {i} [m3/s]", published, q[i], 0.005 / published)
+
+# --- 5. Fan with a quadratic curve p = a - b Q^2 in a series network of total
 #        resistance R:  Q = sqrt(a / (R + b)). The curve is given as 200
 #        catalog points (VentPy interpolates linearly between them).
 a, b = 2400.0, 0.9
@@ -140,7 +169,7 @@ q_ref = math.sqrt(a * f / (sum(Rs) + b * f))
 record("Fan", "Q [m3/s]", q_ref, op.q_m3min / 60.0, 1e-4)
 record("Fan", "p [Pa]", (a - b * q_ref ** 2) * f, op.pressure_pa, 1e-4)
 
-# --- 5. ISA standard atmosphere (ISO 2533:1975), troposphere:
+# --- 6. ISA standard atmosphere (ISO 2533:1975), troposphere:
 #        p = 101.325 (1 - 0.0065 h / 288.15)^(g0 M / (R L)), exponent 5.25588 with
 #        g0 = 9.80665. VentPy uses g = 9.81 (exponent 5.2576): the difference comes
 #        from the constant, not from the method, and grows with altitude (2e-4 at
@@ -150,7 +179,7 @@ for h in (0.0, 1500.0, 3000.0, 4500.0):
     record("ISA atmosphere", f"p at {h:.0f} m [kPa]", p_ref,
            ventpy.calculate_pressure_kpa(h), 5e-4)
 
-# --- 6. Diesel factor per HP of each standard, at sea level: Q = f x HP x Dm x Fu
+# --- 7. Diesel factor per HP of each standard, at sea level: Q = f x HP x Dm x Fu
 #        (Peru: DS 024 Anexo 38; Chile: DS 132 Art. 132; Colombia: Decreto 1886
 #        Art. 54; Mexico: NOM-023 8.4.4). Fleet: 150 HP (0.85, 0.70) + 300 HP (0.90, 0.60).
 hp_eff = 150 * 0.85 * 0.70 + 300 * 0.90 * 0.60
@@ -169,9 +198,9 @@ print(f"{'case':16s} {'quantity':26s} {'reference':>14s} {'VentPy':>14s} {'rel. 
 for c in cases:
     print(f"{c['case']:16s} {c['quantity']:26s} {c['reference']:14.6f} "
           f"{c['ventpy']:14.6f} {c['relative_error']:11.2e}")
-worst = max(cases, key=lambda c: c["relative_error"] / c["tolerance"])
+worst = max(cases, key=lambda c: c["relative_error"])
 print(f"\n{len(cases)} comparisons; largest relative error: "
-      f"{max(c['relative_error'] for c in cases):.2e} ({worst['case']}, {worst['quantity']})")
+      f"{worst['relative_error']:.2e} ({worst['case']}, {worst['quantity']})")
 
 if len(sys.argv) > 1:
     out_dir = Path(__file__).parent / sys.argv[1]
