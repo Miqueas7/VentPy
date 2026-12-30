@@ -16,8 +16,10 @@ Todas las versiones publicadas de VentPy. El formato sigue
   dust dilution, an equivalent resistance, a booster fan, a regulator, shaft
   friction, methane dilution, the yearly cost of an airway and the economic
   diameter of a shaft.
-- `examples/13-published-networks` solves three published networks of 35, 13 and
-  46 branches and compares their 94 airflows.
+- `examples/13-published-networks` solves four published networks of 35, 13, 46
+  and 3 branches and compares their 97 airflows.
+- `examples/14-exam-problems` solves seven questions of the GATE exam (Mining
+  Engineering) and checks them against the official key.
 
 No change in the library.
 

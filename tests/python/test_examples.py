@@ -40,6 +40,8 @@ _ALL_EXAMPLES = [
         importlib.util.find_spec("scipy") is None, reason="scipy not installed")),
     pytest.param("13-published-networks", marks=pytest.mark.skipif(
         importlib.util.find_spec("scipy") is None, reason="scipy not installed")),
+    pytest.param("14-exam-problems", marks=pytest.mark.skipif(
+        importlib.util.find_spec("scipy") is None, reason="scipy not installed")),
 ]
 
 

@@ -1,4 +1,4 @@
-"""Example 13 - Three published mine networks solved with VentPy.
+"""Example 13 - Four published networks solved with VentPy.
 
 1. Two-level mine of McPherson, "Subsurface Ventilation Engineering" (2009),
    Fig. 7.8 and Tables 7.2 to 7.5 (pp. 7-29 to 7-35): 35 branches, a fan curve, three
@@ -7,6 +7,9 @@
    iterations. https://doi.org/10.3390/mining6020043 (CC BY 4.0)
 3. Coal mine of Mathematics 2026, 14(9), 1446, Fig. 4 and Table 4: 46 branches.
    https://doi.org/10.3390/math14091446 (CC BY 4.0)
+4. Two fans and three branches of Int. J. Min. & Geo-Eng. 55-2 (2021), pp. 133-143,
+   Table 1: 24 Hardy Cross iterations, same result as Ventsim.
+   https://ijmge.ut.ac.ir/article_84221.html (CC BY 4.0)
 
 The CSV files hold the resistances and the published airflows; node 0 is the surface.
 It ends in `assert`. Requires scipy (network 1 searches for four unknowns).
@@ -145,5 +148,15 @@ branches["6"] = (*branches["6"][:2], 0.0204)
 compare("3. Coal mine, 46 branches, branch 6 with 0.0204 (Hardy Cross)",
         split(branches, "26", 130.0), published_3, 0.06)
 
-total = len(published_1) + len(published_2) + len(published_3)
-print(f"\nOK: the {total} airflows of the 3 networks match the published ones")
+# --- 4. Two fans that push air to the same node. The article uses kgf (80 and 100 kgf/m2;
+#        1, 0.75 and 0.5 kgf s2/m8); 9.80665 takes pressures and resistances to SI.
+G = 9.80665
+branches = {"c-b": ("0", "b", 1.0 * G), "d-b": ("0", "b", 0.75 * G), "b-a": ("b", "0", 0.5 * G)}
+published_4 = {"c-b": 4.154070, "d-b": 7.048045, "b-a": 11.202115}
+res = ventpy.NetworkSolver.solve(build(branches, {"c-b": 80 * G, "d-b": 100 * G}),
+                                 ventpy.AtmosphericParams(), PARAMS)
+assert res.converged
+compare("4. Two fans, 3 branches (Hardy Cross, 24 iterations)", flows(res), published_4, 5e-5)
+
+total = sum(map(len, (published_1, published_2, published_3, published_4)))
+print(f"\nOK: the {total} airflows of the 4 networks match the published ones")
