@@ -1,17 +1,18 @@
-"""Example 12 - Seven textbook problems solved with VentPy.
+"""Example 12 - Eleven textbook problems solved with VentPy.
 
 The data and the published answers come from McPherson, M.J., "Subsurface
 Ventilation Engineering" (2009), free at
 https://www.srk.com/en/products/ventilation-textbook. Each problem is solved from
 its statement only; the published answer is used just for the comparison.
 
-It ends in `assert`: every result must match the published one within its rounding.
+It ends in `assert`: every result must match the published one within its rounding
+(the exceptions are commented where they appear).
 
-Requires scipy (problems 6 and 7 search for an unknown pressure or resistance).
+Requires scipy (problems 6, 7 and 11 search for an unknown).
 """
 import math
 
-from scipy.optimize import brentq, fsolve
+from scipy.optimize import brentq, fsolve, minimize_scalar
 
 import ventpy
 
@@ -157,11 +158,68 @@ for bid, published in (("1", 45.95), ("2", 20.85), ("4", 28.30), ("6", 25.10), (
                        ("8", 18.30), ("9", 17.65), ("10", 35.95)):
     record("7 Regulator", f"Q branch {bid} [m3/s]", published, q[bid], 0.005)
 
+# --- 8. Shaft friction (pp. 2-29, 2-30). 400 m deep, 5 m in diameter, 150 m3/s at
+#        1.2 kg/m3, coefficient of friction f = 0.0049 (read from the Moody chart).
+#        Pressure drop and work against friction? Atkinson k = 0.6 f at 1.2 kg/m3.
+shaft = airway(400, math.pi * 5 ** 2 / 4, math.pi * 5, 0.6 * 0.0049, [])
+r = ventpy.AtkinsonCalculator.calculate(shaft, air(1.2), 150 * 60)
+record("8 Shaft", "p [Pa]", 54.91, r.pressure_drop_pa, 0.005)
+record("8 Shaft", "Work [J/kg]", 45.76, r.pressure_drop_pa / 1.2, 0.005)
+
+# --- 9. Methane at a face (p. 9-7). 2500 m3 emitted in a 7 h shift, design limit 0.5 %.
+#        Airflow? VentPy takes t/day and m3/t: 1440 t/day is 1 t/min, so the specific
+#        emission is the emission per minute. The coal preset of Peru has the 0.5 % limit.
+ch4 = ventpy.MethaneParams()
+ch4.production_t_day = 1440
+ch4.specific_emission_m3_t = 2500 / (7 * 60)
+ch4.peak_factor = 1.0  # the book works with the mean emission
+m = ventpy.project_methane(ch4, ventpy.RegulatoryConfig.peru_coal())
+assert m.limit_pct == 0.5
+record("9 Methane", "Emission [m3/s]", 0.0992, m.emission_m3min / 60, 5e-5)
+record("9 Methane", "Q [m3/s]", 19.84, m.q_dilution_m3min / 60, 0.005)
+
+
+def energy_cost(q_m3s, pressure_pa, efficiency, tariff):
+    """Cost of running a fan all year [$/year]."""
+    fan = ventpy.FanEnergyParams()
+    fan.q_m3min, fan.pressure_pa, fan.efficiency = q_m3s * 60, pressure_pa, efficiency
+    fan.tariff_per_kwh, fan.hours_per_year = tariff, 24 * 365
+    return ventpy.project_fan_energy(fan).cost
+
+
+def annual_cost(capital, interest, years):
+    """Equivalent annual cost of a capital (book, eq. 9.13); VentPy has no finance."""
+    return capital * interest / (1 - (1 + interest) ** -years)
+
+
+# --- 10. Cost of an airway (p. 9-23). $1.15 million, 8 years at 9.5 %, 120 m3/s with a
+#         drop of 720 Pa, fan efficiency 72 %, $0.06 per kWh. Yearly cost?
+energy = energy_cost(120, 720, 0.72, 0.06)
+record("10 Airway cost", "Ventilation [$/year]", 63072, energy, 0.5)
+record("10 Airway cost", "Total [$/year]", 274724, energy + annual_cost(1.15e6, 0.095, 8), 0.5)
+
+
+# --- 11. Economic diameter of a shaft (pp. 9-25 to 9-27). 700 m, k = 0.006 kg/m3,
+#         285 m3/s at 1.12 kg/m3, fan efficiency 65 %, $0.075 per kWh; sinking costs
+#         $650 000 + $290 per m3 + $460 per m, over 15 years at 10 %. Diameter and cost?
+def shaft_cost(d):
+    area = math.pi * d ** 2 / 4
+    r = ventpy.AtkinsonCalculator.calculate(airway(700, area, math.pi * d, 0.006, []),
+                                            air(1.12), 285 * 60)
+    capital = 650_000 + 290 * area * 700 + 460 * 700
+    return energy_cost(285, r.pressure_drop_pa, 0.65, 0.075) + annual_cost(capital, 0.10, 15)
+
+
+best = minimize_scalar(shaft_cost, bounds=(3, 8), method="bounded")
+record("11 Shaft size", "Diameter [m]", 4.93, best.x, 0.005)
+# The book adds rounded cost functions: its total is $10 (0.001 %) above the exact one.
+record("11 Shaft size", "Total [$/year]", 841502, best.fun, 15)
+
 # --- Table ---
 print(f"{'problem':15s} {'quantity':24s} {'published':>10s} {'VentPy':>12s}")
 for problem, quantity, published, value, _ in results:
-    print(f"{problem:15s} {quantity:24s} {published:10g} {value:12.5f}")
+    print(f"{problem:15s} {quantity:24s} {published:10.6g} {value:12.5f}")
 
 for problem, quantity, published, value, tol in results:
     assert abs(value - published) <= tol, (problem, quantity, published, value)
-print(f"\nOK: {len(results)} results of 7 problems match the published answers within their rounding")
+print(f"\nOK: {len(results)} results of 11 problems match the published answers")

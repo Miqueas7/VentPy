@@ -38,6 +38,8 @@ _ALL_EXAMPLES = [
     "11-compliance",
     pytest.param("12-solved-problems", marks=pytest.mark.skipif(
         importlib.util.find_spec("scipy") is None, reason="scipy not installed")),
+    pytest.param("13-published-networks", marks=pytest.mark.skipif(
+        importlib.util.find_spec("scipy") is None, reason="scipy not installed")),
 ]
 
 

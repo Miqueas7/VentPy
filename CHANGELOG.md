@@ -11,9 +11,13 @@ Todas las versiones publicadas de VentPy. El formato sigue
 - `examples/07-validation` compares VentPy with two worked examples of McPherson
   (2009), Ch. 7: the equivalent resistance of Fig. 7.2 and the ten airflows of the
   Hardy Cross network of Fig. 7.5.
-- `examples/12-solved-problems` solves seven problems of the same book from their
+- `examples/12-solved-problems` solves eleven problems of the same book from their
   statements: a tunnel with a bend, an auxiliary duct and its fan, the fan laws,
-  dust dilution, an equivalent resistance, a booster fan and a regulator.
+  dust dilution, an equivalent resistance, a booster fan, a regulator, shaft
+  friction, methane dilution, the yearly cost of an airway and the economic
+  diameter of a shaft.
+- `examples/13-published-networks` solves three published networks of 35, 13 and
+  46 branches and compares their 94 airflows.
 
 No change in the library.
 

@@ -1,10 +1,10 @@
-# Example 12 - Seven textbook problems solved
+# Example 12 - Eleven textbook problems solved
 
 [English](README.md) | [Español](README.es.md)
 
 ## What it does
 
-Solves with VentPy seven problems of McPherson, *Subsurface Ventilation
+Solves with VentPy eleven problems of McPherson, *Subsurface Ventilation
 Engineering* (2009), a [free textbook](https://www.srk.com/en/products/ventilation-textbook),
 and compares each result with the published answer:
 
@@ -17,9 +17,13 @@ and compares each result with the published answer:
 | 5 | Nine airways reduced to one resistance | pp. 7-8 to 7-9 | 0.548 N·s²/m⁸ | 0.54804 |
 | 6 | Pressure of a booster fan and five airflows | pp. 7-10 to 7-12 | 2450 Pa | 2450.5 |
 | 7 | Regulator that gives a fixed airflow, and the airflows of the network | pp. 7-17 to 7-24 | 11.4 N·s²/m⁸ | 11.399 |
+| 8 | Friction in a shaft: pressure drop and work | pp. 2-29 to 2-30 | 54.91 Pa; 45.76 J/kg | 54.906; 45.755 |
+| 9 | Airflow to dilute methane at a face | p. 9-7 | 19.84 m³/s | 19.841 |
+| 10 | Yearly cost of owning and ventilating an airway | p. 9-23 | $63 072; $274 724 | $63 072; $274 724 |
+| 11 | Economic diameter of a shaft and its yearly cost | pp. 9-25 to 9-27 | 4.93 m; $841 502 | 4.932 m; $841 492 |
 
-Every result matches the published one within its rounding (in problem 1 the book adds
-two terms already rounded). Problems 6 and 7 also check the airflow
+Every result matches the published one within its rounding (in problems 1 and 11 the
+book adds terms already rounded). Problems 6 and 7 also check the airflow
 of each branch to 0.01 m³/s.
 
 ## Notes
@@ -33,6 +37,10 @@ of each branch to 0.01 m³/s.
   already in the intake air (2 - 0.5 mg/m³).
 - **Problem 3:** the shaft power is scaled by the density ratio in the script; VentPy
   scales it with the speed only.
+- **Problem 9:** the 0.5 % is the design limit of the book, half of its legal limit; it is also
+  the limit of the Peruvian coal preset, which the script uses.
+- **Problems 10 and 11:** VentPy gives the resistance and the energy cost; the script adds
+  the equivalent annual cost of the capital and, in 11, searches for the minimum.
 - These problems check physics, not the reading of any regulation.
 
 ## Run it

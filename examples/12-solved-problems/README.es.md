@@ -1,10 +1,10 @@
-# Ejemplo 12 - Siete problemas de libro resueltos
+# Ejemplo 12 - Once problemas de libro resueltos
 
 [English](README.md) | [Español](README.es.md)
 
 ## Qué hace
 
-Resuelve con VentPy siete problemas de McPherson, *Subsurface Ventilation
+Resuelve con VentPy once problemas de McPherson, *Subsurface Ventilation
 Engineering* (2009), un [libro gratuito](https://www.srk.com/en/products/ventilation-textbook),
 y compara cada resultado con la respuesta publicada:
 
@@ -17,9 +17,13 @@ y compara cada resultado con la respuesta publicada:
 | 5 | Nueve ramales reducidos a una resistencia | pp. 7-8 a 7-9 | 0.548 N·s²/m⁸ | 0.54804 |
 | 6 | Presión de un ventilador reforzador y cinco caudales | pp. 7-10 a 7-12 | 2450 Pa | 2450.5 |
 | 7 | Regulador que da un caudal fijo, y los caudales de la red | pp. 7-17 a 7-24 | 11.4 N·s²/m⁸ | 11.399 |
+| 8 | Fricción en un pique: caída de presión y trabajo | pp. 2-29 a 2-30 | 54.91 Pa; 45.76 J/kg | 54.906; 45.755 |
+| 9 | Caudal para diluir metano en un frente | p. 9-7 | 19.84 m³/s | 19.841 |
+| 10 | Costo anual de tener y ventilar una galería | p. 9-23 | $63 072; $274 724 | $63 072; $274 724 |
+| 11 | Diámetro económico de un pique y su costo anual | pp. 9-25 a 9-27 | 4.93 m; $841 502 | 4.932 m; $841 492 |
 
-Todos los resultados coinciden con el publicado dentro de su redondeo (en el
-problema 1 el libro suma dos términos ya redondeados). Los problemas 6 y 7 comprueban además
+Todos los resultados coinciden con el publicado dentro de su redondeo (en los
+problemas 1 y 11 el libro suma términos ya redondeados). Los problemas 6 y 7 comprueban además
 el caudal de cada ramal a 0.01 m³/s.
 
 ## Notas
@@ -33,6 +37,10 @@ el caudal de cada ramal a 0.01 m³/s.
   polvo que ya trae el aire de ingreso (2 - 0.5 mg/m³).
 - **Problema 3:** el script corrige la potencia al eje por la razón de densidades;
   VentPy la escala solo con la velocidad.
+- **Problema 9:** el 0.5 % es el límite de diseño del libro, la mitad de su límite legal; también
+  es el límite del preset de carbón de Perú, que usa el script.
+- **Problemas 10 y 11:** VentPy da la resistencia y el costo de energía; el script suma el
+  costo anual equivalente del capital y, en el 11, busca el mínimo.
 - Estos problemas comprueban la física, no la lectura de ninguna norma.
 
 ## Ejecútalo
