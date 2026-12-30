@@ -10,7 +10,12 @@ Todas las versiones publicadas de VentPy. El formato sigue
 
 - `examples/07-validation` compares VentPy with two worked examples of McPherson
   (2009), Ch. 7: the equivalent resistance of Fig. 7.2 and the ten airflows of the
-  Hardy Cross network of Fig. 7.5. No change in the library.
+  Hardy Cross network of Fig. 7.5.
+- `examples/12-solved-problems` solves seven problems of the same book from their
+  statements: a tunnel with a bend, an auxiliary duct and its fan, the fan laws,
+  dust dilution, an equivalent resistance, a booster fan and a regulator.
+
+No change in the library.
 
 ## [0.5.1] — 2026-12-27
 
