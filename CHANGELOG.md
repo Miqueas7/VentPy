@@ -4,6 +4,19 @@ Todas las versiones publicadas de VentPy. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el versionado es
 [semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Added
+
+- `examples/07-validation` compares VentPy with two worked examples of McPherson
+  (2009), Ch. 7: the equivalent resistance of Fig. 7.2 and the ten airflows of the
+  Hardy Cross network of Fig. 7.5.
+- `examples/12-solved-problems` solves seven problems of the same book from their
+  statements: a tunnel with a bend, an auxiliary duct and its fan, the fan laws,
+  dust dilution, an equivalent resistance, a booster fan and a regulator.
+
+No change in the library.
+
 ## [0.5.1] — 2026-12-27
 
 The values the four standards fix and 0.5.0 only named are now calculated or
