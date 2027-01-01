@@ -137,7 +137,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Doce ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit (con la tendencia de los aforos periódicos), un ventilador acoplado a una red, dimensionamiento de ducto, los 28 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire, las temperaturas de roca y aire, el metano y la energía de los ventiladores de un plan de minado, y un pronóstico de gases a corto plazo), diseño de ventilador por semejanza, el cumplimiento normativo de las mediciones de una mina y siete problemas de libro resueltos.
+Catorce ejemplos resueltos y auto-verificables (cada `run.py` afirma sus propios números documentados) viven en [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), cubriendo demanda limitada por diésel, el preajuste chileno, cobertura y déficit (con la tendencia de los aforos periódicos), un ventilador acoplado a una red, dimensionamiento de ducto, los 28 gráficos, validación contra referencias independientes, una mina sintética completa, cálculo por tablas (con el balance de aire, las temperaturas de roca y aire, el metano y la energía de los ventiladores de un plan de minado, y un pronóstico de gases a corto plazo), diseño de ventilador por semejanza, el cumplimiento normativo de las mediciones de una mina, once problemas de libro, cuatro redes publicadas y siete problemas de examen.
 
 ## Cálculo por tablas
 

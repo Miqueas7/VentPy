@@ -137,7 +137,7 @@ Q_total = 3672.7 cfm
 Governing factor = personnel (Q_Per)
 ```
 
-Twelve worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit (with the trend of periodic gaugings), a fan coupled to a network, duct sizing, the 28 charts, validation against independent references, a complete synthetic mine, batch calculation from tables (with the airflow balance, the rock and air temperatures, the methane and the fan energy of a mine plan, and a short-term gas forecast), fan design by similarity, the regulatory compliance of a mine's measurements and seven textbook problems solved.
+Fourteen worked, self-verifying examples (each `run.py` asserts its own documented numbers) live under [`examples/`](https://github.com/Miqueas7/VentPy/tree/master/examples/), covering diesel-limited demand, the Chilean preset, coverage/deficit (with the trend of periodic gaugings), a fan coupled to a network, duct sizing, the 28 charts, validation against independent references, a complete synthetic mine, batch calculation from tables (with the airflow balance, the rock and air temperatures, the methane and the fan energy of a mine plan, and a short-term gas forecast), fan design by similarity, the regulatory compliance of a mine's measurements, eleven textbook problems, four published networks and seven exam problems.
 
 ## Batch calculation from tables
 
